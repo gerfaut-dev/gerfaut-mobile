@@ -874,6 +874,59 @@ void main() {
     expect(tabsTop(), greaterThan(barBottom + 100));
   });
 
+  testWidgets('a first sync shows no zero while its result loads', (
+    tester,
+  ) async {
+    final meta = makeMeta();
+    final bridge = FakeBridge(
+      wallets: [meta],
+      snapshots: {'w1': makeSnapshot(meta: meta)},
+    );
+    final gate = Completer<void>();
+    bridge.syncGate = gate;
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: noRetry,
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: themeFrom(GerfautTokens.light, Brightness.light),
+          home: const WalletHomeScreen(walletId: 'w1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Sync'));
+    await tester.pump();
+    expect(find.text('—'), findsOneWidget);
+
+    // The sync ends; the snapshot it fetched is still being read.
+    const stamp = SyncStamp(
+      at: 1755000000,
+      tipHeight: 100,
+      backend: 'mempool.space',
+    );
+    final synced = makeMeta(totalSats: 123456, lastSync: stamp);
+    bridge.snapshots['w1'] = makeSnapshot(meta: synced, totalSats: 123456);
+    final reading = Completer<void>();
+    bridge.snapshotGate = reading;
+    gate.complete();
+    await tester.pump();
+    await tester.pump();
+
+    // Still no figure: neither the zero nor a note that says none came.
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('Not synced yet.'), findsNothing);
+    expect(find.text('No transactions yet'), findsNothing);
+
+    reading.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('—'), findsNothing);
+    expect(
+      find.textContaining('0.00123456', findRichText: true),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a first sync shows no figure, and says Syncing… once', (
     tester,
   ) async {

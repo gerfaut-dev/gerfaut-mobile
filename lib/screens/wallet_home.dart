@@ -192,7 +192,11 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
             const ReadableWidth(child: MaskUnsavedNotice()),
             Expanded(
               child: loaded != null
-                  ? _buildLoaded(loaded, syncing)
+                  ? _buildLoaded(
+                      loaded,
+                      syncing,
+                      refreshing: snapshot.isLoading,
+                    )
                   : ReadableWidth(
                       child: switch (snapshot) {
                         AsyncError(:final error) => LoadFailure(
@@ -239,14 +243,22 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
     return null;
   }
 
-  Widget _buildLoaded(WalletSnapshot snapshot, bool syncing) {
+  /// [refreshing]: a newer snapshot is on its way, the one shown stays
+  /// until it lands.
+  Widget _buildLoaded(
+    WalletSnapshot snapshot,
+    bool syncing, {
+    required bool refreshing,
+  }) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final syncError = ref.watch(syncProvider).failureOf(widget.walletId);
     // The first sync of a wallet, still running: nothing was fetched
     // yet, so the zero the vault holds for it is not an answer, and no
     // figure stands in for one. A failure is still said first, in the
-    // note; a hidden balance stays hidden.
-    final firstSync = syncing && snapshot.meta.lastSync == null;
+    // note; a hidden balance stays hidden. The sync ends a moment before
+    // the snapshot it fetched is read: until that one lands, the one on
+    // screen still knows of no sync, and its zero is still no answer.
+    final firstSync = (syncing || refreshing) && snapshot.meta.lastSync == null;
     final masked = ref.watch(maskedProvider);
     final note = _balanceNote(snapshot, syncError, firstSync: firstSync);
     final coverage = ref.watch(walletCoverageProvider(widget.walletId));
