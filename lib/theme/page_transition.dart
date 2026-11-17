@@ -59,8 +59,20 @@ class _PageTransition extends StatefulWidget {
 
 class _PageTransitionState extends State<_PageTransition> {
   late CurvedAnimation _arriving = GerfautMotion.eased(widget.animation);
+  late CurvedAnimation _fade = _fadeOf(widget.animation);
+
   late CurvedAnimation _covered = GerfautMotion.eased(
     widget.secondaryAnimation,
+  );
+
+  /// The fade is over by the middle of the way in, and the page is
+  /// gone by the middle of the way out: a whole page under an opacity
+  /// is the costly part of the transition, and half of its frames do
+  /// without it.
+  static CurvedAnimation _fadeOf(Animation<double> parent) => CurvedAnimation(
+    parent: parent,
+    curve: const Interval(0, 0.5, curve: GerfautMotion.ease),
+    reverseCurve: Interval(0.5, 1, curve: GerfautMotion.ease.flipped),
   );
 
   @override
@@ -69,6 +81,8 @@ class _PageTransitionState extends State<_PageTransition> {
     if (old.animation != widget.animation) {
       _arriving.dispose();
       _arriving = GerfautMotion.eased(widget.animation);
+      _fade.dispose();
+      _fade = _fadeOf(widget.animation);
     }
     if (old.secondaryAnimation != widget.secondaryAnimation) {
       _covered.dispose();
@@ -79,6 +93,7 @@ class _PageTransitionState extends State<_PageTransition> {
   @override
   void dispose() {
     _arriving.dispose();
+    _fade.dispose();
     _covered.dispose();
     super.dispose();
   }
@@ -99,7 +114,7 @@ class _PageTransitionState extends State<_PageTransition> {
         ),
         child: child,
       ),
-      child: FadeTransition(opacity: _arriving, child: widget.child),
+      child: FadeTransition(opacity: _fade, child: widget.child),
     );
   }
 }
