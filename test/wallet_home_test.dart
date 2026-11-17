@@ -776,6 +776,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Sync'), findsOneWidget);
   });
+  testWidgets('a first sync shows no figure, and says Syncing… once', (
+    tester,
+  ) async {
+    final meta = makeMeta();
+    final bridge = FakeBridge(
+      wallets: [meta],
+      snapshots: {'w1': makeSnapshot(meta: meta)},
+    );
+    final gate = Completer<void>();
+    bridge.syncGate = gate;
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: noRetry,
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: themeFrom(GerfautTokens.light, Brightness.light),
+          home: const WalletHomeScreen(walletId: 'w1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Not syncing: the zero is explained.
+    expect(find.text('Not synced yet.'), findsOneWidget);
+    expect(find.text('No transactions yet'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Sync'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // As on the desktop app: a dash where the figure goes, no zero, and
+    // nothing that says the wallet has no history.
+    expect(find.text('—'), findsOneWidget);
+    expect(find.textContaining('0.00000000', findRichText: true), findsNothing);
+    expect(find.text('Not synced yet.'), findsNothing);
+    expect(find.text('No transactions yet'), findsNothing);
+    // Under the hairline and in the list, not twice in the card.
+    expect(find.text('Syncing…'), findsNWidgets(2));
+
+    // Hidden balances stay hidden, dash or not.
+    ProviderScope.containerOf(tester.element(find.byType(WalletHomeScreen)))
+        .read(maskedProvider.notifier)
+        .toggle();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('—'), findsNothing);
+    expect(findMasked(), findsWidgets);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+  });
+
   Widget homeOf(FakeBridge bridge) => ProviderScope(
     retry: noRetry,
     overrides: [bridgeProvider.overrideWithValue(bridge)],

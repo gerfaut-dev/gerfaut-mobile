@@ -58,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On the Receive page, an address that takes 2 lines splits into 2 halves of the same length, here and under the enlarged QR code. It used to leave a few characters alone on the last line.
 - A status pill whose text takes 2 lines, such as a coin count on the Policy page, keeps the rounded corners of a one-line pill, and its icon sits by the first line. It used to swell into an oval.
 - In Add a wallet, what Gerfaut refuses, such as a private key, is written in the colour of the text beside a warning icon, as on the Broadcast screen. It used to look like the grey hint under the field.
+- While a wallet syncs for the first time, its page shows a dash in place of the balance, and its Transactions and UTXOs lists say "Syncing…", as on the desktop app. The balance card used to say "Not synced yet." above "Syncing…", and the lists said the wallet had no history.
 
 ### Security
 

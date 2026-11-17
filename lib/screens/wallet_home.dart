@@ -222,10 +222,19 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
   /// shows zero. The note says where the number comes from, and only
   /// then: a balance with nothing to explain explains nothing. "All
   /// funds confirmed" was the normal state announcing itself.
-  static String? _balanceNote(WalletSnapshot snapshot, String? error) {
+  ///
+  /// During the first sync the line under the hairline already says
+  /// "Syncing…", in the same card: the note would say it a second time,
+  /// and "Not synced yet." would contradict it.
+  static String? _balanceNote(
+    WalletSnapshot snapshot,
+    String? error, {
+    required bool firstSync,
+  }) {
     final synced = snapshot.meta.lastSync != null;
     if (error != null && !synced) return 'Sync failed: nothing fetched yet.';
     if (error != null) return 'Sync failed: showing the last known balance.';
+    if (firstSync) return null;
     if (!synced) return 'Not synced yet.';
     return null;
   }
@@ -233,11 +242,19 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
   Widget _buildLoaded(WalletSnapshot snapshot, bool syncing) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final syncError = ref.watch(syncProvider).failureOf(widget.walletId);
-    final note = _balanceNote(snapshot, syncError);
+    // The first sync of a wallet, still running: nothing was fetched
+    // yet, so the zero the vault holds for it is not an answer, and no
+    // figure stands in for one. A failure is still said first, in the
+    // note; a hidden balance stays hidden.
+    final firstSync = syncing && snapshot.meta.lastSync == null;
+    final masked = ref.watch(maskedProvider);
+    final note = _balanceNote(snapshot, syncError, firstSync: firstSync);
     final coverage = ref.watch(walletCoverageProvider(widget.walletId));
     // A note about the sync outranks the pending line: a figure whose
     // source is in doubt is not one to detail.
-    final pending = note == null ? snapshot.balance.pendingNetSats : null;
+    final pending = note == null && !firstSync
+        ? snapshot.balance.pendingNetSats
+        : null;
     return DefaultTabController(
       length: 2,
       child: Column(
@@ -272,10 +289,13 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
                       style: tokens.label.copyWith(color: tokens.textMuted),
                     ),
                     const SizedBox(height: GerfautSpacing.sm),
-                    BalanceAmount(
-                      sats: snapshot.balance.total,
-                      network: snapshot.meta.network,
-                    ),
+                    if (firstSync && !masked)
+                      const _UnknownBalance()
+                    else
+                      BalanceAmount(
+                        sats: snapshot.balance.total,
+                        network: snapshot.meta.network,
+                      ),
                     if (note != null) ...[
                       const SizedBox(height: GerfautSpacing.sm),
                       Text(
@@ -355,10 +375,12 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
                             network: snapshot.meta.network,
                             txs: snapshot.txs,
                             truncated: snapshot.truncated,
+                            firstSync: firstSync,
                           ),
                           _UtxoList(
                             walletId: widget.walletId,
                             network: snapshot.meta.network,
+                            firstSync: firstSync,
                           ),
                         ],
                       ),
@@ -386,6 +408,38 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The balance of a wallet whose first sync is running: a dash where
+/// the figure goes, at its size, so the card keeps its lines. The line
+/// under the hairline says why; a screen reader hears that instead.
+class _UnknownBalance extends StatelessWidget {
+  const _UnknownBalance();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    return ExcludeSemantics(
+      child: Text('—', style: tokens.amount.copyWith(color: tokens.textMuted)),
+    );
+  }
+}
+
+/// The list of a wallet whose first sync is running: neither rows nor
+/// the empty state, which would say the wallet has no history.
+class _FirstSyncList extends StatelessWidget {
+  const _FirstSyncList();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    return Center(
+      child: Text(
+        'Syncing…',
+        style: tokens.bodySmall.copyWith(color: tokens.textMuted),
       ),
     );
   }
@@ -583,6 +637,7 @@ class _TxList extends ConsumerWidget {
     required this.network,
     required this.txs,
     this.truncated = false,
+    this.firstSync = false,
   });
 
   final String walletId;
@@ -591,6 +646,9 @@ class _TxList extends ConsumerWidget {
 
   /// The list is partial (busy watched address); the balance stays exact.
   final bool truncated;
+
+  /// The wallet's first sync is running: nothing fetched yet.
+  final bool firstSync;
 
   /// Fetches one more round and states what it brought back.
   Future<void> _loadOlder(BuildContext context, WidgetRef ref) async {
@@ -617,6 +675,7 @@ class _TxList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     if (txs.isEmpty && !truncated) {
+      if (firstSync) return const _FirstSyncList();
       return const EmptyState(
         title: 'No transactions yet',
         hint: 'Once this wallet sees activity on the chain, it shows up here.',
@@ -816,10 +875,17 @@ class _TxWhen extends StatelessWidget {
 
 /// UTXOs as dense rows: outpoint, address, status, value in sats.
 class _UtxoList extends ConsumerWidget {
-  const _UtxoList({required this.walletId, required this.network});
+  const _UtxoList({
+    required this.walletId,
+    required this.network,
+    this.firstSync = false,
+  });
 
   final String walletId;
   final Network network;
+
+  /// The wallet's first sync is running: nothing fetched yet.
+  final bool firstSync;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -846,6 +912,7 @@ class _UtxoList extends ConsumerWidget {
       );
     }
     if (value.isEmpty) {
+      if (firstSync) return const _FirstSyncList();
       return const EmptyState(
         title: 'No unspent outputs',
         hint: 'UTXOs appear here as soon as the wallet holds coins.',

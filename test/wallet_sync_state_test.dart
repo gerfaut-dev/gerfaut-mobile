@@ -10,6 +10,7 @@ import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
+import 'package:gerfaut/widgets/sync_indicator.dart';
 
 import 'core_fixtures.dart';
 import 'fakes.dart';
@@ -146,7 +147,13 @@ void main() {
       // The same word about this wallet shows here.
       bridge.syncChangesController.add(_told('w1', const CoreSyncRunning()));
       await tester.pump();
-      expect(find.text('Syncing…'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SyncIndicator),
+          matching: find.text('Syncing…'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a failure from before a restart shows on the wallet', (
