@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -403,6 +405,66 @@ void main() {
 
       expect(find.text('NEXT UNUSED ADDRESS · INDEX 0'), findsOneWidget);
       expect(find.text('Next address'), findsNothing);
+    });
+
+    testWidgets('the address wraps into lines of the same length', (
+      tester,
+    ) async {
+      const address = 'tb1qa3658sv7ndr9mkcwqy52g39snc70j5xdleavm0';
+      final meta = makeMeta();
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+        addresses: {
+          'w1': const [AddressEntry(index: 0, address: address, used: false)],
+        },
+      );
+
+      /// The length of each line the address is drawn on, in characters.
+      List<int> lines() {
+        final editable = tester
+            .state<EditableTextState>(
+              find.descendant(
+                of: find.byType(SelectableText),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .renderEditable;
+        final glyph = editable
+            .getBoxesForSelection(
+              const TextSelection(baseOffset: 0, extentOffset: 1),
+            )
+            .single
+            .toRect()
+            .width;
+        return [
+          for (final box in editable.getBoxesForSelection(
+            const TextSelection(baseOffset: 0, extentOffset: address.length),
+          ))
+            (box.toRect().width / glyph).round(),
+        ];
+      }
+
+      tester.view.physicalSize = const Size(480, 3600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      // Two halves, not a full line and a stray tail.
+      expect(lines(), [21, 21]);
+      // The text itself is the whole address, for selection and speech.
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        address,
+      );
+
+      // At twice the text size, more lines, still level.
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      final scaled = lines();
+      expect(scaled.length, greaterThan(2));
+      expect(scaled.reduce(min), greaterThanOrEqualTo(scaled.reduce(max) - 2));
     });
 
     testWidgets('the small QR code opens large and closes on a tap', (
