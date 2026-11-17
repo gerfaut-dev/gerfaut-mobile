@@ -9,6 +9,8 @@ import 'package:gerfaut/widgets/choice_group.dart';
 import 'package:gerfaut/widgets/dialog.dart';
 import 'package:gerfaut/widgets/setting_switch.dart';
 
+import 'contrast.dart';
+
 Widget _app(Widget home, {bool still = false, Brightness? brightness}) {
   final dark = brightness == Brightness.dark;
   return MaterialApp(
@@ -317,5 +319,22 @@ void main() {
       GerfautTokens.light.confirmedSurface,
     );
     expect(GerfautTokens.dark.confirmedChip, GerfautTokens.dark.surfaceSunken);
+  });
+
+  test('the square of a data output has a fill of its own in both themes, '
+      'and its glyph reads on it', () {
+    // As on the desktop: the tinted surface in light, the ink at 10 % in
+    // dark, where the tinted surface is the card's own.
+    expect(GerfautTokens.light.pendingChip, GerfautTokens.light.pendingSurface);
+    expect(
+      GerfautTokens.dark.pendingChip,
+      GerfautTokens.dark.pending.withValues(alpha: 0.10),
+    );
+    for (final tokens in [GerfautTokens.light, GerfautTokens.dark]) {
+      final square = Color.alphaBlend(tokens.pendingChip, tokens.surface);
+      expect(square, isNot(tokens.surface));
+      // A glyph is a graphic: 3:1 at least against what it sits on.
+      expect(contrastRatio(tokens.pending, square), greaterThanOrEqualTo(3));
+    }
   });
 }

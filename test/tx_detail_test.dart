@@ -15,6 +15,8 @@ import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/address_chip.dart';
+import 'package:gerfaut/widgets/icon_chip.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'fakes.dart';
 
@@ -67,16 +69,20 @@ TxDetail _detail({List<TxIo>? inputs, List<TxIo>? outputs}) {
   );
 }
 
+GerfautTokens _tokensOf(Brightness brightness) =>
+    brightness == Brightness.dark ? GerfautTokens.dark : GerfautTokens.light;
+
 Widget _app(
   FakeBridge bridge, {
   TextScaler textScaler = TextScaler.noScaling,
   Network network = Network.mainnet,
+  Brightness brightness = Brightness.light,
 }) {
   return ProviderScope(
     retry: noRetry,
     overrides: [bridgeProvider.overrideWithValue(bridge)],
     child: creditedApp(
-      theme: themeFrom(GerfautTokens.light, Brightness.light),
+      theme: themeFrom(_tokensOf(brightness), brightness),
       home: Builder(
         builder: (context) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: textScaler),
@@ -335,6 +341,46 @@ void main() {
       tester.renderObject<RenderParagraph>(preview).didExceedMaxLines,
       isFalse,
     );
+  });
+
+  testWidgets('the square of a data output stands out in both themes', (
+    tester,
+  ) async {
+    // Tall enough for every row to be built.
+    tester.view.physicalSize = const Size(800, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final brightness in Brightness.values) {
+      final bridge = FakeBridge(
+        txDetails: {
+          'w1:$_txid': _detail(
+            outputs: const [
+              TxIo(address: 'bc1qoutputaddress', valueSats: 5000, isMine: true),
+              TxIo(
+                address: null,
+                valueSats: 0,
+                isMine: false,
+                opReturn: OpReturnData(hex: '00', text: 'hello'),
+              ),
+            ],
+          ),
+        },
+      );
+      await tester.pumpWidget(_app(bridge, brightness: brightness));
+      await tester.pumpAndSettle();
+      final tokens = _tokensOf(brightness);
+      final chip = tester.widget<IconChip>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is IconChip && widget.icon == LucideIcons.scrollText,
+        ),
+      );
+      expect(chip.fill, tokens.pendingChip, reason: '$brightness');
+      expect(chip.fill, isNot(tokens.surface), reason: '$brightness');
+      expect(chip.ink, tokens.pending, reason: '$brightness');
+      // A tree of its own for the next theme, the screen started anew.
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('an emoji where the OP_RETURN message is cut stays whole', (

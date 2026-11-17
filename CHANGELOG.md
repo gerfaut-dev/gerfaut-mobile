@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On the balance widget, a wallet that syncs for the first time shows the dash too, and the total adds up the other wallets. When every wallet is in its first sync, the total is a dash as well, and the balance and network widgets say "Syncing…" where they said "Not synced yet".
 - On a transaction's page and in the Broadcast preview, an OP_RETURN message too long for its row is cut in the middle, so both of its ends show. It used to lose its end behind "…".
 - An OP_RETURN message cut on an emoji keeps the emoji whole. It used to show a broken character.
+- In the dark theme, the square behind the icon of an OP_RETURN output, on a transaction's page and in the Broadcast preview, has a faint amber tint, as on the desktop app. It used to take the colour of the card and disappear into it.
 - In the dark theme, a confirmation such as "Copied" shows in a dark box with light text and a thin edge, as on the desktop app. It used to be a light box.
 
 ### Security

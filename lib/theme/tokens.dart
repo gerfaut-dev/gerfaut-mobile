@@ -206,6 +206,14 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
   /// card never has one.
   final BoxShadow shadowOverlay;
 
+  /// The fill of a chip in the [pending] tone, the square of a data
+  /// output. Its tinted surface where the theme has one; where that
+  /// surface is the card's own, as in the dark theme, a chip on it would
+  /// vanish, and it takes the ink at 10 %, as on the desktop.
+  Color get pendingChip => pendingSurface == surface
+      ? pending.withValues(alpha: 0.10)
+      : pendingSurface;
+
   /// What a row, a card or a glyph wears under the finger: the border
   /// tone at half strength, laid over whatever it sits on. On a card
   /// it lands near the sunken surface, on a sunken surface a shade

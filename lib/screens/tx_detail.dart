@@ -1026,7 +1026,7 @@ class _RoleChip extends StatelessWidget {
       _ when io.opReturn != null => (
         LucideIcons.scrollText,
         tokens.pending,
-        tokens.pendingSurface,
+        tokens.pendingChip,
         'Data output',
       ),
       _ when !io.isMine => (
