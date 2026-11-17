@@ -16,6 +16,7 @@ import 'package:gerfaut/src/live.dart';
 import 'package:gerfaut/src/notifications.dart';
 import 'package:gerfaut/src/vault_key.dart';
 import 'package:gerfaut/theme/tokens.dart';
+import 'package:gerfaut/widgets/amounts.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout, kPressTimeout;
 import 'package:gerfaut/widgets/brand.dart';
 import 'package:gerfaut/widgets/buttons.dart';
@@ -797,6 +798,37 @@ void main() {
       findsOneWidget,
     );
     semantics.dispose();
+  });
+
+  testWidgets('with fiat values on, the dash keeps the height of the figure', (
+    tester,
+  ) async {
+    final bridge = returning(wallets: [makeMeta()]);
+    await tester.pumpWidget(app(bridge));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(Scaffold).first),
+    );
+    container.read(fiatEnabledProvider.notifier).set(true);
+    await tester.pumpAndSettle();
+    expect(await container.read(priceProvider.future), isNotNull);
+    await tester.pumpAndSettle();
+    final known = tester.getSize(find.byType(BalanceAmount)).height;
+
+    // The card must not grow by a line when the figure lands: what is
+    // under it would move, perhaps under a finger.
+    bridge.syncAllGate = Completer<void>();
+    await tester.tap(find.byTooltip('Sync'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('—'), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(BalanceAmount)).height,
+      closeTo(known, 0.01),
+    );
+
+    bridge.syncAllGate!.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a failed first sync tried again shows the dash on the card, '

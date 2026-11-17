@@ -103,8 +103,9 @@ class BalanceAmount extends ConsumerWidget {
   final Network network;
 
   /// Nobody has the figure yet (see [WalletSyncs.isFirstSync]): a dash
-  /// where it goes, at its size, so the card keeps its lines, and no
-  /// fiat under it. A hidden balance stays hidden all the same.
+  /// where it goes, at its size, and no fiat under it, only the room
+  /// of its line, so the card keeps its height when the figure lands.
+  /// A hidden balance stays hidden all the same.
   final bool unknown;
 
   /// A line beside the dash already says why it is there, and a screen
@@ -122,9 +123,27 @@ class BalanceAmount extends ConsumerWidget {
         style: tokens.amount.copyWith(color: tokens.textMuted),
         maxLines: 1,
       );
-      return unknownSaid
+      final said = unknownSaid
           ? ExcludeSemantics(child: dash)
           : Semantics(label: syncingWords, excludeSemantics: true, child: dash);
+      // Whether the figure, once known, will have a value under it.
+      if (_fiatValueOf(ref, 0, network: network) == null) return said;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          said,
+          Padding(
+            padding: const EdgeInsets.only(top: GerfautSpacing.xs),
+            child: ExcludeSemantics(
+              child: Text(
+                ' ',
+                style: tokens.figureOf(color: tokens.textMuted),
+                maxLines: 1,
+              ),
+            ),
+          ),
+        ],
+      );
     }
     final primary = unit == AmountUnit.btc ? formatBtc(sats) : formatSats(sats);
     return Column(
