@@ -19,12 +19,22 @@ import '../theme/tokens.dart';
 /// slides behind the title is then cut by an edge rather than by
 /// nothing.
 class GerfautAppBar extends StatefulWidget implements PreferredSizeWidget {
-  const GerfautAppBar({super.key, required this.title, this.actions});
+  const GerfautAppBar({
+    super.key,
+    required this.title,
+    this.actions,
+    this.titleNamesItself = false,
+  });
 
-  /// Usually a [Text]; the wallet screen makes it a tap target that
-  /// opens the rename dialog.
+  /// Usually a [Text]; the wallet screen makes it the wallet's icon and
+  /// name, two targets that change the one and the other.
   final Widget title;
   final List<Widget>? actions;
+
+  /// The title marks its own heading, the one that names the page. A
+  /// title of two targets has to: the bar's heading around both would
+  /// carry neither label, and the page would open unnamed.
+  final bool titleNamesItself;
 
   /// A plain titled header, the common case.
   factory GerfautAppBar.text(String title, {List<Widget>? actions}) {
@@ -82,6 +92,7 @@ class _GerfautAppBarState extends State<GerfautAppBar> {
     return AppBar(
       titleSpacing: hasBack ? 0 : GerfautSpacing.md,
       title: widget.title,
+      excludeHeaderSemantics: widget.titleNamesItself,
       actions: widget.actions,
       // The bar's Material moves from one shape to the other on its
       // own, in the time of any change of state.

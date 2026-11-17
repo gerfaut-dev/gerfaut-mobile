@@ -176,21 +176,14 @@ class _WalletsSectionState extends ConsumerState<WalletsSection> {
     return 'Rescanned · $found';
   }
 
-  /// Offers the seven glyphs and stores the one picked. The same glyph
-  /// answers on the home card: the wallet list is refreshed with it.
-  Future<void> _pickIcon(WalletMeta wallet) async {
-    final chosen = await WalletIconPicker.show(context, current: wallet.icon);
-    if (chosen == null || chosen == wallet.icon || !mounted) return;
-    setState(() => _walletError = null);
-    final container = ProviderScope.containerOf(context, listen: false);
-    try {
-      await ref.read(bridgeProvider).setWalletIcon(wallet.id, chosen);
-      container.invalidate(walletsProvider);
-      container.invalidate(snapshotProvider(wallet.id));
-      if (mounted) _toast('Setting saved');
-    } catch (error) {
-      if (mounted) setState(() => _walletError = '$error');
-    }
+  /// The path the wallet's page shares; a refusal reads under the list.
+  Future<void> _pickIcon(WalletMeta wallet) {
+    return changeWalletIcon(
+      context,
+      wallet,
+      onSaving: () => setState(() => _walletError = null),
+      onFailure: (message) => setState(() => _walletError = message),
+    );
   }
 
   /// The rows in the order they show: the vault's, unless a drop is

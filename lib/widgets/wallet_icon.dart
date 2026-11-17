@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../src/models.dart';
+import '../src/state.dart';
 import '../theme/tokens.dart';
 import 'focus_ring.dart';
+import 'toast.dart';
 
 /// The Lucide glyph behind a wallet icon. The names are the core's and
 /// Lucide's at once, so the desktop draws the same seven.
@@ -17,6 +20,37 @@ IconData walletGlyph(WalletIcon icon) {
     WalletIcon.landmark => LucideIcons.landmark,
     WalletIcon.piggyBank => LucideIcons.piggyBank,
   };
+}
+
+/// Offers the seven glyphs for [wallet] and stores the one picked: the
+/// one way a wallet's icon changes, wherever it is asked from. Every
+/// view that wears the glyph is read again with it, the home card and
+/// the wallet's own page included, and a saved change is confirmed.
+///
+/// Nothing is written when the picker is dismissed or the glyph already
+/// worn is picked. [onSaving] runs once a new one is on its way;
+/// [onFailure] gets what the core said when it refused, for the screen
+/// to show where it shows its other errors.
+Future<void> changeWalletIcon(
+  BuildContext context,
+  WalletMeta wallet, {
+  VoidCallback? onSaving,
+  required void Function(String message) onFailure,
+}) async {
+  final chosen = await WalletIconPicker.show(context, current: wallet.icon);
+  if (chosen == null || chosen == wallet.icon || !context.mounted) return;
+  onSaving?.call();
+  final container = ProviderScope.containerOf(context, listen: false);
+  try {
+    await container.read(bridgeProvider).setWalletIcon(wallet.id, chosen);
+    container.invalidate(walletsProvider);
+    container.invalidate(snapshotProvider(wallet.id));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(Toast('Setting saved'));
+    }
+  } catch (error) {
+    if (context.mounted) onFailure('$error');
+  }
 }
 
 /// Picks the glyph a wallet shows beside its name: the seven icons in a
