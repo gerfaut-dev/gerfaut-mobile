@@ -79,6 +79,11 @@ abstract final class GerfautMotion {
   /// The one curve of everything that travels: quick off the mark, a
   /// long settle, no overshoot. Nothing bounces.
   static const Curve ease = Cubic(0.2, 0, 0, 1);
+
+  /// [parent] on [ease], whichever way it runs: what leaves starts as
+  /// briskly as what arrives. The caller disposes of it.
+  static CurvedAnimation eased(Animation<double> parent) =>
+      CurvedAnimation(parent: parent, curve: ease, reverseCurve: ease.flipped);
 }
 
 /// QR codes stay dark-on-light in every theme: scanners expect it, and
@@ -200,6 +205,16 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
   /// past it, in both themes. A flat tint and no ripple: the answer to
   /// a touch is a change of surface, never a wave across it.
   Color get pressed => border.withValues(alpha: 0.5);
+
+  /// The same under a pointer that only hovers, a quarter as strong.
+  Color get hovered => pressed.withValues(alpha: 0.25);
+
+  /// The fill of the chip that says "received". The dark theme has no
+  /// tinted surface: a pill gets by on its coloured ink, a chip without
+  /// a fill is a glyph adrift. There it takes the fill of every other
+  /// chip and keeps its green.
+  Color get confirmedChip =>
+      confirmedSurface == surface ? surfaceSunken : confirmedSurface;
 
   /// What a modal dims the page with.
   Color get scrim => shadowOverlay.color.withValues(alpha: 0.4);

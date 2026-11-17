@@ -476,7 +476,7 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
     splashFactory: NoSplash.splashFactory,
     splashColor: Colors.transparent,
     highlightColor: tokens.pressed,
-    hoverColor: tokens.pressed.withValues(alpha: 0.25),
+    hoverColor: tokens.hovered,
     // A page arrives in a quarter of a second. iOS keeps its own
     // transition, which its back swipe is part of.
     pageTransitionsTheme: const PageTransitionsTheme(
@@ -523,7 +523,7 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
               (states) => states.contains(WidgetState.pressed)
                   ? tokens.pressed
                   : states.contains(WidgetState.hovered)
-                  ? tokens.pressed.withValues(alpha: 0.25)
+                  ? tokens.hovered
                   : Colors.transparent,
             ),
             side: WidgetStateProperty.resolveWith(
@@ -551,6 +551,7 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
     // sheet left to itself would take.
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: tokens.surface,
+      modalBarrierColor: tokens.scrim,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(

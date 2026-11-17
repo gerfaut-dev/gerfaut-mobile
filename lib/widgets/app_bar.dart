@@ -65,10 +65,7 @@ class _GerfautAppBarState extends State<GerfautAppBar> {
   /// a list inside a tab or a card scrolls under its own header, not
   /// under this one.
   void _onScroll(ScrollNotification notification) {
-    if (notification is! ScrollUpdateNotification &&
-        notification is! ScrollMetricsNotification) {
-      return;
-    }
+    if (notification is! ScrollUpdateNotification) return;
     if (notification.depth != 0) return;
     final metrics = notification.metrics;
     if (metrics.axis != Axis.vertical) return;

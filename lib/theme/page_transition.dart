@@ -58,15 +58,9 @@ class _PageTransition extends StatefulWidget {
 }
 
 class _PageTransitionState extends State<_PageTransition> {
-  late CurvedAnimation _arriving = _eased(widget.animation);
-  late CurvedAnimation _covered = _eased(widget.secondaryAnimation);
-
-  /// The same curve whichever way the page goes: one that leaves starts
-  /// as briskly as one that arrives.
-  static CurvedAnimation _eased(Animation<double> parent) => CurvedAnimation(
-    parent: parent,
-    curve: GerfautMotion.ease,
-    reverseCurve: GerfautMotion.ease.flipped,
+  late CurvedAnimation _arriving = GerfautMotion.eased(widget.animation);
+  late CurvedAnimation _covered = GerfautMotion.eased(
+    widget.secondaryAnimation,
   );
 
   @override
@@ -74,11 +68,11 @@ class _PageTransitionState extends State<_PageTransition> {
     super.didUpdateWidget(old);
     if (old.animation != widget.animation) {
       _arriving.dispose();
-      _arriving = _eased(widget.animation);
+      _arriving = GerfautMotion.eased(widget.animation);
     }
     if (old.secondaryAnimation != widget.secondaryAnimation) {
       _covered.dispose();
-      _covered = _eased(widget.secondaryAnimation);
+      _covered = GerfautMotion.eased(widget.secondaryAnimation);
     }
   }
 

@@ -30,25 +30,8 @@ Future<T?> showGerfautDialog<T>({
       transitionDuration: GerfautMotion.slow,
       pageBuilder: (context, _, _) =>
           themes.wrap(SafeArea(child: Builder(builder: builder))),
-      transitionBuilder: (context, animation, _, child) {
-        // With animations reduced the modal keeps its fade and stays
-        // put.
-        final rise = MediaQuery.disableAnimationsOf(context) ? 0.0 : _rise;
-        return AnimatedBuilder(
-          animation: animation,
-          builder: (context, child) => Transform.translate(
-            offset: Offset(
-              0,
-              (1 - GerfautMotion.ease.transform(animation.value)) * rise,
-            ),
-            child: child,
-          ),
-          child: FadeTransition(
-            opacity: animation.drive(CurveTween(curve: GerfautMotion.ease)),
-            child: child,
-          ),
-        );
-      },
+      transitionBuilder: (context, animation, _, child) =>
+          _DialogTransition(animation: animation, child: child),
     ),
   );
 }
@@ -66,6 +49,49 @@ class _GerfautDialogRoute<T> extends RawDialogRoute<T> {
 
   @override
   Duration get reverseTransitionDuration => GerfautMotion.fast;
+}
+
+class _DialogTransition extends StatefulWidget {
+  const _DialogTransition({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  State<_DialogTransition> createState() => _DialogTransitionState();
+}
+
+class _DialogTransitionState extends State<_DialogTransition> {
+  late CurvedAnimation _eased = GerfautMotion.eased(widget.animation);
+
+  @override
+  void didUpdateWidget(_DialogTransition old) {
+    super.didUpdateWidget(old);
+    if (old.animation != widget.animation) {
+      _eased.dispose();
+      _eased = GerfautMotion.eased(widget.animation);
+    }
+  }
+
+  @override
+  void dispose() {
+    _eased.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // With animations reduced the modal keeps its fade and stays put.
+    final rise = MediaQuery.disableAnimationsOf(context) ? 0.0 : _rise;
+    return AnimatedBuilder(
+      animation: _eased,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(0, (1 - _eased.value) * rise),
+        child: child,
+      ),
+      child: FadeTransition(opacity: _eased, child: widget.child),
+    );
+  }
 }
 
 /// How far a modal rises as it arrives, in logical pixels.
