@@ -24,6 +24,7 @@ import '../widgets/overflow_menu.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/sync_button.dart';
 import '../widgets/sync_indicator.dart';
+import '../widgets/wallet_title.dart';
 import 'broadcast.dart';
 import 'export.dart';
 import 'policy.dart';
@@ -103,37 +104,14 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
     return Scaffold(
       appBar: GerfautAppBar(
         // No pencil: a permanent target next to the title for a rare
-        // gesture, when the title is a full touch target already. What
-        // says so is the ink under the finger and the label read out
-        // loud.
-        title: Align(
-          alignment: Alignment.centerLeft,
-          child: Semantics(
-            button: true,
-            child: Tooltip(
-              // The tooltip is the label a screen reader reads out after
-              // the name: a second Semantics label would say it twice.
-              message: 'Rename this wallet',
-              child: InkWell(
-                borderRadius: BorderRadius.circular(GerfautRadius.md),
-                onTap: name == null ? null : () => _rename(name),
-                // No padding of its own: the title stays against the
-                // back arrow, where every other page starts.
-                child: Container(
-                  constraints: const BoxConstraints(
-                    minHeight: GerfautTouch.target,
-                  ),
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    name ?? '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-            ),
-          ),
+        // gesture, when the title is a full touch target already. The
+        // icon beside it is its own, and opens the settings' picker.
+        title: WalletTitle(
+          wallet: loaded?.meta,
+          busy: syncing,
+          onRename: _rename,
         ),
+        titleNamesItself: true,
         actions: [
           // The one action of the way past stays in the bar; the rest
           // is a tap deeper, named in words.
