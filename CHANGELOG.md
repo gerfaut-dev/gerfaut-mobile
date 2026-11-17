@@ -39,6 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - "Powered by CoinGecko" stays under the prices while the "More" menu is open. Opening the menu used to hide it.
+- In the dark theme, a received transaction keeps the square behind its arrow in the Transactions list.
 - The Network, Wallets and Security settings show "Loading…" until the settings are read, and "Try again" if the read fails. On a locked phone, the app lock switch no longer reads off for a moment.
 - The Policy page and the CSV export say when their data could not be loaded, and offer "Try again".
 - The Broadcast page no longer shows raw app errors, and its "Ready to broadcast" pill goes away once the transaction is sent.

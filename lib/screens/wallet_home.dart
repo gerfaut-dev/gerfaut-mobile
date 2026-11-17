@@ -708,7 +708,14 @@ class _TxList extends ConsumerWidget {
                   ink: incoming && !pending
                       ? tokens.confirmed
                       : tokens.textMuted,
-                  fill: incoming && !pending
+                  // The dark theme has no tinted surface: a pill gets by
+                  // on its coloured ink, a chip without a fill is a
+                  // glyph adrift. There it takes the fill of the others
+                  // and keeps its green.
+                  fill:
+                      incoming &&
+                          !pending &&
+                          tokens.confirmedSurface != tokens.surface
                       ? tokens.confirmedSurface
                       : tokens.surfaceSunken,
                   // Said out loud, since the word is not written any
