@@ -377,7 +377,7 @@ class _SetLockSheetState extends State<_SetLockSheet> {
                     _problem = null;
                   }),
                 ),
-                const SizedBox(height: GerfautSpacing.xs),
+                const SizedBox(height: GerfautSpacing.sm),
                 Text(
                   _kind == LockKind.pin
                       ? '4 to 12 digits'

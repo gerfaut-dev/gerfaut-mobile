@@ -27,10 +27,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In the Wallets settings, the gap limit is set as a figure against the right edge, and its explanation takes the whole width of the card under it.
 - Icons that were 13, 15 or 18 px are now 12, 14, 16 or 20 px. Between the elements of a row, a card or a list, gaps of 6 or 10 px are now 4 or 8 px.
 - In a list opened from the bottom of the screen, the choices line up with the title of the list.
+- On Android, going from one screen to the next takes a quarter of a second, about half what it took. The new screen fades in and settles from a short way to the side.
+- A press tints a row, a menu entry or an icon button evenly. The ripple that spread from under the finger is gone.
+- A choice between 2 or 3 short options, such as the unit, the theme or the kind of lock, sits on one line. The fill slides to the option you pick, with a tick under the finger. On a narrow screen or at a large text size, the options stack as before.
+- A switch has a flat track and a knob that keeps its size, as on the desktop. Flipping one gives a tick under the finger.
+- A dialog rises a few pixels as it fades in.
+- Once a page scrolls, a thin line separates it from the header.
+- On a wallet's page, the sync status sits inside the balance card. In the Transactions list, the line between 2 rows starts after the icon.
+- On the home screen and in the Wallets settings, the icon of a wallet sits in a small rounded square.
 
 ### Fixed
 
 - "Powered by CoinGecko" stays under the prices while the "More" menu is open. Opening the menu used to hide it.
+- In the dark theme, a received transaction keeps the square behind its arrow in the Transactions list.
 - The Network, Wallets and Security settings show "Loading…" until the settings are read, and "Try again" if the read fails. On a locked phone, the app lock switch no longer reads off for a moment.
 - The Policy page and the CSV export say when their data could not be loaded, and offer "Try again".
 - The Broadcast page no longer shows raw app errors, and its "Ready to broadcast" pill goes away once the transaction is sent.

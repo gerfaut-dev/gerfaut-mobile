@@ -20,6 +20,7 @@ import 'certificates.dart';
 import 'fields.dart';
 import 'tor_section.dart';
 import '../../widgets/toast.dart';
+import '../../widgets/dialog.dart';
 
 /// Said when the certificate check did not get through: the backend is
 /// saved all the same. Nothing asks about the certificate later: a sync
@@ -411,7 +412,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
 
   Future<void> _askBeforeLeaving() async {
     if (_leavePrompt != null) return;
-    final prompt = showDialog<bool>(
+    final prompt = showGerfautDialog<bool>(
       context: context,
       builder: (_) => const _LeaveUnsavedDialog(),
     ).then((leave) => _left = leave ?? false);
@@ -483,7 +484,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
         return go;
       case UnknownCertificate(:final fingerprint) && final status:
         setState(() => _saving = _BackendSave.asking);
-        final accepted = await showDialog<bool>(
+        final accepted = await showGerfautDialog<bool>(
           context: context,
           builder: (_) =>
               UnknownCertificateDialog(host: report.host, status: status),
@@ -493,7 +494,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
         return (proceed: true, fingerprint: fingerprint);
       case ChangedCertificate(:final presented) && final status:
         setState(() => _saving = _BackendSave.asking);
-        final accepted = await showDialog<bool>(
+        final accepted = await showGerfautDialog<bool>(
           context: context,
           builder: (_) =>
               ChangedCertificateDialog(host: report.host, status: status),
@@ -718,12 +719,8 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Switch(
+                          GerfautSwitch(
                             value: _tls,
-                            activeThumbColor: tokens.onPrimary,
-                            activeTrackColor: tokens.primary,
-                            inactiveThumbColor: tokens.textMuted,
-                            inactiveTrackColor: tokens.surfaceSunken,
                             onChanged: (value) => setState(() => _tls = value),
                           ),
                           const SizedBox(width: GerfautSpacing.xs),

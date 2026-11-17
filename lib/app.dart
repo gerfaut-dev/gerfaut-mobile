@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -20,6 +21,7 @@ import 'src/platform_features.dart';
 import 'src/state.dart';
 import 'src/updates.dart';
 import 'src/vault_key.dart';
+import 'theme/page_transition.dart';
 import 'theme/tokens.dart';
 import 'widgets/buttons.dart';
 import 'widgets/notice.dart';
@@ -468,6 +470,25 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
     scaffoldBackgroundColor: tokens.background,
     canvasColor: tokens.background,
     dividerColor: tokens.border,
+    // Under the finger, a flat tint that comes and goes: no ripple
+    // spreading from the touch, no sparkle. What is pressed changes
+    // surface, as a hovered row does on the desktop.
+    splashFactory: NoSplash.splashFactory,
+    splashColor: Colors.transparent,
+    highlightColor: tokens.pressed,
+    hoverColor: tokens.hovered,
+    // A page arrives in a quarter of a second. iOS keeps its own
+    // transition, which its back swipe is part of.
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: GerfautPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: GerfautPageTransitionsBuilder(),
+        TargetPlatform.linux: GerfautPageTransitionsBuilder(),
+        TargetPlatform.windows: GerfautPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+      },
+    ),
     fontFamily: GerfautFonts.ui,
     // The style every text of a page starts from. Material tracks it
     // (+0.25), and that tracking reaches any style that sets none: the
@@ -492,7 +513,19 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
           IconButton.styleFrom(
             minimumSize: const Size.square(GerfautTouch.target),
             padding: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(GerfautRadius.md),
+            ),
           ).copyWith(
+            // The same tint as a row, in the same rounded square, in
+            // place of the platform's translucent disc.
+            overlayColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.pressed)
+                  ? tokens.pressed
+                  : states.contains(WidgetState.hovered)
+                  ? tokens.hovered
+                  : Colors.transparent,
+            ),
             side: WidgetStateProperty.resolveWith(
               (states) =>
                   states.contains(WidgetState.focused) &&
@@ -518,12 +551,47 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
     // sheet left to itself would take.
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: tokens.surface,
+      modalBarrierColor: tokens.scrim,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(GerfautRadius.canvas),
         ),
       ),
+    ),
+    // A switch of the design system, not the platform's: a track that
+    // is the border tone when off and the action colour when on, no
+    // outline, and a knob that keeps one size whichever side it rests
+    // on. The empty icon is what holds the size: without one, Material
+    // shrinks the knob of a switch that is off.
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? tokens.onPrimary
+            : brightness == Brightness.light
+            ? tokens.surface
+            : tokens.textMuted,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? tokens.primary
+            : tokens.border,
+      ),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      trackOutlineWidth: const WidgetStatePropertyAll(0),
+      thumbIcon: const WidgetStatePropertyAll(Icon(null)),
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+    ),
+    // Every modal: the card surface and its radius, the title in the
+    // display face.
+    dialogTheme: DialogThemeData(
+      backgroundColor: tokens.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(GerfautRadius.lg),
+      ),
+      titleTextStyle: tokens.h2,
+      contentTextStyle: tokens.bodySmall,
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: tokens.text,
@@ -538,6 +606,11 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
       unselectedLabelColor: tokens.textMuted,
       indicatorColor: tokens.primary,
       dividerColor: tokens.border,
+      overlayColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.pressed)
+            ? tokens.pressed
+            : Colors.transparent,
+      ),
       labelStyle: tokens.bodySmall.copyWith(fontWeight: FontWeight.w500),
       unselectedLabelStyle: tokens.bodySmall,
     ),

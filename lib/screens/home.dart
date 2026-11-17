@@ -12,6 +12,7 @@ import '../widgets/app_bar.dart';
 import '../widgets/brand.dart';
 import '../widgets/buttons.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/icon_chip.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/mask_unsaved_notice.dart';
 import '../widgets/notice.dart';
@@ -474,12 +475,16 @@ class _WalletCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(
-                        walletGlyph(wallet.icon),
-                        size: 16,
-                        color: tokens.textMuted,
+                      // The wallet's glyph in the chip every row of the
+                      // app opens with: what tells two cards apart
+                      // before their names are read. Its ink stays
+                      // neutral, the accent is for what can be acted on.
+                      IconChip(
+                        icon: walletGlyph(wallet.icon),
+                        ink: tokens.textMuted,
+                        fill: tokens.surfaceSunken,
                       ),
-                      const SizedBox(width: GerfautSpacing.sm),
+                      const SizedBox(width: GerfautSpacing.gutter),
                       Expanded(
                         child: Text(
                           wallet.name,

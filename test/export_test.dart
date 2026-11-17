@@ -126,30 +126,27 @@ void main() {
     final all = option('All');
     final received = option('Received');
     final sent = option('Sent');
-    // Stacked full-width rows, drawn a control's height, with room
-    // between them.
-    expect(received.top - all.bottom, GerfautSpacing.sm);
-    expect(sent.top - received.bottom, GerfautSpacing.sm);
-    expect(all.height, GerfautTouch.control);
-    expect(received.width, all.width);
-    expect(sent.left, all.left);
+    // Three short words on a wide page: side by side on one track, each
+    // a touch target tall, none over its neighbour.
+    expect(received.top, all.top);
+    expect(sent.top, all.top);
+    expect(all.height, GerfautTouch.target);
+    expect(received.left, closeTo(all.right, 0.01));
+    expect(sent.left, closeTo(received.right, 0.01));
+    expect(received.width, closeTo(all.width, 0.01));
 
-    // Null is an option of its own, and it is the one selected first.
+    // Null is an option of its own, and it is the one selected first:
+    // its label is the one written on the fill.
     final tokens = GerfautTokens.light;
-    Color fill(String label) => tester
-        .widget<Material>(
-          find
-              .ancestor(of: find.text(label), matching: find.byType(Material))
-              .first,
-        )
-        .color!;
-    expect(fill('All'), tokens.primary);
-    expect(fill('Sent'), tokens.surfaceSunken);
+    Color? ink(String label) =>
+        tester.widget<Text>(find.text(label)).style?.color;
+    expect(ink('All'), tokens.onPrimary);
+    expect(ink('Sent'), tokens.text);
 
     await tester.tap(find.text('Sent'));
     await tester.pumpAndSettle();
-    expect(fill('Sent'), tokens.primary);
-    expect(fill('All'), tokens.surfaceSunken);
+    expect(ink('Sent'), tokens.onPrimary);
+    expect(ink('All'), tokens.text);
     expect(find.text('1 of 3 transactions selected'), findsOneWidget);
   });
 
