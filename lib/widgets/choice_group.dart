@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -80,6 +81,12 @@ class _ChoiceGroupState<T> extends State<ChoiceGroup<T>>
   /// The option under the finger, if any.
   int? _pressed;
 
+  /// The option under a pointer that hovers, if any.
+  int? _hovered;
+
+  /// The form the options took at their last layout: side by side.
+  bool _inline = false;
+
   int get _current =>
       widget.options.indexWhere((option) => option.value == widget.value);
 
@@ -94,20 +101,17 @@ class _ChoiceGroupState<T> extends State<ChoiceGroup<T>>
     super.didUpdateWidget(old);
     // A press does not outlive its option: one that went away, or that
     // can no longer be picked, never reports the finger leaving.
-    final pressed = _pressed;
-    if (pressed != null &&
-        (pressed >= widget.options.length ||
-            !widget.options[pressed].enabled)) {
-      _pressed = null;
-    }
+    if (!_reachable(_pressed)) _pressed = null;
+    if (!_reachable(_hovered)) _hovered = null;
     final current = _current;
     if (current == _target) return;
     final wasEmpty = _target < 0;
     _target = current;
     if (current < 0) return;
     // The fill travels to the option picked. It appears in place under
-    // a first choice, and for whoever asked for less motion.
-    if (wasEmpty || MediaQuery.disableAnimationsOf(context)) {
+    // a first choice, for whoever asked for less motion, and between
+    // stacked rows, where it would have to cross the gap.
+    if (wasEmpty || !_inline || MediaQuery.disableAnimationsOf(context)) {
       _fill.value = current.toDouble();
     } else {
       _fill.animateTo(
@@ -131,9 +135,19 @@ class _ChoiceGroupState<T> extends State<ChoiceGroup<T>>
     widget.onChanged(picked);
   }
 
+  /// Whether [index] is still an option that can be picked.
+  bool _reachable(int? index) =>
+      index == null ||
+      (index < widget.options.length && widget.options[index].enabled);
+
   void _press(int index, bool down) {
     final pressed = down ? index : (_pressed == index ? null : _pressed);
     if (pressed != _pressed) setState(() => _pressed = pressed);
+  }
+
+  void _hover(int index, bool over) {
+    final hovered = over ? index : (_hovered == index ? null : _hovered);
+    if (hovered != _hovered) setState(() => _hovered = hovered);
   }
 
   @override
@@ -151,16 +165,26 @@ class _ChoiceGroupState<T> extends State<ChoiceGroup<T>>
             current: current,
             fillAt: current < 0 ? null : _fill.value,
             pressed: _pressed,
+            hovered: _hovered,
             track: tokens.surfaceSunken,
             fill: tokens.primary,
             pressedTint: tokens.pressed,
+            hoveredTint: tokens.hovered,
+            textDirection: Directionality.of(context),
+            onForm: (inline) => _inline = inline,
             children: [
               for (final (index, option) in widget.options.indexed)
                 _Option<T>(
                   option: option,
                   selected: index == current,
+                  // How much of the option the fill covers: its ink
+                  // turns with the fill over it, never ahead of it.
+                  covered: current < 0
+                      ? 0
+                      : (1 - (_fill.value - index).abs()).clamp(0, 1),
                   onTap: option.enabled ? () => _pick(option.value) : null,
                   onPress: (down) => _press(index, down),
+                  onHover: (over) => _hover(index, over),
                 ),
             ],
           ),
@@ -183,26 +207,33 @@ class _Option<T> extends StatelessWidget {
   const _Option({
     required this.option,
     required this.selected,
+    required this.covered,
     required this.onTap,
     required this.onPress,
+    required this.onHover,
   });
 
   final ChoiceOption<T> option;
   final bool selected;
+
+  /// How much of the option the fill covers, from 0 to 1.
+  final double covered;
   final VoidCallback? onTap;
 
   /// A finger went down on the option, or left it.
   final ValueChanged<bool> onPress;
 
+  /// A pointer came over the option, or left it.
+  final ValueChanged<bool> onHover;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    final still = MediaQuery.disableAnimationsOf(context);
-    final ink = switch ((selected, option.enabled)) {
-      (true, _) => tokens.onPrimary,
-      (false, false) => tokens.textMuted,
-      (false, true) => tokens.text,
-    };
+    final ink = Color.lerp(
+      option.enabled ? tokens.text : tokens.textMuted,
+      tokens.onPrimary,
+      covered,
+    )!;
     final style = tokens.bodySmall.copyWith(
       fontWeight: FontWeight.w500,
       fontVariations: const [FontVariation('wght', 500)],
@@ -226,31 +257,27 @@ class _Option<T> extends StatelessWidget {
           hoverColor: Colors.transparent,
           focusColor: Colors.transparent,
           onHighlightChanged: onTap == null ? null : onPress,
+          onHover: onTap == null ? null : onHover,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: _padding),
             child: Center(
-              // The ink turns as the fill lands, not at once.
-              child: TweenAnimationBuilder<Color?>(
-                tween: ColorTween(end: ink),
-                duration: still ? Duration.zero : GerfautMotion.fast,
-                builder: (context, color, _) => Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (option.icon != null) ...[
-                      Icon(option.icon, size: _glyph, color: color),
-                      const SizedBox(width: GerfautSpacing.sm),
-                    ],
-                    Flexible(
-                      child: Text(
-                        option.label,
-                        style: style.copyWith(color: color),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (option.icon != null) ...[
+                    Icon(option.icon, size: _glyph, color: ink),
+                    const SizedBox(width: GerfautSpacing.sm),
                   ],
-                ),
+                  Flexible(
+                    child: Text(
+                      option.label,
+                      style: style.copyWith(color: ink),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -267,9 +294,13 @@ class _ChoiceLayout extends MultiChildRenderObjectWidget {
     required this.current,
     required this.fillAt,
     required this.pressed,
+    required this.hovered,
     required this.track,
     required this.fill,
     required this.pressedTint,
+    required this.hoveredTint,
+    required this.textDirection,
+    required this.onForm,
     required super.children,
   });
 
@@ -279,18 +310,29 @@ class _ChoiceLayout extends MultiChildRenderObjectWidget {
   /// Where the fill is drawn, in options; null with nothing chosen.
   final double? fillAt;
   final int? pressed;
+  final int? hovered;
   final Color track;
   final Color fill;
   final Color pressedTint;
+  final Color hoveredTint;
+  final TextDirection textDirection;
+
+  /// Told at each layout which form the options took: side by side,
+  /// or stacked.
+  final ValueChanged<bool> onForm;
 
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderChoiceLayout()
     ..current = current
     ..fillAt = fillAt
     ..pressed = pressed
+    ..hovered = hovered
     ..track = track
     ..fill = fill
-    ..pressedTint = pressedTint;
+    ..pressedTint = pressedTint
+    ..hoveredTint = hoveredTint
+    ..textDirection = textDirection
+    ..onForm = onForm;
 
   @override
   void updateRenderObject(
@@ -301,9 +343,13 @@ class _ChoiceLayout extends MultiChildRenderObjectWidget {
       ..current = current
       ..fillAt = fillAt
       ..pressed = pressed
+      ..hovered = hovered
       ..track = track
       ..fill = fill
-      ..pressedTint = pressedTint;
+      ..pressedTint = pressedTint
+      ..hoveredTint = hoveredTint
+      ..textDirection = textDirection
+      ..onForm = onForm;
   }
 }
 
@@ -369,6 +415,30 @@ class _RenderChoiceLayout extends RenderBox
     markNeedsPaint();
   }
 
+  int? _hovered;
+  set hovered(int? value) {
+    if (value == _hovered) return;
+    _hovered = value;
+    markNeedsPaint();
+  }
+
+  Color _hoveredTint = const Color(0x00000000);
+  set hoveredTint(Color value) {
+    if (value == _hoveredTint) return;
+    _hoveredTint = value;
+    markNeedsPaint();
+  }
+
+  /// Side by side, the options follow the reading direction.
+  TextDirection _textDirection = TextDirection.ltr;
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  ValueChanged<bool>? onForm;
+
   /// Set at layout: the options share one line.
   bool _inline = false;
 
@@ -393,7 +463,9 @@ class _RenderChoiceLayout extends RenderBox
   /// lose its last glyph.
   bool _fits(double width) {
     if (!width.isFinite || childCount < 2) return false;
-    return _widest() <= (width - _inset * 2) / childCount - 1;
+    // The width the group asks for itself must fit, to the rounding.
+    return _widest() <=
+        (width - _inset * 2) / childCount - 1 + precisionErrorTolerance;
   }
 
   double get _stackedHeight =>
@@ -441,12 +513,21 @@ class _RenderChoiceLayout extends RenderBox
     for (var child = firstChild; child != null; child = childAfter(child)) {
       child.layout(BoxConstraints.tightFor(width: share, height: _row));
       (child.parentData! as _ChoiceParentData).offset = _inline
-          ? Offset(_inset + index * share, 0)
+          ? Offset(_left(index.toDouble(), share, width), 0)
           : Offset(0, index * (_row + _gap));
       index++;
     }
     size = constraints.constrain(Size(width, _inline ? _row : _stackedHeight));
+    onForm?.call(_inline);
   }
+
+  /// Where the option at [at] starts on a track [width] wide, each
+  /// option [share] wide: from the left, or from the right for a
+  /// script read that way.
+  double _left(double at, double share, double width) =>
+      _textDirection == TextDirection.rtl
+      ? width - _inset - (at + 1) * share
+      : _inset + at * share;
 
   /// What is drawn of the option at [at], which may stand between two
   /// while the fill travels: the fill's own box on the track, the whole
@@ -454,10 +535,11 @@ class _RenderChoiceLayout extends RenderBox
   RRect _box(double at) {
     if (_inline) {
       final share = (size.width - _inset * 2) / childCount;
+      final left = _left(at, share, size.width);
       return RRect.fromLTRBR(
-        _inset + at * share,
+        left,
         _margin + _inset,
-        _inset + (at + 1) * share,
+        left + share,
         _row - _margin - _inset,
         const Radius.circular(GerfautRadius.md - _inset),
       );
@@ -497,10 +579,16 @@ class _RenderChoiceLayout extends RenderBox
       }
     }
     final pressed = _pressed;
+    final hovered = _hovered;
     if (pressed != null && pressed != _current) {
       canvas.drawRRect(
         _box(pressed.toDouble()).shift(offset),
         paint..color = _pressedTint,
+      );
+    } else if (hovered != null && hovered != _current) {
+      canvas.drawRRect(
+        _box(hovered.toDouble()).shift(offset),
+        paint..color = _hoveredTint,
       );
     }
     final fillAt = _fillAt;
