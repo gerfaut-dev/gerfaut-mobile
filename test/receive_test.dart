@@ -467,6 +467,54 @@ void main() {
       expect(scaled.reduce(min), greaterThanOrEqualTo(scaled.reduce(max) - 2));
     });
 
+    testWidgets('the copy toast stays dark in the dark theme', (tester) async {
+      useTallSurface(tester);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final meta = makeMeta();
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+      );
+      await tester.pumpWidget(
+        receiveApp(
+          bridge,
+          tokens: GerfautTokens.dark,
+          brightness: Brightness.dark,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy address'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // As on the desktop app: night ground and foam text in either
+      // theme, never the light block the dark theme's text colour made.
+      final toast = find.byType(SnackBar);
+      expect(toast, findsOneWidget);
+      final ground = tester.widget<Material>(
+        find.descendant(of: toast, matching: find.byType(Material)).first,
+      );
+      expect(ground.color, GerfautTokens.dark.background);
+      final shape = ground.shape! as RoundedRectangleBorder;
+      expect(shape.side.color, GerfautTokens.dark.border);
+      final words = tester.widget<DefaultTextStyle>(
+        find
+            .ancestor(
+              of: find.descendant(of: toast, matching: find.text('Copied')),
+              matching: find.byType(DefaultTextStyle),
+            )
+            .first,
+      );
+      expect(words.style.color, GerfautTokens.dark.text);
+      // Past the button's check and the toast's three seconds.
+      await tester.pumpAndSettle(const Duration(seconds: 4));
+    });
+
     testWidgets('the small QR code opens large and closes on a tap', (
       tester,
     ) async {

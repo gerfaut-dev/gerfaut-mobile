@@ -536,7 +536,7 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
             ),
           ),
     ),
-    // The toast's inversion, for the same reason: Material's own is a
+    // The theme's text and page colours swapped: Material's own is a
     // grey outside the palette, half see-through, pure white in dark.
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
@@ -593,12 +593,17 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
       titleTextStyle: tokens.h2,
       contentTextStyle: tokens.bodySmall,
     ),
+    // The toast is an island of the dark theme in either theme, as on
+    // the desktop app: night ground, foam text. In the dark theme its
+    // ground is the page's own, so the dark theme's hairline gives it
+    // an edge; on a light page that line melts into the ground.
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: tokens.text,
-      contentTextStyle: tokens.bodySmall.copyWith(color: tokens.background),
+      backgroundColor: GerfautTokens.dark.background,
+      contentTextStyle: GerfautTokens.dark.bodySmall,
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(GerfautRadius.md),
+        side: BorderSide(color: GerfautTokens.dark.border),
       ),
     ),
     tabBarTheme: TabBarThemeData(
