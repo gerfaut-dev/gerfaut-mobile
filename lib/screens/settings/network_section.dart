@@ -719,7 +719,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Switch(
+                          GerfautSwitch(
                             value: _tls,
                             onChanged: (value) => setState(() => _tls = value),
                           ),
