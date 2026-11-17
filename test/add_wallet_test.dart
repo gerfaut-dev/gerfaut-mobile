@@ -15,6 +15,7 @@ import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/choice_group.dart';
+import 'package:gerfaut/widgets/input_error.dart';
 import 'package:gerfaut/widgets/notice.dart';
 import 'package:gerfaut/widgets/select_field.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -474,6 +475,50 @@ void main() {
     expect(find.text('NAME'), findsNothing);
   });
 
+  testWidgets('a refusal stands apart from the hint under the field', (
+    tester,
+  ) async {
+    final bridge = FakeBridge(
+      onParse: (_) => throw coreFailure(
+        'private_material',
+        'input contains private key material and was rejected',
+      ),
+    );
+    await tester.pumpWidget(screen(bridge));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'xprv9s21ZrQH...');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    final tokens = GerfautTokens.light;
+    final refusal = tester.widget<Text>(
+      find.textContaining('This holds a private key'),
+    );
+    final hint = tester.widget<Text>(
+      find.textContaining('Gerfaut is watch-only'),
+    );
+    // As on the desktop app: the refusal in the text colour, medium,
+    // behind its glyph; the hint stays grey. Never red.
+    expect(refusal.style?.color, tokens.text);
+    expect(refusal.style?.fontWeight, FontWeight.w500);
+    expect(hint.style?.color, tokens.textMuted);
+    expect(
+      find.descendant(
+        of: find.byType(InputError),
+        matching: find.byIcon(LucideIcons.circleAlert),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.textContaining('This holds a private key'),
+        matching: find.byType(InputError),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('an input that fits one network says it plainly', (tester) async {
     // A mainnet address: no group of one option that reads as a control
     // doing nothing, the network said in words, and the wallet added on it.
@@ -565,6 +610,8 @@ void main() {
       ),
       findsOneWidget,
     );
+    // Said the way the first step says a refusal.
+    expect(find.byType(InputError), findsOneWidget);
   });
 
   testWidgets('a scanned code says the branches it named none of', (

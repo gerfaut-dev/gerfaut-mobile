@@ -57,6 +57,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A mining reward paid to a watched address counts as immature until its 100th confirmation, as it already did in a descriptor wallet.
 - On the Receive page, an address that takes 2 lines splits into 2 halves of the same length, here and under the enlarged QR code. It used to leave a few characters alone on the last line.
 - A status pill whose text takes 2 lines, such as a coin count on the Policy page, keeps the rounded corners of a one-line pill, and its icon sits by the first line. It used to swell into an oval.
+- In Add a wallet, what Gerfaut refuses, such as a private key, is written in the colour of the text beside a warning icon, as on the Broadcast screen. It used to look like the grey hint under the field.
 
 ### Security
 

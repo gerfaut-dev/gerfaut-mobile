@@ -21,6 +21,7 @@ import '../widgets/buttons.dart';
 import '../widgets/explorer_link.dart';
 import '../widgets/facts.dart';
 import '../widgets/icon_chip.dart';
+import '../widgets/input_error.dart';
 import '../widgets/io_row.dart';
 import '../widgets/notice.dart';
 import '../widgets/confirmation_pie.dart' show settledConfirmations;
@@ -421,7 +422,7 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
                     ),
                   ),
                   if (inputError case final error?)
-                    _InputErrorLine(error: error, tokens: tokens),
+                    InputError(error.headline, detail: error.detail),
                 ],
               ),
               const SizedBox(height: GerfautSpacing.md),
@@ -603,59 +604,6 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// What went wrong with the input, under the field: in the text colour
-/// with its glyph, never the grey of a hint, and never red, which is
-/// kept for what happens on chain. Said aloud as it appears.
-class _InputErrorLine extends StatelessWidget {
-  const _InputErrorLine({required this.error, required this.tokens});
-
-  final _InputError error;
-  final GerfautTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    final detail = error.detail;
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(LucideIcons.circleAlert, size: 16, color: tokens.text),
-          ),
-          const SizedBox(width: GerfautSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  error.headline,
-                  style: tokens.bodySmall.copyWith(
-                    color: tokens.text,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                if (detail != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    detail,
-                    style: tokens.bodySmall.copyWith(
-                      fontSize: 12,
-                      color: tokens.textMuted,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
