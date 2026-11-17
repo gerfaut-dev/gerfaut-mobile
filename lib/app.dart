@@ -594,16 +594,19 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
       contentTextStyle: tokens.bodySmall,
     ),
     // The toast is an island of the dark theme in either theme, as on
-    // the desktop app: night ground, foam text. In the dark theme its
-    // ground is the page's own, so the dark theme's hairline gives it
-    // an edge; on a light page that line melts into the ground.
+    // the desktop app: night ground, foam text. On a light page it
+    // stands out by itself. In the dark theme its ground is the page's
+    // own, so there, and only there, the theme's hairline gives it an
+    // edge.
     snackBarTheme: SnackBarThemeData(
       backgroundColor: GerfautTokens.dark.background,
       contentTextStyle: GerfautTokens.dark.bodySmall,
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(GerfautRadius.md),
-        side: BorderSide(color: GerfautTokens.dark.border),
+        side: brightness == Brightness.dark
+            ? BorderSide(color: tokens.border)
+            : BorderSide.none,
       ),
     ),
     tabBarTheme: TabBarThemeData(

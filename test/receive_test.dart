@@ -502,6 +502,7 @@ void main() {
       expect(ground.color, GerfautTokens.dark.background);
       final shape = ground.shape! as RoundedRectangleBorder;
       expect(shape.side.color, GerfautTokens.dark.border);
+      expect(shape.side.style, BorderStyle.solid);
       final words = tester.widget<DefaultTextStyle>(
         find
             .ancestor(
@@ -513,6 +514,22 @@ void main() {
       expect(words.style.color, GerfautTokens.dark.text);
       // Past the button's check and the toast's three seconds.
       await tester.pumpAndSettle(const Duration(seconds: 4));
+    });
+
+    test('the toast has an edge only where the page shares its ground', () {
+      // Dark ground on a light page: it stands out by itself.
+      final light = themeFrom(GerfautTokens.light, Brightness.light);
+      final lightShape = light.snackBarTheme.shape! as RoundedRectangleBorder;
+      expect(
+        light.snackBarTheme.backgroundColor,
+        GerfautTokens.dark.background,
+      );
+      expect(lightShape.side, BorderSide.none);
+      // Dark ground on a dark page of the same colour: the hairline.
+      final dark = themeFrom(GerfautTokens.dark, Brightness.dark);
+      final darkShape = dark.snackBarTheme.shape! as RoundedRectangleBorder;
+      expect(dark.snackBarTheme.backgroundColor, GerfautTokens.dark.background);
+      expect(darkShape.side.color, GerfautTokens.dark.border);
     });
 
     testWidgets('the small QR code opens large and closes on a tap', (
