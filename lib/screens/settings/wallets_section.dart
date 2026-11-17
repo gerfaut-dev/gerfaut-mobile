@@ -623,7 +623,7 @@ class _WalletRow extends StatelessWidget {
                 ),
                 child: IconChip(
                   icon: walletGlyph(wallet.icon),
-                  ink: tokens.primary,
+                  ink: tokens.textMuted,
                   fill: tokens.surfaceSunken,
                 ),
               ),

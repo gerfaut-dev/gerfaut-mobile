@@ -480,7 +480,7 @@ class _WalletCard extends StatelessWidget {
                       // two cards apart before their names are read.
                       IconChip(
                         icon: walletGlyph(wallet.icon),
-                        ink: tokens.primary,
+                        ink: tokens.textMuted,
                         fill: tokens.surfaceSunken,
                       ),
                       const SizedBox(width: GerfautSpacing.gutter),
