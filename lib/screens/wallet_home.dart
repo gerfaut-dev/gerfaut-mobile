@@ -255,160 +255,237 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
     final pending = note == null && !firstSync
         ? snapshot.balance.pendingNetSats
         : null;
+    final tabBar = TabBar(
+      tabs: [
+        Tab(
+          child: _TabLabel(label: 'Transactions', count: snapshot.txs.length),
+        ),
+        Tab(
+          child: _TabLabel(
+            label: 'UTXOs',
+            count: ref.watch(utxosProvider(widget.walletId)).value?.length ?? 0,
+          ),
+        ),
+      ],
+    );
     return DefaultTabController(
       length: 2,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ReadableWidth(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                GerfautSpacing.md,
-                GerfautSpacing.sm,
-                GerfautSpacing.md,
-                GerfautSpacing.md,
-              ),
-              // The balance as a dashboard figure: its own bordered
-              // surface, the role spelled out above it, and under a
-              // hairline where the figure comes from. One block: the
-              // freshness of a number belongs with the number, not on
-              // a loose line above its card.
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(GerfautSpacing.md),
-                decoration: BoxDecoration(
-                  color: tokens.surface,
-                  borderRadius: BorderRadius.circular(GerfautRadius.lg),
-                  border: Border.all(color: tokens.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'TOTAL BALANCE',
-                      style: tokens.label.copyWith(color: tokens.textMuted),
-                    ),
-                    const SizedBox(height: GerfautSpacing.sm),
-                    if (firstSync && !masked)
-                      const _UnknownBalance()
-                    else
-                      BalanceAmount(
-                        sats: snapshot.balance.total,
-                        network: snapshot.meta.network,
-                      ),
-                    if (note != null) ...[
-                      const SizedBox(height: GerfautSpacing.sm),
-                      Text(
-                        note,
-                        style: tokens.label.copyWith(color: tokens.textMuted),
-                      ),
-                    ] else if (pending != null) ...[
-                      const SizedBox(height: GerfautSpacing.sm),
-                      PendingAmount(sats: pending),
-                    ],
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: GerfautSpacing.sm,
-                      ),
-                      child: Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: tokens.border.withValues(alpha: 0.6),
-                      ),
-                    ),
-                    SyncIndicator(
-                      stamp: snapshot.meta.lastSync,
-                      syncing: syncing,
-                      error: syncError,
-                    ),
-                    if (coverage != null) ...[
-                      const SizedBox(height: GerfautSpacing.sm),
-                      _CoverageLine(coverage: coverage),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // The lists live on the card surface, edge to edge: a row's
-          // chips are recessed, and a recess needs a surface to sink
-          // into — on the page canvas the two tones are one. A Material
-          // rather than a painted box, so the ink of a row is drawn on
-          // it and not under it.
+          // The balance card scrolls away with the list, the tabs stay
+          // under the bar: on a phone the card would otherwise hold a
+          // third of the screen above every row. Each tab keeps its own
+          // place in its list.
           Expanded(
-            child: Material(
-              color: tokens.surface,
-              shape: Border(
-                top: BorderSide(color: tokens.border),
-                bottom: BorderSide(color: tokens.border),
-              ),
-              child: ReadableWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TabBar(
-                      tabs: [
-                        Tab(
-                          child: _TabLabel(
-                            label: 'Transactions',
-                            count: snapshot.txs.length,
-                          ),
-                        ),
-                        Tab(
-                          child: _TabLabel(
-                            label: 'UTXOs',
-                            count:
-                                ref
-                                    .watch(utxosProvider(widget.walletId))
-                                    .value
-                                    ?.length ??
-                                0,
-                          ),
-                        ),
-                      ],
+            child: NestedScrollView(
+              headerSliverBuilder: (context, _) => [
+                // The hairline over the list surface closes the card's
+                // sliver: it leaves with the card, and once the card is
+                // gone the bar's own hairline stands in for it, never
+                // two lines one on the other.
+                SliverToBoxAdapter(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: tokens.border)),
                     ),
-                    Expanded(
-                      child: TabBarView(
-                        children: [
-                          _TxList(
-                            walletId: widget.walletId,
-                            network: snapshot.meta.network,
-                            txs: snapshot.txs,
-                            truncated: snapshot.truncated,
-                            firstSync: firstSync,
+                    child: ReadableWidth(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          GerfautSpacing.md,
+                          GerfautSpacing.sm,
+                          GerfautSpacing.md,
+                          GerfautSpacing.md,
+                        ),
+                        // The balance as a dashboard figure: its own bordered
+                        // surface, the role spelled out above it, and under a
+                        // hairline where the figure comes from. One block: the
+                        // freshness of a number belongs with the number, not on
+                        // a loose line above its card.
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(GerfautSpacing.md),
+                          decoration: BoxDecoration(
+                            color: tokens.surface,
+                            borderRadius: BorderRadius.circular(
+                              GerfautRadius.lg,
+                            ),
+                            border: Border.all(color: tokens.border),
                           ),
-                          _UtxoList(
-                            walletId: widget.walletId,
-                            network: snapshot.meta.network,
-                            firstSync: firstSync,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'TOTAL BALANCE',
+                                style: tokens.label.copyWith(
+                                  color: tokens.textMuted,
+                                ),
+                              ),
+                              const SizedBox(height: GerfautSpacing.sm),
+                              if (firstSync && !masked)
+                                const _UnknownBalance()
+                              else
+                                BalanceAmount(
+                                  sats: snapshot.balance.total,
+                                  network: snapshot.meta.network,
+                                ),
+                              if (note != null) ...[
+                                const SizedBox(height: GerfautSpacing.sm),
+                                Text(
+                                  note,
+                                  style: tokens.label.copyWith(
+                                    color: tokens.textMuted,
+                                  ),
+                                ),
+                              ] else if (pending != null) ...[
+                                const SizedBox(height: GerfautSpacing.sm),
+                                PendingAmount(sats: pending),
+                              ],
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: GerfautSpacing.sm,
+                                ),
+                                child: Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: tokens.border.withValues(alpha: 0.6),
+                                ),
+                              ),
+                              SyncIndicator(
+                                stamp: snapshot.meta.lastSync,
+                                syncing: syncing,
+                                error: syncError,
+                              ),
+                              if (coverage != null) ...[
+                                const SizedBox(height: GerfautSpacing.sm),
+                                _CoverageLine(coverage: coverage),
+                              ],
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ],
+                  ),
+                ),
+                SliverOverlapAbsorber(
+                  handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                    context,
+                  ),
+                  sliver: SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _PinnedTabs(tabBar: tabBar, tokens: tokens),
+                  ),
+                ),
+              ],
+              // The lists live on the card surface, edge to edge: a row's
+              // chips are recessed, and a recess needs a surface to sink
+              // into — on the page canvas the two tones are one. A
+              // Material rather than a painted box, so the ink of a row
+              // is drawn on it and not under it.
+              body: Material(
+                color: tokens.surface,
+                child: ReadableWidth(
+                  child: TabBarView(
+                    children: [
+                      _TxList(
+                        walletId: widget.walletId,
+                        network: snapshot.meta.network,
+                        txs: snapshot.txs,
+                        truncated: snapshot.truncated,
+                        firstSync: firstSync,
+                      ),
+                      _UtxoList(
+                        walletId: widget.walletId,
+                        network: snapshot.meta.network,
+                        firstSync: firstSync,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-          ReadableWidth(
-            child: Padding(
-              padding: const EdgeInsets.all(GerfautSpacing.md),
-              child: PrimaryButton(
-                label: 'Receive',
-                icon: LucideIcons.qrCode,
-                expand: true,
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ReceiveScreen(walletId: widget.walletId),
-                    ),
-                  );
-                },
+          // The hairline that closes the list surface, drawn on the
+          // footer: the surface itself runs on below the screen until the
+          // card has scrolled away.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: tokens.border)),
+            ),
+            child: ReadableWidth(
+              child: Padding(
+                padding: const EdgeInsets.all(GerfautSpacing.md),
+                child: PrimaryButton(
+                  label: 'Receive',
+                  icon: LucideIcons.qrCode,
+                  expand: true,
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            ReceiveScreen(walletId: widget.walletId),
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The tabs, pinned under the bar once the balance card has scrolled
+/// away: the top edge of the list surface.
+class _PinnedTabs extends SliverPersistentHeaderDelegate {
+  const _PinnedTabs({required this.tabBar, required this.tokens});
+
+  final TabBar tabBar;
+  final GerfautTokens tokens;
+
+  @override
+  double get minExtent => tabBar.preferredSize.height;
+
+  @override
+  double get maxExtent => tabBar.preferredSize.height;
+
+  @override
+  Widget build(BuildContext context, double shrink, bool overlaps) {
+    return Material(
+      color: tokens.surface,
+      child: ReadableWidth(child: tabBar),
+    );
+  }
+
+  // The counts on the tabs change with every sync.
+  @override
+  bool shouldRebuild(_PinnedTabs oldDelegate) =>
+      tabBar != oldDelegate.tabBar || tokens != oldDelegate.tokens;
+}
+
+/// One tab's list under the pinned tabs: its own scroll position, kept
+/// across a switch of tab, and its top clear of the tabs. [rows] is the
+/// list; without rows, [fill] takes what is left of the screen.
+class _TabPane extends StatelessWidget {
+  const _TabPane({required this.storage, this.rows, this.fill})
+    : assert((rows == null) != (fill == null));
+
+  final String storage;
+  final Widget? rows;
+  final Widget? fill;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      key: PageStorageKey<String>(storage),
+      slivers: [
+        SliverOverlapInjector(
+          handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+        ),
+        rows ?? SliverFillRemaining(hasScrollBody: false, child: fill),
+      ],
     );
   }
 }
@@ -675,10 +752,16 @@ class _TxList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     if (txs.isEmpty && !truncated) {
-      if (firstSync) return const _FirstSyncList();
-      return const EmptyState(
-        title: 'No transactions yet',
-        hint: 'Once this wallet sees activity on the chain, it shows up here.',
+      return _TabPane(
+        storage: 'transactions',
+        fill: firstSync
+            ? const _FirstSyncList()
+            : const EmptyState(
+                title: 'No transactions yet',
+                hint:
+                    'Once this wallet sees activity on the chain, it shows up '
+                    'here.',
+              ),
       );
     }
 
@@ -692,114 +775,120 @@ class _TxList extends ConsumerWidget {
     final loading = ref.read(historyProvider.notifier).isLoading(walletId);
     final olderFailure = ref.watch(_olderFailureProvider(walletId));
 
-    return ListView.separated(
-      itemCount: sorted.length + (truncated ? 1 : 0),
-      // The hairline starts where a row's text does, past the chip: a
-      // rule from edge to edge under every row boxed each one in.
-      separatorBuilder: (_, _) => Divider(
-        height: 1,
-        thickness: 1,
-        indent: GerfautSpacing.md + IconChip.side + GerfautSpacing.sm,
-        color: tokens.border,
-      ),
-      itemBuilder: (context, index) {
-        if (index == sorted.length) {
-          // The rest of the history is one action away, not a warning.
-          return Padding(
-            padding: const EdgeInsets.all(GerfautSpacing.md),
-            child: Column(
-              children: [
-                SecondaryButton(
-                  label: loading ? 'Fetching…' : 'Load older transactions',
-                  icon: LucideIcons.chevronDown,
-                  busy: loading,
-                  onPressed: () => _loadOlder(context, ref),
-                ),
-                if (olderFailure != null) ...[
-                  const SizedBox(height: GerfautSpacing.sm),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      'Older transactions could not be loaded. $olderFailure',
-                      style: tokens.bodySmall.copyWith(color: tokens.pending),
-                      textAlign: TextAlign.center,
+    return _TabPane(
+      storage: 'transactions',
+      rows: SliverList.separated(
+        itemCount: sorted.length + (truncated ? 1 : 0),
+        // The hairline starts where a row's text does, past the chip: a
+        // rule from edge to edge under every row boxed each one in.
+        separatorBuilder: (_, _) => Divider(
+          height: 1,
+          thickness: 1,
+          indent: GerfautSpacing.md + IconChip.side + GerfautSpacing.sm,
+          color: tokens.border,
+        ),
+        itemBuilder: (context, index) {
+          if (index == sorted.length) {
+            // The rest of the history is one action away, not a warning.
+            return Padding(
+              padding: const EdgeInsets.all(GerfautSpacing.md),
+              child: Column(
+                children: [
+                  SecondaryButton(
+                    label: loading ? 'Fetching…' : 'Load older transactions',
+                    icon: LucideIcons.chevronDown,
+                    busy: loading,
+                    onPressed: () => _loadOlder(context, ref),
+                  ),
+                  if (olderFailure != null) ...[
+                    const SizedBox(height: GerfautSpacing.sm),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        'Older transactions could not be loaded. $olderFailure',
+                        style: tokens.bodySmall.copyWith(color: tokens.pending),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
+                  ],
+                  const SizedBox(height: GerfautSpacing.sm),
+                  Text(
+                    'This address has a long history: it loads in rounds. '
+                    'The balance above already covers all of it.',
+                    style: tokens.label.copyWith(color: tokens.textMuted),
+                    textAlign: TextAlign.center,
                   ),
                 ],
-                const SizedBox(height: GerfautSpacing.sm),
-                Text(
-                  'This address has a long history: it loads in rounds. '
-                  'The balance above already covers all of it.',
-                  style: tokens.label.copyWith(color: tokens.textMuted),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          );
-        }
-        final tx = sorted[index];
-        final incoming = tx.netSats >= 0;
-        final pending = !tx.status.confirmed;
-        return InkWell(
-          onTap: () {
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => TxDetailScreen(
-                  walletId: walletId,
-                  txid: tx.txid,
-                  network: network,
-                ),
               ),
             );
-          },
-          child: Container(
-            constraints: const BoxConstraints(minHeight: GerfautTouch.target),
-            padding: const EdgeInsets.symmetric(
-              horizontal: GerfautSpacing.md,
-              vertical: GerfautSpacing.sm,
+          }
+          final tx = sorted[index];
+          final incoming = tx.netSats >= 0;
+          final pending = !tx.status.confirmed;
+          return InkWell(
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => TxDetailScreen(
+                    walletId: walletId,
+                    txid: tx.txid,
+                    network: network,
+                  ),
+                ),
+              );
+            },
+            child: Container(
+              constraints: const BoxConstraints(minHeight: GerfautTouch.target),
+              padding: const EdgeInsets.symmetric(
+                horizontal: GerfautSpacing.md,
+                vertical: GerfautSpacing.sm,
+              ),
+              child: Row(
+                children: [
+                  IconChip(
+                    icon: incoming
+                        ? LucideIcons.arrowDownLeft
+                        : LucideIcons.arrowUpRight,
+                    ink: incoming && !pending
+                        ? tokens.confirmed
+                        : tokens.textMuted,
+                    fill: incoming && !pending
+                        ? tokens.confirmedChip
+                        : tokens.surfaceSunken,
+                    // Said out loud, since the word is not written any
+                    // more: the arrow, the sign and the colour say it
+                    // on screen, and this says it to a screen reader.
+                    semanticLabel: incoming ? 'Received' : 'Sent',
+                  ),
+                  const SizedBox(width: GerfautSpacing.sm),
+                  // One line: the date reads in full, and the state is a
+                  // glyph rather than a pill. "Sent" and "Received" are
+                  // dropped on the phone, where the arrow, the sign and
+                  // the colour already carry the direction three times.
+                  Expanded(child: _TxWhen(tx: tx)),
+                  const SizedBox(width: GerfautSpacing.sm),
+                  StatusGlyph(
+                    status: tx.status,
+                    confirmations: tx.confirmations,
+                  ),
+                  const SizedBox(width: GerfautSpacing.sm),
+                  ListAmount(
+                    sats: tx.netSats,
+                    network: network,
+                    pending: pending,
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    LucideIcons.chevronRight,
+                    size: 16,
+                    color: tokens.textMuted,
+                  ),
+                ],
+              ),
             ),
-            child: Row(
-              children: [
-                IconChip(
-                  icon: incoming
-                      ? LucideIcons.arrowDownLeft
-                      : LucideIcons.arrowUpRight,
-                  ink: incoming && !pending
-                      ? tokens.confirmed
-                      : tokens.textMuted,
-                  fill: incoming && !pending
-                      ? tokens.confirmedChip
-                      : tokens.surfaceSunken,
-                  // Said out loud, since the word is not written any
-                  // more: the arrow, the sign and the colour say it
-                  // on screen, and this says it to a screen reader.
-                  semanticLabel: incoming ? 'Received' : 'Sent',
-                ),
-                const SizedBox(width: GerfautSpacing.sm),
-                // One line: the date reads in full, and the state is a
-                // glyph rather than a pill. "Sent" and "Received" are
-                // dropped on the phone, where the arrow, the sign and
-                // the colour already carry the direction three times.
-                Expanded(child: _TxWhen(tx: tx)),
-                const SizedBox(width: GerfautSpacing.sm),
-                StatusGlyph(status: tx.status, confirmations: tx.confirmations),
-                const SizedBox(width: GerfautSpacing.sm),
-                ListAmount(
-                  sats: tx.netSats,
-                  network: network,
-                  pending: pending,
-                ),
-                const SizedBox(width: 2),
-                Icon(
-                  LucideIcons.chevronRight,
-                  size: 16,
-                  color: tokens.textMuted,
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -898,95 +987,108 @@ class _UtxoList extends ConsumerWidget {
 
     if (value == null) {
       if (utxos.hasError) {
-        return LoadFailure(
-          what: 'The UTXOs',
-          error: utxos.error,
-          onRetry: () => ref.invalidate(utxosProvider(walletId)),
+        return _TabPane(
+          storage: 'utxos',
+          fill: LoadFailure(
+            what: 'The UTXOs',
+            error: utxos.error,
+            onRetry: () => ref.invalidate(utxosProvider(walletId)),
+          ),
         );
       }
-      return Center(
-        child: Text(
-          'Loading UTXOs…',
-          style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+      return _TabPane(
+        storage: 'utxos',
+        fill: Center(
+          child: Text(
+            'Loading UTXOs…',
+            style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+          ),
         ),
       );
     }
     if (value.isEmpty) {
-      if (firstSync) return const _FirstSyncList();
-      return const EmptyState(
-        title: 'No unspent outputs',
-        hint: 'UTXOs appear here as soon as the wallet holds coins.',
+      return _TabPane(
+        storage: 'utxos',
+        fill: firstSync
+            ? const _FirstSyncList()
+            : const EmptyState(
+                title: 'No unspent outputs',
+                hint: 'UTXOs appear here as soon as the wallet holds coins.',
+              ),
       );
     }
-    return ListView.separated(
-      itemCount: value.length,
-      separatorBuilder: (_, _) => Divider(
-        height: 1,
-        thickness: 1,
-        indent: GerfautSpacing.md,
-        color: tokens.border,
-      ),
-      itemBuilder: (context, index) {
-        final utxo = value[index];
-        return Container(
-          constraints: const BoxConstraints(minHeight: GerfautTouch.target),
-          padding: const EdgeInsets.symmetric(
-            horizontal: GerfautSpacing.md,
-            vertical: GerfautSpacing.sm,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AddressChip(
-                      value: utxo.outpoint,
-                      head: 8,
-                      tail: 6,
-                      kind: 'outpoint',
-                      // The start of the txid and the output: enough to
-                      // tell two coins apart by ear.
-                      spoken:
-                          '${utxo.txid.substring(0, 8)}, output ${utxo.vout}',
-                    ),
-                    // No gap: each chip's touch target reaches past what
-                    // is drawn, and the two meet without overlapping.
-                    if (utxo.address != null)
-                      AddressChip(value: utxo.address!, kind: 'address')
-                    else
-                      // A script with no address form: said, as on
-                      // desktop, rather than left as a gap.
-                      Semantics(
-                        container: true,
-                        label: 'No address',
-                        child: ExcludeSemantics(
-                          child: Text(
-                            'n/a',
-                            style: tokens.data.copyWith(
-                              fontSize: 12,
-                              color: tokens.textMuted,
+    return _TabPane(
+      storage: 'utxos',
+      rows: SliverList.separated(
+        itemCount: value.length,
+        separatorBuilder: (_, _) => Divider(
+          height: 1,
+          thickness: 1,
+          indent: GerfautSpacing.md,
+          color: tokens.border,
+        ),
+        itemBuilder: (context, index) {
+          final utxo = value[index];
+          return Container(
+            constraints: const BoxConstraints(minHeight: GerfautTouch.target),
+            padding: const EdgeInsets.symmetric(
+              horizontal: GerfautSpacing.md,
+              vertical: GerfautSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AddressChip(
+                        value: utxo.outpoint,
+                        head: 8,
+                        tail: 6,
+                        kind: 'outpoint',
+                        // The start of the txid and the output: enough to
+                        // tell two coins apart by ear.
+                        spoken:
+                            '${utxo.txid.substring(0, 8)}, output ${utxo.vout}',
+                      ),
+                      // No gap: each chip's touch target reaches past what
+                      // is drawn, and the two meet without overlapping.
+                      if (utxo.address != null)
+                        AddressChip(value: utxo.address!, kind: 'address')
+                      else
+                        // A script with no address form: said, as on
+                        // desktop, rather than left as a gap.
+                        Semantics(
+                          container: true,
+                          label: 'No address',
+                          child: ExcludeSemantics(
+                            child: Text(
+                              'n/a',
+                              style: tokens.data.copyWith(
+                                fontSize: 12,
+                                color: tokens.textMuted,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: GerfautSpacing.sm),
-              // The state as a glyph, as on the transaction list: a pill
-              // on every row painted the whole list green and took the
-              // width the amount needs on a small phone.
-              StatusGlyph(
-                status: utxo.status,
-                confirmations: utxo.confirmations,
-              ),
-              const SizedBox(width: GerfautSpacing.sm),
-              StackedAmount(sats: utxo.valueSats, network: network),
-            ],
-          ),
-        );
-      },
+                const SizedBox(width: GerfautSpacing.sm),
+                // The state as a glyph, as on the transaction list: a pill
+                // on every row painted the whole list green and took the
+                // width the amount needs on a small phone.
+                StatusGlyph(
+                  status: utxo.status,
+                  confirmations: utxo.confirmations,
+                ),
+                const SizedBox(width: GerfautSpacing.sm),
+                StackedAmount(sats: utxo.valueSats, network: network),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

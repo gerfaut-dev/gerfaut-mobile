@@ -776,6 +776,104 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Sync'), findsOneWidget);
   });
+  testWidgets('the balance card scrolls away, the tabs stay', (tester) async {
+    tester.view.physicalSize = const Size(411, 731);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final meta = makeMeta(totalSats: 5000);
+    final bridge = FakeBridge(
+      wallets: [meta],
+      snapshots: {
+        'w1': makeSnapshot(
+          meta: meta,
+          totalSats: 5000,
+          txs: [
+            for (var i = 0; i < 40; i++)
+              TxSummary(
+                txid: '$i'.padLeft(64, 'a'),
+                netSats: 1000 + i,
+                feeSats: 141,
+                status: TxStatus.confirmed(
+                  height: 100 + i,
+                  timestamp: 1755000000 - i * 3600,
+                ),
+                confirmations: 10,
+              ),
+          ],
+        ),
+      },
+      utxos: {
+        'w1': [
+          for (var i = 0; i < 30; i++)
+            UtxoInfo(
+              txid: _txid,
+              vout: i,
+              address: null,
+              valueSats: 1000 + i,
+              status: const TxStatus.confirmed(height: 200000),
+              confirmations: settledConfirmations,
+              keychain: null,
+              derivationIndex: null,
+            ),
+        ],
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: noRetry,
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: themeFrom(GerfautTokens.light, Brightness.light),
+          home: const WalletHomeScreen(walletId: 'w1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final barBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
+    double tabsTop() => tester.getTopLeft(find.byType(TabBar)).dy;
+    double listOffset(String tab) => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(PageStorageKey<String>(tab)),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .pixels;
+    expect(tabsTop(), greaterThan(barBottom + 100));
+
+    // A drag on the list takes the card off the screen first, then the
+    // tabs stay put under the bar while the rows run under them.
+    await tester.drag(find.byType(TabBarView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(tabsTop(), closeTo(barBottom, 0.5));
+    expect(
+      tester.getBottomLeft(find.text('TOTAL BALANCE')).dy,
+      lessThanOrEqualTo(barBottom),
+    );
+    // The page has scrolled: the bar draws its hairline over the tabs.
+    final bar = tester.widget<AppBar>(find.byType(AppBar));
+    expect((bar.shape! as Border).bottom.color, GerfautTokens.light.border);
+    final transactions = listOffset('transactions');
+    expect(transactions, greaterThan(0));
+
+    // Each tab keeps its own place in its list.
+    await tester.tap(find.text('UTXOs'));
+    await tester.pumpAndSettle();
+    expect(tabsTop(), closeTo(barBottom, 0.5));
+    await tester.tap(find.text('Transactions'));
+    await tester.pumpAndSettle();
+    expect(listOffset('transactions'), closeTo(transactions, 0.5));
+
+    // Back down, the card comes back with the top of the list.
+    await tester.fling(find.byType(TabBarView), const Offset(0, 2000), 3000);
+    await tester.pumpAndSettle();
+    expect(tabsTop(), greaterThan(barBottom + 100));
+  });
+
   testWidgets('a first sync shows no figure, and says Syncing… once', (
     tester,
   ) async {

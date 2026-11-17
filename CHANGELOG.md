@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Once a page scrolls, a thin line separates it from the header.
 - On a wallet's page, the sync status sits inside the balance card. In the Transactions list, the line between 2 rows starts after the icon.
 - On the home screen and in the Wallets settings, the icon of a wallet sits in a small rounded square.
+- On a wallet's page, the balance card scrolls away with the Transactions or UTXOs list, and the tabs stay under the title. Each tab keeps its place in its list.
 
 ### Fixed
 
