@@ -476,8 +476,9 @@ class _WalletCard extends StatelessWidget {
                   Row(
                     children: [
                       // The wallet's glyph in the chip every row of the
-                      // app opens with, in the action colour: what tells
-                      // two cards apart before their names are read.
+                      // app opens with: what tells two cards apart
+                      // before their names are read. Its ink stays
+                      // neutral, the accent is for what can be acted on.
                       IconChip(
                         icon: walletGlyph(wallet.icon),
                         ink: tokens.textMuted,

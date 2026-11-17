@@ -126,6 +126,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     required this.alertSurface,
     required this.confirmed,
     required this.confirmedSurface,
+    required this.confirmedChip,
     required this.pending,
     required this.pendingSurface,
     required this.shadowOverlay,
@@ -189,6 +190,12 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
   /// Tinted surface behind [confirmed] content.
   final Color confirmedSurface;
 
+  /// The fill of the chip that says "received". The dark theme has no
+  /// tinted surface: a pill gets by on its coloured ink, a chip without
+  /// a fill is a glyph adrift. There it takes the fill of every other
+  /// chip and keeps its green.
+  final Color confirmedChip;
+
   /// Awaiting confirmation, approaching timelock.
   final Color pending;
 
@@ -206,15 +213,8 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
   /// a touch is a change of surface, never a wave across it.
   Color get pressed => border.withValues(alpha: 0.5);
 
-  /// The same under a pointer that only hovers, a quarter as strong.
+  /// The same under a pointer that only hovers, half as strong.
   Color get hovered => pressed.withValues(alpha: 0.25);
-
-  /// The fill of the chip that says "received". The dark theme has no
-  /// tinted surface: a pill gets by on its coloured ink, a chip without
-  /// a fill is a glyph adrift. There it takes the fill of every other
-  /// chip and keeps its green.
-  Color get confirmedChip =>
-      confirmedSurface == surface ? surfaceSunken : confirmedSurface;
 
   /// What a modal dims the page with.
   Color get scrim => shadowOverlay.color.withValues(alpha: 0.4);
@@ -276,6 +276,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     alertSurface: const Color(0xFFFDE7E7),
     confirmed: const Color(0xFF116B41),
     confirmedSurface: const Color(0xFFDCF5E6),
+    confirmedChip: const Color(0xFFDCF5E6),
     pending: const Color(0xFF745400),
     pendingSurface: const Color(0xFFFDF0CF),
     shadowOverlay: const BoxShadow(
@@ -312,6 +313,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     alertSurface: const Color(0xFF161E27),
     confirmed: const Color(0xFF50B771),
     confirmedSurface: const Color(0xFF161E27),
+    confirmedChip: const Color(0xFF1F2933),
     pending: const Color(0xFFC1983A),
     pendingSurface: const Color(0xFF161E27),
     shadowOverlay: const BoxShadow(
@@ -477,6 +479,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     Color? alertSurface,
     Color? confirmed,
     Color? confirmedSurface,
+    Color? confirmedChip,
     Color? pending,
     Color? pendingSurface,
     BoxShadow? shadowOverlay,
@@ -506,6 +509,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
       alertSurface: alertSurface ?? this.alertSurface,
       confirmed: confirmed ?? this.confirmed,
       confirmedSurface: confirmedSurface ?? this.confirmedSurface,
+      confirmedChip: confirmedChip ?? this.confirmedChip,
       pending: pending ?? this.pending,
       pendingSurface: pendingSurface ?? this.pendingSurface,
       shadowOverlay: shadowOverlay ?? this.shadowOverlay,
@@ -544,6 +548,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
         other.confirmedSurface,
         t,
       )!,
+      confirmedChip: Color.lerp(confirmedChip, other.confirmedChip, t)!,
       pending: Color.lerp(pending, other.pending, t)!,
       pendingSurface: Color.lerp(pendingSurface, other.pendingSurface, t)!,
       shadowOverlay: BoxShadow.lerp(shadowOverlay, other.shadowOverlay, t)!,
