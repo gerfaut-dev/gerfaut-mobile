@@ -586,6 +586,42 @@ void main() {
       expect(board.data[WidgetKeys.balanceTotal], '1.00050000 BTC');
     });
 
+    test('only a first sync that starts is worth a write of its own', () async {
+      final bridge = _bridge(
+        wallets: [
+          makeMeta(id: 'a', name: 'Cold storage'),
+          makeMeta(
+            id: 'b',
+            name: 'Spending',
+            totalSats: 50000,
+            lastSync: _stamp(_syncedAt),
+          ),
+        ],
+      );
+      final board = FakeWidgetBoard(installed: {HomeWidgets.balance});
+      final (:container, feed: _) = await _running(bridge, board);
+      await pumpEventQueue();
+      final quiet = board.updates.length;
+
+      // A wallet that has synced before keeps its figure while it syncs
+      // again: nothing the widgets say moves.
+      final gate = Completer<void>();
+      bridge.syncGate = gate;
+      final again = container.read(syncProvider.notifier).syncWallet('b');
+      await pumpEventQueue();
+      expect(board.updates.length, quiet);
+
+      // A first sync that starts trades a zero for a dash.
+      final first = container.read(syncProvider.notifier).syncWallet('a');
+      await pumpEventQueue();
+      expect(board.updates.length, greaterThan(quiet));
+
+      gate.complete();
+      await again;
+      await first;
+      await pumpEventQueue();
+    });
+
     test(
       'a widget nobody placed gets nothing, and its keys are cleared',
       () async {

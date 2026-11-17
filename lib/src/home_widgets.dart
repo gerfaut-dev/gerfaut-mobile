@@ -283,7 +283,9 @@ class NetworkPayload {
       now: now,
     );
     return NetworkPayload(
-      height: stamp == null ? '—' : groupThousands('${stamp.tipHeight}'),
+      height: stamp == null
+          ? unknownValue
+          : groupThousands('${stamp.tipHeight}'),
       footer: network == Network.mainnet
           ? synced
           : '${network.label} · ${synced[0].toLowerCase()}${synced.substring(1)}',
@@ -508,7 +510,18 @@ class WidgetFeed {
       if (next.hasValue && !next.isLoading) publish();
     });
     // A first sync that starts or ends changes what a figure may say.
-    _ref.listen(syncProvider, republish);
+    // Any other sync changes nothing here until its wallets are read
+    // again, and that is the write above.
+    _ref.listen(syncProvider, (previous, next) {
+      final wallets = _ref.read(walletsProvider).value ?? const [];
+      final moved = wallets.any(
+        (wallet) =>
+            wallet.lastSync == null &&
+            (previous?.isSyncing(wallet.id) ?? false) !=
+                next.isSyncing(wallet.id),
+      );
+      if (moved) publish();
+    });
     _ref.listen(unitProvider, republish);
     _ref.listen(maskedProvider, republish);
     _ref.listen(widgetBalancesProvider, republish);
