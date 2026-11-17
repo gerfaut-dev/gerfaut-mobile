@@ -288,7 +288,7 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
                     ],
                     Padding(
                       padding: const EdgeInsets.symmetric(
-                        vertical: GerfautSpacing.gutter,
+                        vertical: GerfautSpacing.sm,
                       ),
                       child: Divider(
                         height: 1,
