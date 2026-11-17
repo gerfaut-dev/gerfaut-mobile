@@ -376,5 +376,18 @@ void main() {
     // The sync is over, and what it fetched is still being read.
     expect(idle.isFirstSync(fresh, refreshing: true), isTrue);
     expect(idle.isFirstSync(synced, refreshing: true), isFalse);
+
+    // Away from the wallet's page, a failure goes before the dash: the
+    // figure stays, with the line that says the sync failed.
+    expect(own.hidesFigure(fresh), isTrue);
+    final failed = nextSyncs(idle, const CoreSyncSettled('w1', 'timed out'));
+    expect(failed.failureOf('w1'), 'timed out');
+    final retried = nextSyncs(
+      nextSyncs(own, const SyncEnded('w1', 1, 'timed out')),
+      const SyncStarted('w1', 2),
+    );
+    expect(retried.isFirstSync(fresh), isTrue);
+    expect(retried.hidesFigure(fresh), isFalse);
+    expect(failed.hidesFigure(fresh, refreshing: true), isFalse);
   });
 }

@@ -195,6 +195,7 @@ class HomeScreen extends ConsumerWidget {
                     ),
                   (_, AsyncValue(:final value?)) => _WalletList(
                     wallets: value,
+                    refreshing: wallets.isLoading,
                     onRefresh: () async {
                       if (network == null) return;
                       final report = await sync.syncAll(network);
@@ -250,10 +251,18 @@ class HomeScreen extends ConsumerWidget {
 /// way; only this network's wallets are sent, so another network's keep
 /// their slots.
 class _WalletList extends ConsumerStatefulWidget {
-  const _WalletList({required this.wallets, required this.onRefresh});
+  const _WalletList({
+    required this.wallets,
+    required this.onRefresh,
+    this.refreshing = false,
+  });
 
   final List<WalletMeta> wallets;
   final Future<void> Function() onRefresh;
+
+  /// The list is being read again: after a sync, the one shown still
+  /// knows of none until the new one lands.
+  final bool refreshing;
 
   @override
   ConsumerState<_WalletList> createState() => _WalletListState();
@@ -398,6 +407,7 @@ class _WalletListState extends ConsumerState<_WalletList> {
             child: _WalletCard(
               wallet: wallet,
               error: syncs.failureOf(wallet.id),
+              unknown: syncs.hidesFigure(wallet, refreshing: widget.refreshing),
               // How much of it Live follows, only while Live runs and
               // cannot follow everything.
               coverage: ref.watch(walletCoverageProvider(wallet.id)),
@@ -431,10 +441,15 @@ class _WalletCard extends StatelessWidget {
     required this.onTap,
     this.error,
     this.coverage,
+    this.unknown = false,
   });
 
   final WalletMeta wallet;
   final VoidCallback onTap;
+
+  /// The wallet's first sync is under way: its zero is no answer, and a
+  /// dash stands in its place, saying "Syncing…" to a screen reader.
+  final bool unknown;
 
   /// How much of the wallet Live follows, while Live cannot follow
   /// every wallet whole; null otherwise, and then nothing is said.
@@ -498,6 +513,7 @@ class _WalletCard extends StatelessWidget {
                   BalanceAmount(
                     sats: wallet.cachedBalance.total,
                     network: wallet.network,
+                    unknown: unknown,
                   ),
                   if (coverage != null) ...[
                     const SizedBox(height: GerfautSpacing.sm),

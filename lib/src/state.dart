@@ -678,6 +678,15 @@ class WalletSyncs {
   bool isFirstSync(WalletMeta wallet, {bool refreshing = false}) =>
       wallet.lastSync == null && (refreshing || isSyncing(wallet.id));
 
+  /// Whether the balance of [wallet], away from its own page, gives way
+  /// to the dash: its first sync is under way and no failure is said for
+  /// it. A failure goes first, and the figure stays with the line that
+  /// says the sync failed; the mask goes first too, and is the caller's
+  /// to apply.
+  bool hidesFigure(WalletMeta wallet, {bool refreshing = false}) =>
+      isFirstSync(wallet, refreshing: refreshing) &&
+      failureOf(wallet.id) == null;
+
   /// The failure the wallet shows: its last sync's, still shown while a
   /// new one runs. Null when the last one did not fail.
   String? failureOf(String walletId) => switch (of(walletId)) {

@@ -817,8 +817,13 @@ class FakeBridge implements GerfautBridge {
     return meta;
   }
 
+  /// Holds the list of wallets in flight, for a test that looks at what
+  /// a screen shows while it is read again. Completed, the list lands.
+  Completer<void>? walletsGate;
+
   @override
   Future<List<WalletMeta>> listWallets([Network? network]) async {
+    await walletsGate?.future;
     final listed = [for (final wallet in wallets) _stamped(wallet)];
     if (network == null) return listed;
     return listed.where((w) => w.network == network).toList();
@@ -1040,9 +1045,13 @@ class FakeBridge implements GerfautBridge {
     yield* syncChangesController.stream;
   }
 
+  /// Holds a sync of every wallet in flight, as [syncGate] does one.
+  Completer<void>? syncAllGate;
+
   @override
   Future<SyncAllReport> syncAll([Network? network]) async {
     syncAllCalls += 1;
+    await syncAllGate?.future;
     final sync = onSyncAll;
     if (sync == null) return const SyncAllReport(reports: [], failures: []);
     final report = sync(network);
