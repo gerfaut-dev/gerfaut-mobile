@@ -54,7 +54,7 @@ class _GerfautAppState extends ConsumerState<GerfautApp> {
   /// aside.
   final _navigator = GlobalKey<NavigatorState>();
 
-  /// Tells the credit slot which route is on top: only that one's
+  /// Tells the credit slot which routes are in view: only their
   /// figures are credited.
   late final _credits = CreditObserver(ref.read(creditBoardProvider));
 
