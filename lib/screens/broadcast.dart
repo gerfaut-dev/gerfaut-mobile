@@ -24,6 +24,7 @@ import '../widgets/icon_chip.dart';
 import '../widgets/input_error.dart';
 import '../widgets/io_row.dart';
 import '../widgets/notice.dart';
+import '../widgets/op_return_preview.dart';
 import '../widgets/confirmation_pie.dart' show settledConfirmations;
 import '../widgets/tx_diagram.dart';
 import 'scan.dart';
@@ -1088,17 +1089,7 @@ class _OutputRow extends StatelessWidget {
               fontVariations: const [FontVariation('wght', 500)],
             ),
           ),
-          Tooltip(
-            message: opReturn.text ?? opReturn.hex,
-            triggerMode: TooltipTriggerMode.longPress,
-            child: Text(
-              opReturnPreview(opReturn),
-              style: tokens.data.copyWith(color: tokens.textMuted),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
+          OpReturnPreview(data: opReturn),
         ],
       );
     } else if (address != null) {
