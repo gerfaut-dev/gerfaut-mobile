@@ -75,6 +75,10 @@ abstract final class GerfautMotion {
 
   /// A surface or a page that arrives.
   static const Duration slow = Duration(milliseconds: 250);
+
+  /// The one curve of everything that travels: quick off the mark, a
+  /// long settle, no overshoot. Nothing bounces.
+  static const Curve ease = Cubic(0.2, 0, 0, 1);
 }
 
 /// QR codes stay dark-on-light in every theme: scanners expect it, and
@@ -189,6 +193,16 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
   /// The one shadow: surfaces that really float, a menu or a modal. A
   /// card never has one.
   final BoxShadow shadowOverlay;
+
+  /// What a row, a card or a glyph wears under the finger: the border
+  /// tone at half strength, laid over whatever it sits on. On a card
+  /// it lands near the sunken surface, on a sunken surface a shade
+  /// past it, in both themes. A flat tint and no ripple: the answer to
+  /// a touch is a change of surface, never a wave across it.
+  Color get pressed => border.withValues(alpha: 0.5);
+
+  /// What a modal dims the page with.
+  Color get scrim => shadowOverlay.color.withValues(alpha: 0.4);
 
   // --- type scale ------------------------------------------------------
 

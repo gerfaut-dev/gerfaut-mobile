@@ -31,6 +31,7 @@ import 'receive.dart';
 import 'tx_detail.dart';
 import '../widgets/toast.dart';
 import '../widgets/readable_width.dart';
+import '../widgets/dialog.dart';
 
 /// Home of one wallet: balance, freshness, transactions and UTXOs.
 /// The one primary action, Receive, sits at the bottom under the thumb.
@@ -68,7 +69,7 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
     // meanwhile, and refreshing the lists must not touch a dead `ref`.
     final container = ProviderScope.containerOf(context, listen: false);
     final bridge = ref.read(bridgeProvider);
-    final renamed = await showDialog<bool>(
+    final renamed = await showGerfautDialog<bool>(
       context: context,
       builder: (_) => _RenameDialog(
         current: current,
@@ -250,57 +251,62 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
                 GerfautSpacing.md,
                 GerfautSpacing.md,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SyncIndicator(
-                    stamp: snapshot.meta.lastSync,
-                    syncing: syncing,
-                    error: syncError,
-                  ),
-                  if (coverage != null) ...[
+              // The balance as a dashboard figure: its own bordered
+              // surface, the role spelled out above it, and under a
+              // hairline where the figure comes from. One block: the
+              // freshness of a number belongs with the number, not on
+              // a loose line above its card.
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(GerfautSpacing.md),
+                decoration: BoxDecoration(
+                  color: tokens.surface,
+                  borderRadius: BorderRadius.circular(GerfautRadius.lg),
+                  border: Border.all(color: tokens.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'TOTAL BALANCE',
+                      style: tokens.label.copyWith(color: tokens.textMuted),
+                    ),
                     const SizedBox(height: GerfautSpacing.sm),
-                    _CoverageLine(coverage: coverage),
+                    BalanceAmount(
+                      sats: snapshot.balance.total,
+                      network: snapshot.meta.network,
+                    ),
+                    if (note != null) ...[
+                      const SizedBox(height: GerfautSpacing.sm),
+                      Text(
+                        note,
+                        style: tokens.label.copyWith(color: tokens.textMuted),
+                      ),
+                    ] else if (pending != null) ...[
+                      const SizedBox(height: GerfautSpacing.sm),
+                      PendingAmount(sats: pending),
+                    ],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: GerfautSpacing.gutter,
+                      ),
+                      child: Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: tokens.border.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    SyncIndicator(
+                      stamp: snapshot.meta.lastSync,
+                      syncing: syncing,
+                      error: syncError,
+                    ),
+                    if (coverage != null) ...[
+                      const SizedBox(height: GerfautSpacing.sm),
+                      _CoverageLine(coverage: coverage),
+                    ],
                   ],
-                  const SizedBox(height: GerfautSpacing.md),
-                  // The balance as a dashboard figure: its own bordered
-                  // surface, with the role spelled out above it.
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(GerfautSpacing.md),
-                    decoration: BoxDecoration(
-                      color: tokens.surface,
-                      borderRadius: BorderRadius.circular(GerfautRadius.lg),
-                      border: Border.all(color: tokens.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'TOTAL BALANCE',
-                          style: tokens.label.copyWith(color: tokens.textMuted),
-                        ),
-                        const SizedBox(height: GerfautSpacing.sm),
-                        BalanceAmount(
-                          sats: snapshot.balance.total,
-                          network: snapshot.meta.network,
-                        ),
-                        if (note != null) ...[
-                          const SizedBox(height: GerfautSpacing.sm),
-                          Text(
-                            note,
-                            style: tokens.label.copyWith(
-                              color: tokens.textMuted,
-                            ),
-                          ),
-                        ] else if (pending != null) ...[
-                          const SizedBox(height: GerfautSpacing.sm),
-                          PendingAmount(sats: pending),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -629,8 +635,14 @@ class _TxList extends ConsumerWidget {
 
     return ListView.separated(
       itemCount: sorted.length + (truncated ? 1 : 0),
-      separatorBuilder: (_, _) =>
-          Divider(height: 1, thickness: 1, color: tokens.border),
+      // The hairline starts where a row's text does, past the chip: a
+      // rule from edge to edge under every row boxed each one in.
+      separatorBuilder: (_, _) => Divider(
+        height: 1,
+        thickness: 1,
+        indent: GerfautSpacing.md + IconChip.side + GerfautSpacing.sm,
+        color: tokens.border,
+      ),
       itemBuilder: (context, index) {
         if (index == sorted.length) {
           // The rest of the history is one action away, not a warning.
@@ -841,8 +853,12 @@ class _UtxoList extends ConsumerWidget {
     }
     return ListView.separated(
       itemCount: value.length,
-      separatorBuilder: (_, _) =>
-          Divider(height: 1, thickness: 1, color: tokens.border),
+      separatorBuilder: (_, _) => Divider(
+        height: 1,
+        thickness: 1,
+        indent: GerfautSpacing.md,
+        color: tokens.border,
+      ),
       itemBuilder: (context, index) {
         final utxo = value[index];
         return Container(

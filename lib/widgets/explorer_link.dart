@@ -7,6 +7,7 @@ import '../src/state.dart';
 import '../theme/tokens.dart';
 import 'notice.dart';
 import 'buttons.dart';
+import 'dialog.dart';
 
 /// "View on mempool.space", behind the privacy warning. A secondary
 /// button: a list of broadcasts repeats it on every row.
@@ -43,7 +44,7 @@ void openExplorer(BuildContext context, WidgetRef ref, String url) {
 
   final tokens = Theme.of(context).extension<GerfautTokens>()!;
   var skipNextTime = false;
-  showDialog<void>(
+  showGerfautDialog<void>(
     context: context,
     builder: (dialogContext) {
       return StatefulBuilder(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/tokens.dart';
 import 'focus_ring.dart';
@@ -51,6 +52,7 @@ class SettingSwitch extends StatelessWidget {
       ),
     );
     final hint = this.hint;
+    final onChanged = this.onChanged;
     return MergeSemantics(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,22 +71,24 @@ class SettingSwitch extends StatelessWidget {
             ),
           ),
           const SizedBox(width: GerfautSpacing.sm),
-          // The colours above are the switch's own, kept when it cannot
-          // move: on its own a greyed switch still wears the Glacier
-          // track of one that is on, and reads as on. At the opacity
-          // of every disabled control, it reads as out of reach.
+          // The theme gives the switch the same colours whether or not
+          // it can move: on its own a greyed switch still wears the
+          // Glacier track of one that is on, and reads as on. At the
+          // opacity of every disabled control, it reads as out of reach.
           Opacity(
             opacity: onChanged == null ? 0.45 : 1,
             child: FocusRing(
               radius: GerfautRadius.full,
               child: Switch(
                 value: value,
-                activeThumbColor: tokens.onPrimary,
-                activeTrackColor: tokens.primary,
-                inactiveThumbColor: tokens.textMuted,
-                inactiveTrackColor: tokens.surfaceSunken,
                 focusColor: Colors.transparent,
-                onChanged: onChanged,
+                onChanged: onChanged == null
+                    ? null
+                    : (value) {
+                        // The click of a switch thrown.
+                        HapticFeedback.selectionClick();
+                        onChanged(value);
+                      },
               ),
             ),
           ),

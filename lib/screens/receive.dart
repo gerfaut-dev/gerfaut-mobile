@@ -19,6 +19,7 @@ import '../widgets/notice.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/toast.dart';
 import '../widgets/readable_width.dart';
+import '../widgets/dialog.dart';
 
 /// Side of the small QR code in the address block; tapping it opens the
 /// large one.
@@ -83,7 +84,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
   }
 
   void _enlarge(String address) {
-    showDialog<void>(
+    showGerfautDialog<void>(
       context: context,
       barrierLabel: 'Close',
       builder: (_) => _QrDialog(address: address),

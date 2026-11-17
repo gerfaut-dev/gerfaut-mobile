@@ -27,6 +27,7 @@ import '../widgets/confirmation_pie.dart' show settledConfirmations;
 import '../widgets/tx_diagram.dart';
 import 'scan.dart';
 import '../widgets/readable_width.dart';
+import '../widgets/dialog.dart';
 
 /// How often a sent transaction is checked with the backend.
 const Duration _statusPollInterval = Duration(seconds: 30);
@@ -262,7 +263,7 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
     final hex = preview.hex;
     if (hex == null || _flow is! _Previewing) return;
     final asked = _ticket;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGerfautDialog<bool>(
       context: context,
       builder: (_) => _ConfirmDialog(preview: preview),
     );
@@ -1563,7 +1564,7 @@ class _StatusCardState extends ConsumerState<_StatusCard> {
   /// Nothing is dropped without being asked: the record does not come
   /// back, and the list is the only place it exists.
   Future<void> _confirmForget() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGerfautDialog<bool>(
       context: context,
       builder: (_) => const _ForgetDialog(),
     );
