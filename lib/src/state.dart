@@ -670,22 +670,15 @@ class WalletSyncs {
 
   /// Whether the first sync of [wallet] is under way: a sync covers it
   /// and none has ever answered, so the zero the vault holds for it is
-  /// not an answer, and no screen prints it as one.
+  /// not an answer, and no screen prints it as one. A sync tried again
+  /// after a failure counts: the failure stays said beside the dash.
+  /// The mask goes first, and is the caller's to apply.
   ///
   /// [refreshing], the wallet in hand is being read again. A sync ends a
   /// moment before what it fetched is read back: until then the wallet
   /// in hand still knows of no sync, and its zero is still no answer.
   bool isFirstSync(WalletMeta wallet, {bool refreshing = false}) =>
       wallet.lastSync == null && (refreshing || isSyncing(wallet.id));
-
-  /// Whether the balance of [wallet], away from its own page, gives way
-  /// to the dash: its first sync is under way and no failure is said for
-  /// it. A failure goes first, and the figure stays with the line that
-  /// says the sync failed; the mask goes first too, and is the caller's
-  /// to apply.
-  bool hidesFigure(WalletMeta wallet, {bool refreshing = false}) =>
-      isFirstSync(wallet, refreshing: refreshing) &&
-      failureOf(wallet.id) == null;
 
   /// The failure the wallet shows: its last sync's, still shown while a
   /// new one runs. Null when the last one did not fail.

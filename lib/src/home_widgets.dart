@@ -198,7 +198,7 @@ class BalancePayload {
   }) {
     final hidden = masked || locked;
     bool unknown(WalletMeta wallet) =>
-        syncs.hidesFigure(wallet, refreshing: refreshing);
+        syncs.isFirstSync(wallet, refreshing: refreshing);
     String figure(int? sats) => hidden
         ? maskedValue
         : sats == null

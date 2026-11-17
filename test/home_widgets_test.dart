@@ -340,20 +340,31 @@ void main() {
       );
       expect(reading.rows.first.figure, '—');
 
-      // A failure goes first: the figure stays while the sync is retried.
-      final retried = nextSyncs(
-        nextSyncs(const WalletSyncs(), const CoreSyncSettled('a', 'refused')),
-        const CoreSyncStarted('a'),
+      // A first sync that failed says the vault's figure once it is over.
+      final settled = nextSyncs(
+        const WalletSyncs(),
+        const CoreSyncSettled('a', 'refused'),
       );
       final failed = BalancePayload.of(
         wallets,
         unit: AmountUnit.btc,
         masked: false,
-        syncs: retried,
+        syncs: settled,
         now: _now,
       );
       expect(failed.rows.first.figure, '1.00000000 BTC');
       expect(failed.total, '1.00050000 BTC');
+
+      // Tried again, it has no figure yet: the dash is back.
+      final retried = BalancePayload.of(
+        wallets,
+        unit: AmountUnit.btc,
+        masked: false,
+        syncs: nextSyncs(settled, const CoreSyncStarted('a')),
+        now: _now,
+      );
+      expect(retried.rows.first.figure, '—');
+      expect(retried.total, '0.00050000 BTC');
 
       // The mask and the lock go first too.
       final masked = BalancePayload.of(

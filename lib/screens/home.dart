@@ -407,7 +407,7 @@ class _WalletListState extends ConsumerState<_WalletList> {
             child: _WalletCard(
               wallet: wallet,
               error: syncs.failureOf(wallet.id),
-              unknown: syncs.hidesFigure(wallet, refreshing: widget.refreshing),
+              unknown: syncs.isFirstSync(wallet, refreshing: widget.refreshing),
               // How much of it Live follows, only while Live runs and
               // cannot follow everything.
               coverage: ref.watch(walletCoverageProvider(wallet.id)),

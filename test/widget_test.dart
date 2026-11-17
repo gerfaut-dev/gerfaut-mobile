@@ -799,8 +799,8 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('a failed first sync keeps its figure on the card while it '
-      'is tried again', (tester) async {
+  testWidgets('a failed first sync tried again shows the dash on the card, '
+      'and still says it failed', (tester) async {
     final bridge = returning(wallets: [makeMeta()]);
     bridge.onSyncAll = (_) => const SyncAllReport(
       reports: [],
@@ -814,14 +814,15 @@ void main() {
     expect(find.text('Sync failed'), findsOneWidget);
     expect(zero, findsOneWidget);
 
-    // The failure goes first: the line and the figure stay as they were.
+    // Nothing has been fetched yet: the zero goes while the sync runs
+    // again, and the line that says the last one failed stays.
     bridge.syncAllGate = Completer<void>();
     await tester.tap(find.byTooltip('Sync'));
     await tester.pump();
     await tester.pump();
     expect(find.text('Sync failed'), findsOneWidget);
-    expect(zero, findsOneWidget);
-    expect(find.text('—'), findsNothing);
+    expect(zero, findsNothing);
+    expect(find.text('—'), findsOneWidget);
 
     bridge.syncAllGate!.complete();
     await tester.pumpAndSettle();
