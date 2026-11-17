@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/tokens.dart';
 import 'focus_ring.dart';
-import 'tap_target.dart';
 
 /// One option of a [ChoiceGroup].
 class ChoiceOption<T> {
@@ -23,17 +26,25 @@ class ChoiceOption<T> {
   final bool enabled;
 }
 
-/// The one way to pick between a handful of options in Gerfaut: one
-/// full-width row per option, stacked, drawn a field's height, with a
-/// real gap between them.
+/// The one way to pick between a handful of options in Gerfaut, in the
+/// form the room allows.
 ///
-/// The gap is the point. Rows that touch read as one block of colour
-/// instead of as separate buttons, and adjacent touch targets need
-/// space of their own to be aimed at. Each row answers the finger over
-/// a whole touch target, part of it in the gap, and the targets still
-/// stand apart. Every choice in the app goes through here so none of
-/// them can drift back.
-class ChoiceGroup<T> extends StatelessWidget {
+/// Where every label fits its share of the width, the options sit side
+/// by side on one sunken track, and the fill of the current one slides
+/// to the option picked: a choice among two or three short words is
+/// read at a glance, and does not cost the page a tall block per word.
+///
+/// Where one does not fit, a narrow phone or a large text size, each
+/// option takes a full-width row of its own, stacked, with a real gap
+/// between them: rows that touch read as one block of colour, and
+/// adjacent touch targets need space of their own to be aimed at.
+///
+/// Either way an option answers the finger over a whole touch target,
+/// and every choice in the app goes through here so none of them can
+/// drift. The form is decided where the width is known, at layout, so
+/// the group sits anywhere a box does: in a card, in a sheet, in a
+/// form that sizes itself to its content.
+class ChoiceGroup<T> extends StatefulWidget {
   const ChoiceGroup({
     super.key,
     required this.label,
@@ -51,48 +62,143 @@ class ChoiceGroup<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
 
   @override
+  State<ChoiceGroup<T>> createState() => _ChoiceGroupState<T>();
+}
+
+class _ChoiceGroupState<T> extends State<ChoiceGroup<T>>
+    with SingleTickerProviderStateMixin {
+  /// Where the fill stands, in options: 1.5 is halfway between the
+  /// second and the third.
+  late final AnimationController _fill = AnimationController.unbounded(
+    vsync: this,
+    value: math.max(_current, 0).toDouble(),
+  );
+
+  /// The option the fill is at, or on its way to.
+  int _target = -1;
+
+  /// The option under the finger, if any.
+  int? _pressed;
+
+  int get _current =>
+      widget.options.indexWhere((option) => option.value == widget.value);
+
+  @override
+  void initState() {
+    super.initState();
+    _target = _current;
+  }
+
+  @override
+  void didUpdateWidget(ChoiceGroup<T> old) {
+    super.didUpdateWidget(old);
+    final current = _current;
+    if (current == _target) return;
+    final wasEmpty = _target < 0;
+    _target = current;
+    if (current < 0) return;
+    // The fill travels to the option picked. It appears in place under
+    // a first choice, and for whoever asked for less motion.
+    if (wasEmpty || MediaQuery.disableAnimationsOf(context)) {
+      _fill.value = current.toDouble();
+    } else {
+      _fill.animateTo(
+        current.toDouble(),
+        duration: GerfautMotion.base,
+        curve: GerfautMotion.ease,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _fill.dispose();
+    super.dispose();
+  }
+
+  void _pick(T picked) {
+    // A tick under the finger for a choice that changes, as a detent
+    // would give; none for a tap on what is already chosen.
+    if (picked != widget.value) HapticFeedback.selectionClick();
+    widget.onChanged(picked);
+  }
+
+  void _press(int index, bool down) {
+    final pressed = down ? index : (_pressed == index ? null : _pressed);
+    if (pressed != _pressed) setState(() => _pressed = pressed);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final current = _current;
     return Semantics(
       container: true,
-      label: label,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, option) in options.indexed) ...[
-            // The rows are drawn 8 apart: 4 here, and on each side
-            // the margin of a touch target around a row drawn smaller.
-            if (index > 0) const SizedBox(height: GerfautSpacing.xs),
-            _ChoiceRow<T>(
-              option: option,
-              selected: option.value == value,
-              onTap: option.enabled ? () => onChanged(option.value) : null,
-            ),
-          ],
-        ],
+      label: widget.label,
+      child: Material(
+        type: MaterialType.transparency,
+        child: AnimatedBuilder(
+          animation: _fill,
+          builder: (context, _) => _ChoiceLayout(
+            current: current,
+            fillAt: current < 0 ? null : _fill.value,
+            pressed: _pressed,
+            track: tokens.surfaceSunken,
+            fill: tokens.primary,
+            pressedTint: tokens.pressed,
+            children: [
+              for (final (index, option) in widget.options.indexed)
+                _Option<T>(
+                  option: option,
+                  selected: index == current,
+                  onTap: option.enabled ? () => _pick(option.value) : null,
+                  onPress: (down) => _press(index, down),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-class _ChoiceRow<T> extends StatelessWidget {
-  const _ChoiceRow({
+/// The glyph before a label.
+const double _glyph = 16;
+
+/// Inside an option, on each side of its label.
+const double _padding = 12;
+
+/// One option: its label, and a whole touch target to press. What is
+/// under it, the track or a row of its own, the fill when it is the
+/// current one, is drawn by the group, which knows the form.
+class _Option<T> extends StatelessWidget {
+  const _Option({
     required this.option,
     required this.selected,
     required this.onTap,
+    required this.onPress,
   });
 
   final ChoiceOption<T> option;
   final bool selected;
   final VoidCallback? onTap;
 
+  /// A finger went down on the option, or left it.
+  final ValueChanged<bool> onPress;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    final color = switch ((selected, option.enabled)) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final ink = switch ((selected, option.enabled)) {
       (true, _) => tokens.onPrimary,
       (false, false) => tokens.textMuted,
       (false, true) => tokens.text,
     };
+    final style = tokens.bodySmall.copyWith(
+      fontWeight: FontWeight.w500,
+      fontVariations: const [FontVariation('wght', 500)],
+    );
     return Semantics(
       container: true,
       button: true,
@@ -100,40 +206,37 @@ class _ChoiceRow<T> extends StatelessWidget {
       enabled: option.enabled,
       selected: selected,
       label: option.label,
+      onTap: onTap,
       excludeSemantics: true,
-      child: TapTarget(
-        // Inside the row's edge: a full-width row in a scroll view
-        // would lose the sides of a ring drawn outside it.
-        child: FocusRing(
-          gap: 0,
-          child: Material(
-            color: selected ? tokens.primary : tokens.surfaceSunken,
-            borderRadius: BorderRadius.circular(GerfautRadius.md),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(GerfautRadius.md),
-              focusColor: Colors.transparent,
-              onTap: onTap,
-              child: Container(
-                height: GerfautTouch.control,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: GerfautSpacing.md,
-                ),
-                alignment: Alignment.center,
-                child: Row(
+      // The ring just inside the option's edge: its neighbours touch
+      // it, or a scroll view would cut a ring drawn outside.
+      child: FocusRing(
+        gap: 0,
+        child: InkWell(
+          // The group draws what a press looks like, under the label.
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          focusColor: Colors.transparent,
+          onHighlightChanged: onTap == null ? null : onPress,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _padding),
+            child: Center(
+              // The ink turns as the fill lands, not at once.
+              child: TweenAnimationBuilder<Color?>(
+                tween: ColorTween(end: ink),
+                duration: still ? Duration.zero : GerfautMotion.fast,
+                builder: (context, color, _) => Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (option.icon != null) ...[
-                      Icon(option.icon, size: 16, color: color),
+                      Icon(option.icon, size: _glyph, color: color),
                       const SizedBox(width: GerfautSpacing.sm),
                     ],
                     Flexible(
                       child: Text(
                         option.label,
-                        style: tokens.bodySmall.copyWith(
-                          color: color,
-                          fontWeight: FontWeight.w500,
-                          fontVariations: const [FontVariation('wght', 500)],
-                        ),
+                        style: style.copyWith(color: color),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -147,4 +250,262 @@ class _ChoiceRow<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Lays the options out side by side or stacked, and draws what they
+/// stand on.
+class _ChoiceLayout extends MultiChildRenderObjectWidget {
+  const _ChoiceLayout({
+    required this.current,
+    required this.fillAt,
+    required this.pressed,
+    required this.track,
+    required this.fill,
+    required this.pressedTint,
+    required super.children,
+  });
+
+  /// The option chosen, or -1.
+  final int current;
+
+  /// Where the fill is drawn, in options; null with nothing chosen.
+  final double? fillAt;
+  final int? pressed;
+  final Color track;
+  final Color fill;
+  final Color pressedTint;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderChoiceLayout()
+    ..current = current
+    ..fillAt = fillAt
+    ..pressed = pressed
+    ..track = track
+    ..fill = fill
+    ..pressedTint = pressedTint;
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderChoiceLayout renderObject,
+  ) {
+    renderObject
+      ..current = current
+      ..fillAt = fillAt
+      ..pressed = pressed
+      ..track = track
+      ..fill = fill
+      ..pressedTint = pressedTint;
+  }
+}
+
+class _ChoiceParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderChoiceLayout extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _ChoiceParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _ChoiceParentData> {
+  /// How tall an option answers the finger.
+  static const double _row = GerfautTouch.target;
+
+  /// What a row is taller than what is drawn in it, above and below.
+  static const double _margin =
+      (GerfautTouch.target - GerfautTouch.control) / 2;
+
+  /// Between two stacked rows, on top of their margins: drawn 8 apart.
+  static const double _gap = GerfautSpacing.xs;
+
+  /// Between the edge of the track and the fill. With the fill's
+  /// radius, the corners are concentric: 6 inside 8.
+  static const double _inset = 2;
+
+  int _current = -1;
+  set current(int value) {
+    if (value == _current) return;
+    _current = value;
+    markNeedsPaint();
+  }
+
+  double? _fillAt;
+  set fillAt(double? value) {
+    if (value == _fillAt) return;
+    _fillAt = value;
+    markNeedsPaint();
+  }
+
+  int? _pressed;
+  set pressed(int? value) {
+    if (value == _pressed) return;
+    _pressed = value;
+    markNeedsPaint();
+  }
+
+  Color _track = const Color(0x00000000);
+  set track(Color value) {
+    if (value == _track) return;
+    _track = value;
+    markNeedsPaint();
+  }
+
+  Color _fill = const Color(0x00000000);
+  set fill(Color value) {
+    if (value == _fill) return;
+    _fill = value;
+    markNeedsPaint();
+  }
+
+  Color _pressedTint = const Color(0x00000000);
+  set pressedTint(Color value) {
+    if (value == _pressedTint) return;
+    _pressedTint = value;
+    markNeedsPaint();
+  }
+
+  /// Set at layout: the options share one line.
+  bool _inline = false;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _ChoiceParentData) {
+      child.parentData = _ChoiceParentData();
+    }
+  }
+
+  /// The widest an option wants to be, its padding included.
+  double _widest() {
+    var widest = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      widest = math.max(widest, child.getMaxIntrinsicWidth(double.infinity));
+    }
+    return widest;
+  }
+
+  /// Whether every option fits its share of [width] on one line. A
+  /// pixel to spare: a label measured a hair short of its paint would
+  /// lose its last glyph.
+  bool _fits(double width) {
+    if (!width.isFinite || childCount < 2) return false;
+    return _widest() <= (width - _inset * 2) / childCount - 1;
+  }
+
+  double get _stackedHeight => childCount * _row + (childCount - 1) * _gap;
+
+  @override
+  double computeMinIntrinsicWidth(double height) {
+    var widest = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      widest = math.max(widest, child.getMinIntrinsicWidth(double.infinity));
+    }
+    return widest;
+  }
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      childCount * (_widest() + 1) + _inset * 2;
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _fits(width) ? _row : _stackedHeight;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      computeMinIntrinsicHeight(width);
+
+  double _widthFor(BoxConstraints constraints) => constraints.hasBoundedWidth
+      ? constraints.maxWidth
+      : constraints.constrainWidth(_widest());
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final width = _widthFor(constraints);
+    return constraints.constrain(
+      Size(width, _fits(width) ? _row : _stackedHeight),
+    );
+  }
+
+  @override
+  void performLayout() {
+    final width = _widthFor(constraints);
+    _inline = _fits(width);
+    final share = _inline ? (width - _inset * 2) / childCount : width;
+    var index = 0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      child.layout(BoxConstraints.tightFor(width: share, height: _row));
+      (child.parentData! as _ChoiceParentData).offset = _inline
+          ? Offset(_inset + index * share, 0)
+          : Offset(0, index * (_row + _gap));
+      index++;
+    }
+    size = constraints.constrain(Size(width, _inline ? _row : _stackedHeight));
+  }
+
+  /// What is drawn of the option at [at], which may stand between two
+  /// while the fill travels: the fill's own box on the track, the whole
+  /// row when stacked.
+  RRect _box(double at) {
+    if (_inline) {
+      final share = (size.width - _inset * 2) / childCount;
+      return RRect.fromLTRBR(
+        _inset + at * share,
+        _margin + _inset,
+        _inset + (at + 1) * share,
+        _row - _margin - _inset,
+        const Radius.circular(GerfautRadius.md - _inset),
+      );
+    }
+    final top = at * (_row + _gap);
+    return RRect.fromLTRBR(
+      0,
+      top + _margin,
+      size.width,
+      top + _row - _margin,
+      const Radius.circular(GerfautRadius.md),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final canvas = context.canvas;
+    final paint = Paint();
+    if (_inline) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          0,
+          _margin,
+          size.width,
+          _row - _margin,
+          const Radius.circular(GerfautRadius.md),
+        ).shift(offset),
+        paint..color = _track,
+      );
+    } else {
+      for (var index = 0; index < childCount; index++) {
+        if (index == _current) continue;
+        canvas.drawRRect(
+          _box(index.toDouble()).shift(offset),
+          paint..color = _track,
+        );
+      }
+    }
+    final pressed = _pressed;
+    if (pressed != null && pressed != _current) {
+      canvas.drawRRect(
+        _box(pressed.toDouble()).shift(offset),
+        paint..color = _pressedTint,
+      );
+    }
+    final fillAt = _fillAt;
+    if (fillAt != null) {
+      // Side by side the fill slides along the track. Stacked it would
+      // have to cross the gap between two rows: it goes straight to
+      // the row chosen.
+      final at = _inline ? fillAt : _current.toDouble();
+      canvas.drawRRect(_box(at).shift(offset), paint..color = _fill);
+    }
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
