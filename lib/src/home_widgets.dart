@@ -179,27 +179,54 @@ class BalancePayload {
   /// it, and says nothing of the wallets. Notifications follow a switch
   /// of their own; the widget follows the lock. The total stays, masked,
   /// so the widget still shows when it was last brought up to date.
+  ///
+  /// [syncs], where the syncs of the wallets stand as the caller knows
+  /// it, and [refreshing], the wallets in hand are being read again (see
+  /// [WalletSyncs.isFirstSync]). A wallet whose first sync is under way
+  /// has no figure yet: its row shows a dash, and the total counts the
+  /// wallets whose figure is known. Only when none is known does the
+  /// total become a dash too. A caller that runs no sync passes none,
+  /// and every figure is the vault's.
   factory BalancePayload.of(
     List<WalletMeta> wallets, {
     required AmountUnit unit,
     required bool masked,
     bool locked = false,
+    WalletSyncs syncs = const WalletSyncs(),
+    bool refreshing = false,
     DateTime? now,
   }) {
-    String figure(int sats) =>
-        masked || locked ? maskedValue : formatAmount(sats, unit);
-    var sum = 0;
+    final hidden = masked || locked;
+    bool unknown(WalletMeta wallet) =>
+        syncs.hidesFigure(wallet, refreshing: refreshing);
+    String figure(int? sats) => hidden
+        ? maskedValue
+        : sats == null
+        ? unknownValue
+        : formatAmount(sats, unit);
+    int? sum;
     for (final wallet in wallets) {
-      sum += wallet.cachedBalance.total;
+      if (unknown(wallet)) continue;
+      sum = (sum ?? 0) + wallet.cachedBalance.total;
     }
     return BalancePayload(
-      total: figure(sum),
+      // No wallets at all is a known zero, said beside "No wallets yet".
+      total: figure(wallets.isEmpty ? 0 : sum),
       rows: [
         if (!locked)
           for (final wallet in wallets.take(maxRows))
-            (name: wallet.name, figure: figure(wallet.cachedBalance.total)),
+            (
+              name: wallet.name,
+              figure: figure(
+                unknown(wallet) ? null : wallet.cachedBalance.total,
+              ),
+            ),
       ],
-      synced: syncedLine(wallets, now: now),
+      synced: syncedLine(
+        wallets,
+        syncing: firstSyncRuns(wallets, syncs, refreshing: refreshing),
+        now: now,
+      ),
     );
   }
 
@@ -239,13 +266,22 @@ class NetworkPayload {
   /// The height is the one the most recent sync saw. A network other
   /// than mainnet is named in the footer, so a signet height is never
   /// read as the chain's.
+  ///
+  /// [syncs] and [refreshing] as for [BalancePayload.of]: the footer says
+  /// the same as the balance widget's line.
   factory NetworkPayload.of(
     List<WalletMeta> wallets, {
     required Network network,
+    WalletSyncs syncs = const WalletSyncs(),
+    bool refreshing = false,
     DateTime? now,
   }) {
     final stamp = latestSync(wallets);
-    final synced = syncedLine(wallets, now: now);
+    final synced = syncedLine(
+      wallets,
+      syncing: firstSyncRuns(wallets, syncs, refreshing: refreshing),
+      now: now,
+    );
     return NetworkPayload(
       height: stamp == null ? '—' : groupThousands('${stamp.tipHeight}'),
       footer: network == Network.mainnet
@@ -281,12 +317,28 @@ SyncStamp? latestSync(List<WalletMeta> wallets) {
   return latest;
 }
 
+/// Whether the first sync of one of [wallets] is under way, as [syncs]
+/// and [refreshing] tell it (see [WalletSyncs.isFirstSync]).
+bool firstSyncRuns(
+  List<WalletMeta> wallets,
+  WalletSyncs syncs, {
+  bool refreshing = false,
+}) =>
+    wallets.any((wallet) => syncs.isFirstSync(wallet, refreshing: refreshing));
+
 /// The freshness line under a figure read off the last sync. A widget
 /// never syncs on its own, so the line says how old what it shows is.
-String syncedLine(List<WalletMeta> wallets, {DateTime? now}) {
+/// [syncing], the first sync of a wallet is under way: with no sync to
+/// date yet, the line says so, as the wallet's page does, rather than
+/// "Not synced yet" over a sync that runs.
+String syncedLine(
+  List<WalletMeta> wallets, {
+  bool syncing = false,
+  DateTime? now,
+}) {
   if (wallets.isEmpty) return 'No wallets yet';
   final stamp = latestSync(wallets);
-  if (stamp == null) return 'Not synced yet';
+  if (stamp == null) return syncing ? syncingWords : 'Not synced yet';
   return 'Synced ${relativeTime(stamp.at, now: now)}';
 }
 
@@ -455,6 +507,8 @@ class WidgetFeed {
     _ref.listen(widgetPriceProvider, (_, next) {
       if (next.hasValue && !next.isLoading) publish();
     });
+    // A first sync that starts or ends changes what a figure may say.
+    _ref.listen(syncProvider, republish);
     _ref.listen(unitProvider, republish);
     _ref.listen(maskedProvider, republish);
     _ref.listen(widgetBalancesProvider, republish);
@@ -528,10 +582,15 @@ class WidgetFeed {
     }
     // Each wait is a chance for the app to have closed meanwhile.
     if (!_ref.mounted) return;
-    final wallets = _ref.read(walletsProvider).value ?? const [];
     final quote = _ref.read(widgetPriceProvider).value;
     final table = await _ref.read(priceTableProvider.future);
     if (!_ref.mounted) return;
+    // Read after the last wait, with the syncs: a sync that ended
+    // meanwhile has the list read again, and the list in hand still
+    // knows of no sync until the new one lands.
+    final listed = _ref.read(walletsProvider);
+    final wallets = listed.value ?? const [];
+    final syncs = _ref.read(syncProvider);
     await write(
       _ref.read(widgetBoardProvider),
       installed: installed,
@@ -542,8 +601,15 @@ class WidgetFeed {
         unit: _ref.read(unitProvider),
         masked: _ref.read(maskedProvider) || !_ref.read(widgetBalancesProvider),
         locked: settings.appLock != null,
+        syncs: syncs,
+        refreshing: listed.isLoading,
       ),
-      network: NetworkPayload.of(wallets, network: settings.activeNetwork),
+      network: NetworkPayload.of(
+        wallets,
+        network: settings.activeNetwork,
+        syncs: syncs,
+        refreshing: listed.isLoading,
+      ),
     );
   }
 

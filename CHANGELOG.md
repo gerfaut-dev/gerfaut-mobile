@@ -62,6 +62,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In Add a wallet, what Gerfaut refuses, such as a private key, is written in the colour of the text beside a warning icon, as on the Broadcast screen. It used to look like the grey hint under the field.
 - While a wallet syncs for the first time, its page shows a dash in place of the balance, as on the desktop app. Its lists say "Syncing…" where they used to say the wallet had no history, and the card no longer says "Not synced yet." above "Syncing…".
 - On the home screen, the card of a wallet that syncs for the first time shows the same dash in place of its balance, where it used to show 0. A screen reader says "Syncing…". If that sync failed, the card keeps its figure and its "Sync failed" line while Gerfaut tries again.
+- On the balance widget, a wallet that syncs for the first time shows the dash too, and the total adds up the other wallets. When every wallet is in its first sync, the total is a dash as well, and the balance and network widgets say "Syncing…" where they said "Not synced yet".
 - On a transaction's page and in the Broadcast preview, an OP_RETURN message too long for its row is cut in the middle, so both of its ends show. It used to lose its end behind "…".
 - An OP_RETURN message cut on an emoji keeps the emoji whole. It used to show a broken character.
 - In the dark theme, a confirmation such as "Copied" shows in a dark box with light text and a thin edge, as on the desktop app. It used to be a light box.
