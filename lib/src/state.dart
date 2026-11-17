@@ -668,6 +668,16 @@ class WalletSyncs {
   bool syncingAnyOf(Iterable<String> walletIds) =>
       syncingAll != null || walletIds.any(isSyncing);
 
+  /// Whether the first sync of [wallet] is under way: a sync covers it
+  /// and none has ever answered, so the zero the vault holds for it is
+  /// not an answer, and no screen prints it as one.
+  ///
+  /// [refreshing], the wallet in hand is being read again. A sync ends a
+  /// moment before what it fetched is read back: until then the wallet
+  /// in hand still knows of no sync, and its zero is still no answer.
+  bool isFirstSync(WalletMeta wallet, {bool refreshing = false}) =>
+      wallet.lastSync == null && (refreshing || isSyncing(wallet.id));
+
   /// The failure the wallet shows: its last sync's, still shown while a
   /// new one runs. Null when the last one did not fail.
   String? failureOf(String walletId) => switch (of(walletId)) {

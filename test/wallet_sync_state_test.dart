@@ -351,4 +351,30 @@ void main() {
     syncs = nextSyncs(syncs, const LiveSyncHeard('w1', 'refused'));
     expect(syncs.failureOf('w1'), 'refused');
   });
+
+  test('a first sync is a sync of a wallet none has answered for', () {
+    final fresh = makeMeta();
+    final synced = makeMeta(
+      lastSync: const SyncStamp(
+        at: 1755000000,
+        tipHeight: 100,
+        backend: 'mempool.space',
+      ),
+    );
+    const idle = WalletSyncs();
+    final own = nextSyncs(idle, const SyncStarted('w1', 1));
+    final everyWallet = nextSyncs(idle, const SyncAllStarted(1));
+    final told = nextSyncs(idle, const CoreSyncStarted('w1'));
+
+    // Never synced and nothing runs: the zero is said as not synced yet.
+    expect(idle.isFirstSync(fresh), isFalse);
+    // Any sync that covers it, whoever started it.
+    for (final syncs in [own, everyWallet, told]) {
+      expect(syncs.isFirstSync(fresh), isTrue);
+      expect(syncs.isFirstSync(synced), isFalse);
+    }
+    // The sync is over, and what it fetched is still being read.
+    expect(idle.isFirstSync(fresh, refreshing: true), isTrue);
+    expect(idle.isFirstSync(synced, refreshing: true), isFalse);
+  });
 }

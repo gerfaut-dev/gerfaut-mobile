@@ -89,18 +89,43 @@ class FiatText extends ConsumerWidget {
 /// animated. The primary line follows the unit setting; the second line
 /// carries only the fiat value, when that display is on.
 class BalanceAmount extends ConsumerWidget {
-  const BalanceAmount({super.key, required this.sats, required this.network});
+  const BalanceAmount({
+    super.key,
+    required this.sats,
+    required this.network,
+    this.unknown = false,
+    this.unknownSaid = false,
+  });
 
   final int sats;
 
   /// Where the coins are: off mainnet their fiat value is zero.
   final Network network;
 
+  /// Nobody has the figure yet (see [WalletSyncs.isFirstSync]): a dash
+  /// where it goes, at its size, so the card keeps its lines, and no
+  /// fiat under it. A hidden balance stays hidden all the same.
+  final bool unknown;
+
+  /// A line beside the dash already says why it is there, and a screen
+  /// reader hears that instead; otherwise the dash says it itself.
+  final bool unknownSaid;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final masked = ref.watch(maskedProvider);
     final unit = ref.watch(unitProvider);
+    if (unknown && !masked) {
+      final dash = Text(
+        unknownValue,
+        style: tokens.amount.copyWith(color: tokens.textMuted),
+        maxLines: 1,
+      );
+      return unknownSaid
+          ? ExcludeSemantics(child: dash)
+          : Semantics(label: syncingWords, excludeSemantics: true, child: dash);
+    }
     final primary = unit == AmountUnit.btc ? formatBtc(sats) : formatSats(sats);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
