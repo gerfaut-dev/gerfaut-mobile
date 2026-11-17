@@ -8,6 +8,7 @@ import '../../src/models.dart';
 import '../../src/state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
+import '../../widgets/icon_chip.dart';
 import '../../widgets/load_failure.dart';
 import '../../widgets/notice.dart';
 import '../../widgets/reorder.dart';
@@ -612,17 +613,21 @@ class _WalletRow extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // On the line of the name, whichever face it wears: the
-              // field while renaming, the small one otherwise.
-              FirstLine(
-                style: renaming ? tokens.body : tokens.bodySmall,
-                child: Icon(
-                  walletGlyph(wallet.icon),
-                  size: 16,
-                  color: tokens.textMuted,
+              // The chip that opens the wallet's card on the home screen,
+              // centred on what it stands beside: the field while
+              // renaming, the name over its kind otherwise, two lines
+              // a hair taller than the chip.
+              Padding(
+                padding: EdgeInsets.only(
+                  top: renaming ? (GerfautTouch.target - IconChip.side) / 2 : 2,
+                ),
+                child: IconChip(
+                  icon: walletGlyph(wallet.icon),
+                  ink: tokens.primary,
+                  fill: tokens.surfaceSunken,
                 ),
               ),
-              const SizedBox(width: GerfautSpacing.sm),
+              const SizedBox(width: GerfautSpacing.gutter),
               Expanded(
                 child: renaming
                     ? Row(
