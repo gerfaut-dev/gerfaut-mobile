@@ -51,6 +51,13 @@ void main() {
     test('never lengthens', () {
       expect(truncateMiddle('short'), 'short');
     });
+
+    test('never cuts through an emoji', () {
+      // The head ends on the emoji: counted in UTF-16 units, the cut
+      // would keep half of its pair and draw a replacement glyph.
+      final value = '${'a' * 5}\u{1F600}${'b' * 20}xyz!';
+      expect(truncateMiddle(value, head: 6, tail: 4), 'aaaaa\u{1F600}...xyz!');
+    });
   });
 
   group('shortenBranchLabel', () {

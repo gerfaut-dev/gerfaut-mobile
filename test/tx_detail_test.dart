@@ -2,6 +2,8 @@
 // after the owner read it on a real device, and what now holds the
 // five sections apart.
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -333,6 +335,43 @@ void main() {
       tester.renderObject<RenderParagraph>(preview).didExceedMaxLines,
       isFalse,
     );
+  });
+
+  testWidgets('an emoji where the OP_RETURN message is cut stays whole', (
+    tester,
+  ) async {
+    _usePhone(tester);
+    // The 22nd character, where the head of the cut ends, is an emoji;
+    // at half the text size the row has room for the whole cut.
+    final message = '${'a' * 21}\u{1F600}${'b' * 30}cccccc';
+    final bridge = FakeBridge(
+      txDetails: {
+        'w1:$_txid': _detail(
+          outputs: [
+            const TxIo(
+              address: 'bc1qoutputaddress',
+              valueSats: 5000,
+              isMine: true,
+            ),
+            TxIo(
+              address: null,
+              valueSats: 0,
+              isMine: false,
+              opReturn: OpReturnData(hex: '00', text: message),
+            ),
+          ],
+        ),
+      },
+    );
+    await tester.pumpWidget(
+      _app(bridge, textScaler: const TextScaler.linear(0.5)),
+    );
+    await tester.pumpAndSettle();
+
+    final drawn = tester.widget<Text>(find.textContaining('cccccc')).data!;
+    expect(drawn, '${'a' * 21}\u{1F600}...cccccc');
+    // No half of a surrogate pair left to draw as a replacement glyph.
+    expect(utf8.decode(utf8.encode(drawn)), isNot(contains('\uFFFD')));
   });
 
   testWidgets('four hairlines hold the five sections apart', (tester) async {
