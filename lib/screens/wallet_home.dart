@@ -485,7 +485,7 @@ class _FirstSyncList extends StatelessWidget {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     return Center(
       child: Text(
-        'Syncing…',
+        syncingWords,
         style: tokens.bodySmall.copyWith(color: tokens.textMuted),
       ),
     );

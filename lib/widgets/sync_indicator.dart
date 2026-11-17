@@ -35,8 +35,8 @@ class SyncIndicator extends ConsumerWidget {
     if (syncing) {
       return Text(
         stamp == null
-            ? 'Syncing…'
-            : 'Syncing… last sync ${relativeTime(stamp!.at)}',
+            ? syncingWords
+            : '$syncingWords last sync ${relativeTime(stamp!.at)}',
         style: tokens.label.copyWith(color: tokens.textMuted),
         overflow: TextOverflow.ellipsis,
       );
