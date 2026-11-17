@@ -10,6 +10,7 @@ import 'package:gerfaut/src/window.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/theme/tokens.dart';
+import 'package:gerfaut/widgets/overflow_menu.dart';
 import 'package:gerfaut/widgets/price_credit.dart';
 
 import 'fakes.dart';
@@ -118,6 +119,94 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Powered by CoinGecko'), findsOneWidget);
 
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Powered by CoinGecko'), findsNothing);
+
+    Navigator.of(tester.element(find.text('no price'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Powered by CoinGecko'), findsOneWidget);
+  });
+
+  // A menu leaves the screen under it in view: its figures keep their
+  // credit while it is open, and after it opened another screen and
+  // that one closed.
+  testWidgets('a menu over the screen keeps its credit', (tester) async {
+    await tester.pumpWidget(
+      credited(
+        Builder(
+          builder: (context) => Column(
+            children: [
+              OverflowMenu(
+                items: [
+                  OverflowMenuItem(
+                    icon: Icons.settings,
+                    label: 'Settings',
+                    onSelected: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const Scaffold(body: Text('no price')),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const CreditMark(
+                source: PriceSource.coingecko,
+                child: Text('₹1'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Powered by CoinGecko'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Powered by CoinGecko'), findsOneWidget);
+
+    await tester.tapAt(const Offset(400, 500));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsNothing);
+    expect(find.text('Powered by CoinGecko'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Powered by CoinGecko'), findsNothing);
+
+    Navigator.of(tester.element(find.text('no price'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Powered by CoinGecko'), findsOneWidget);
+  });
+
+  // A dialog dims the screen under it: that screen's credit waits.
+  testWidgets('a dialog over the screen takes its credit', (tester) async {
+    await tester.pumpWidget(
+      credited(
+        Builder(
+          builder: (context) => Column(
+            children: [
+              const CreditMark(
+                source: PriceSource.coingecko,
+                child: Text('₹1'),
+              ),
+              TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const AlertDialog(content: Text('no price')),
+                ),
+                child: const Text('Open'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(find.text('Powered by CoinGecko'), findsNothing);

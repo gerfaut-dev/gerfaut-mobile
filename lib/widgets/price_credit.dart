@@ -6,9 +6,10 @@
 //   marks the source of that price for its route while it is on screen
 //   ([CreditMark]; [FiatText] does it for every fiat amount);
 // - the app has one slot, under the navigator ([CreditFrame]), which
-//   shows the credit of what the route on top marked, once, whatever the
-//   number of figures; a route below, or a sheet or a dialog over the
-//   screen, shows none.
+//   shows the credit of what is in view, once, whatever the number of
+//   figures: what the route on top marked, and the route below it while
+//   it leaves that one in view, undimmed, as a menu does; a route under
+//   a page, or dimmed by a sheet or a dialog over it, shows none.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -21,18 +22,28 @@ import '../src/state.dart';
 import '../theme/tokens.dart';
 
 /// What each route shows that a source priced, by the part that shows
-/// it, and which route is on top.
+/// it, and the routes of the navigator, bottom first.
 class CreditBoard extends ChangeNotifier {
   final Map<Route<dynamic>, Map<Object, PriceSource>> _marks = {};
-  Route<dynamic>? _top;
+  final List<Route<dynamic>> _stack = [];
   bool _scheduled = false;
   bool _disposed = false;
 
-  /// The route on top, as the navigator last said.
-  Route<dynamic>? get top => _top;
-
-  /// The sources the route on top shows a figure of.
-  Set<PriceSource> get shown => {...?_marks[_top]?.values};
+  /// The sources of the figures in view: those of the route on top, and
+  /// of each route below it that the routes above leave in view,
+  /// neither covered nor dimmed.
+  Set<PriceSource> get shown {
+    final sources = <PriceSource>{};
+    for (final route in _stack.reversed) {
+      sources.addAll(_marks[route]?.values ?? const <PriceSource>[]);
+      if (route is! ModalRoute ||
+          route.opaque ||
+          (route.barrierColor?.a ?? 0) > 0) {
+        break;
+      }
+    }
+    return sources;
+  }
 
   void mark(Route<dynamic> route, Object by, PriceSource source) {
     final held = _marks.putIfAbsent(route, () => {});
@@ -48,9 +59,24 @@ class CreditBoard extends ChangeNotifier {
     _changed();
   }
 
-  set top(Route<dynamic>? route) {
-    if (identical(route, _top)) return;
-    _top = route;
+  /// [route] goes just above [below], the route it was pushed over, or
+  /// on top when the board does not hold that one.
+  void pushed(Route<dynamic> route, Route<dynamic>? below) {
+    final at = below == null ? -1 : _stack.indexOf(below);
+    _stack.insert(at < 0 ? _stack.length : at + 1, route);
+    _changed();
+  }
+
+  void removed(Route<dynamic> route) {
+    if (_stack.remove(route)) _changed();
+  }
+
+  /// [route] takes the place of [old], or goes on top when the board
+  /// does not hold [old].
+  void replaced(Route<dynamic>? old, Route<dynamic>? route) {
+    final at = old == null ? -1 : _stack.indexOf(old);
+    if (at >= 0) _stack.removeAt(at);
+    if (route != null) _stack.insert(at >= 0 ? at : _stack.length, route);
     _changed();
   }
 
@@ -79,7 +105,7 @@ final creditBoardProvider = Provider<CreditBoard>((ref) {
   return board;
 });
 
-/// Tells the board which route is on top.
+/// Tells the board which routes the navigator holds.
 class CreditObserver extends NavigatorObserver {
   CreditObserver(this.board);
 
@@ -87,21 +113,19 @@ class CreditObserver extends NavigatorObserver {
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      board.top = route;
+      board.pushed(route, previousRoute);
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      board.top = previousRoute;
+      board.removed(route);
 
   @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (identical(route, board.top)) board.top = previousRoute;
-  }
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      board.removed(route);
 
   @override
-  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
-    if (identical(oldRoute, board.top)) board.top = newRoute;
-  }
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      board.replaced(oldRoute, newRoute);
 }
 
 /// Marks, while [child] is on screen, that it shows a figure [source]
@@ -169,7 +193,7 @@ class _CreditMarkState extends ConsumerState<CreditMark> {
 }
 
 /// The app under its one credit slot. The slot takes the bottom of the
-/// window only while the route on top shows a figure whose source asks
+/// window only while a route in view shows a figure whose source asks
 /// for a credit, and never over the keyboard; the screens above keep
 /// their own layout, the inset of the system bar moved under the slot.
 ///
