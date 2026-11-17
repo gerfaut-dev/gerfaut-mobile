@@ -59,8 +59,11 @@ class CreditBoard extends ChangeNotifier {
     _changed();
   }
 
-  void pushed(Route<dynamic> route) {
-    _stack.add(route);
+  /// [route] goes just above [below], the route it was pushed over, or
+  /// on top when the board does not hold that one.
+  void pushed(Route<dynamic> route, Route<dynamic>? below) {
+    final at = below == null ? -1 : _stack.indexOf(below);
+    _stack.insert(at < 0 ? _stack.length : at + 1, route);
     _changed();
   }
 
@@ -68,10 +71,12 @@ class CreditBoard extends ChangeNotifier {
     if (_stack.remove(route)) _changed();
   }
 
+  /// [route] takes the place of [old], or goes on top when the board
+  /// does not hold [old].
   void replaced(Route<dynamic>? old, Route<dynamic>? route) {
     final at = old == null ? -1 : _stack.indexOf(old);
-    if (at < 0 || route == null) return;
-    _stack[at] = route;
+    if (at >= 0) _stack.removeAt(at);
+    if (route != null) _stack.insert(at >= 0 ? at : _stack.length, route);
     _changed();
   }
 
@@ -108,7 +113,7 @@ class CreditObserver extends NavigatorObserver {
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      board.pushed(route);
+      board.pushed(route, previousRoute);
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
