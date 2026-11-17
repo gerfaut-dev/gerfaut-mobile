@@ -311,6 +311,17 @@ void main() {
       expect(picked, ['third']);
     });
 
+    testWidgets('an option that cannot apply takes no tap', (tester) async {
+      final picked = <String>[];
+      await tester.pumpWidget(
+        _app(value: 'first', onChanged: picked.add, width: _narrow),
+      );
+
+      await tester.tap(find.text('Dark'));
+      await tester.pumpAndSettle();
+      expect(picked, isEmpty);
+    });
+
     testWidgets('the selected option is the only filled one', (tester) async {
       await tester.pumpWidget(
         _app(

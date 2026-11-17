@@ -166,7 +166,7 @@ class _ChoiceGroupState<T> extends State<ChoiceGroup<T>>
 const double _glyph = 16;
 
 /// Inside an option, on each side of its label.
-const double _padding = 12;
+const double _padding = GerfautSpacing.gutter;
 
 /// One option: its label, and a whole touch target to press. What is
 /// under it, the track or a row of its own, the fill when it is the

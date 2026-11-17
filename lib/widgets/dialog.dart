@@ -69,4 +69,4 @@ class _GerfautDialogRoute<T> extends RawDialogRoute<T> {
 }
 
 /// How far a modal rises as it arrives, in logical pixels.
-const double _rise = 8;
+const double _rise = GerfautSpacing.sm;

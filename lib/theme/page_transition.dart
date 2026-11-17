@@ -15,7 +15,7 @@ class GerfautPageTransitionsBuilder extends PageTransitionsBuilder {
   const GerfautPageTransitionsBuilder();
 
   /// How far the arriving page travels, in logical pixels.
-  static const double travel = 24;
+  static const double travel = GerfautSpacing.lg;
 
   @override
   Duration get transitionDuration => GerfautMotion.slow;
