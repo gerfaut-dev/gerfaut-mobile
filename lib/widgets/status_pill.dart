@@ -5,7 +5,6 @@ import '../src/format.dart';
 import '../src/models.dart';
 import '../theme/tokens.dart';
 import 'confirmation_pie.dart';
-import 'fitted_text.dart';
 import 'notice.dart';
 
 /// The glyph of a chain state: a check once it is in a block, a clock
@@ -155,7 +154,7 @@ class StatusPill extends StatelessWidget {
     // of its one-line self: a full radius over two lines swells into a
     // lozenge, a container rounded far past the 12px any other gets.
     final oneLine =
-        lineHeight(style, MediaQuery.textScalerOf(context)) +
+        FirstLine.heightOf(style, MediaQuery.textScalerOf(context)) +
         2 * _padding +
         2 * _border;
     final pill = Container(
