@@ -677,8 +677,11 @@ class WalletSyncs {
   /// [refreshing], the wallet in hand is being read again. A sync ends a
   /// moment before what it fetched is read back: until then the wallet
   /// in hand still knows of no sync, and its zero is still no answer.
+  /// Not so after a failure: nothing was fetched, the zero is said with
+  /// the failure, and a wallet read again for a new name keeps it.
   bool isFirstSync(WalletMeta wallet, {bool refreshing = false}) =>
-      wallet.lastSync == null && (refreshing || isSyncing(wallet.id));
+      wallet.lastSync == null &&
+      (isSyncing(wallet.id) || (refreshing && failureOf(wallet.id) == null));
 
   /// The failure the wallet shows: its last sync's, still shown while a
   /// new one runs. Null when the last one did not fail.

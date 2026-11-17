@@ -381,6 +381,8 @@ void main() {
     final failed = nextSyncs(idle, const CoreSyncSettled('w1', 'timed out'));
     expect(failed.failureOf('w1'), 'timed out');
     expect(failed.isFirstSync(fresh), isFalse);
+    // Read again for another reason, a rename say, it still says it.
+    expect(failed.isFirstSync(fresh, refreshing: true), isFalse);
     // Tried again, it is a first sync still, and the failure stays said.
     final retried = nextSyncs(
       nextSyncs(own, const SyncEnded('w1', 1, 'timed out')),
