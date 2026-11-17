@@ -106,11 +106,7 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
         // No pencil: a permanent target next to the title for a rare
         // gesture, when the title is a full touch target already. The
         // icon beside it is its own, and opens the settings' picker.
-        title: WalletTitle(
-          wallet: loaded?.meta,
-          busy: syncing,
-          onRename: _rename,
-        ),
+        title: WalletTitle(wallet: loaded?.meta, onRename: _rename),
         titleNamesItself: true,
         actions: [
           // The one action of the way past stays in the bar; the rest

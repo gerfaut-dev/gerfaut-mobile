@@ -148,7 +148,6 @@ void main() {
     expect(node.label, contains(WalletIcon.shield.label));
     expect(node.tooltip, _change);
     expect(node.flagsCollection.isButton, isTrue);
-    expect(node.flagsCollection.isEnabled, Tristate.isTrue);
     expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
 
     await tester.tap(find.byTooltip(_change));
@@ -258,7 +257,9 @@ void main() {
     expect(tester.widget<IconChip>(_chip()).icon, LucideIcons.shield);
   });
 
-  testWidgets('the icon waits while the wallet syncs', (tester) async {
+  testWidgets('the icon answers during a sync, as the name does', (
+    tester,
+  ) async {
     final bridge = _bridge();
     final gate = Completer<void>();
     bridge.syncGate = gate;
@@ -266,21 +267,30 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Sync'));
-    await tester.pump();
+    // Not settled: the sync button turns for as long as the sync runs.
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(
-      tester.getSemantics(find.byTooltip(_change)).flagsCollection.isEnabled,
-      Tristate.isFalse,
+      tester
+          .getSemantics(find.byTooltip(_change))
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
+      isTrue,
     );
-    await tester.tap(find.byTooltip(_change), warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byType(WalletIconPicker), findsNothing);
+    await tester.tap(find.byTooltip(_change));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(WalletIconPicker), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Snowflake'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(bridge.iconCalls, [(id: 'w1', icon: WalletIcon.snowflake)]);
 
+    // The sync ends after the change and keeps it.
     gate.complete();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(_change));
-    await tester.pumpAndSettle();
-    expect(find.byType(WalletIconPicker), findsOneWidget);
+    expect(tester.widget<IconChip>(_chip()).icon, LucideIcons.snowflake);
+    await _flush(tester);
   });
 
   testWidgets('a keyboard reaches the icon and rings it', (tester) async {

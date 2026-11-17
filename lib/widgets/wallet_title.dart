@@ -16,20 +16,15 @@ import 'wallet_icon.dart';
 ///
 /// The name carries the page's heading itself: the bar that holds this
 /// title has to leave its own out ([GerfautAppBar.titleNamesItself]).
+///
+/// Neither waits for a sync: both write a field of the wallet's own,
+/// which a sync never writes back over, and an icon that answered
+/// nothing for the length of a first sync would look broken.
 class WalletTitle extends StatelessWidget {
-  const WalletTitle({
-    super.key,
-    required this.wallet,
-    required this.busy,
-    required this.onRename,
-  });
+  const WalletTitle({super.key, required this.wallet, required this.onRename});
 
   /// Null until the wallet has loaded: nothing to show or change yet.
   final WalletMeta? wallet;
-
-  /// A sync or rescan of the wallet is in flight: the icon waits for
-  /// it, as the settings' actions do.
-  final bool busy;
 
   /// Opens the rename dialog on the current name.
   final ValueChanged<String> onRename;
@@ -46,7 +41,7 @@ class WalletTitle extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (wallet != null) ...[
-            _IconTarget(wallet: wallet, busy: busy),
+            _IconTarget(wallet: wallet),
             // The home card's gap between the chip and the name, less
             // what the target already leaves beside the chip.
             const SizedBox(width: GerfautSpacing.gutter - _chipInset),
@@ -62,10 +57,9 @@ class WalletTitle extends StatelessWidget {
 }
 
 class _IconTarget extends StatelessWidget {
-  const _IconTarget({required this.wallet, required this.busy});
+  const _IconTarget({required this.wallet});
 
   final WalletMeta wallet;
-  final bool busy;
 
   Future<void> _change(BuildContext context) {
     return changeWalletIcon(
@@ -86,7 +80,6 @@ class _IconTarget extends StatelessWidget {
     // its own would say it twice.
     return Semantics(
       button: true,
-      enabled: !busy,
       child: Tooltip(
         message: "Change this wallet's icon",
         child: FocusRing(
@@ -95,7 +88,7 @@ class _IconTarget extends StatelessWidget {
             // The ring says where the focus is; a tint would say it
             // twice.
             focusColor: Colors.transparent,
-            onTap: busy ? null : () => _change(context),
+            onTap: () => _change(context),
             child: SizedBox.square(
               dimension: GerfautTouch.target,
               child: Center(
