@@ -267,18 +267,9 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
     final pending = note == null && !firstSync
         ? snapshot.balance.pendingNetSats
         : null;
-    final tabBar = TabBar(
-      tabs: [
-        Tab(
-          child: _TabLabel(label: 'Transactions', count: snapshot.txs.length),
-        ),
-        Tab(
-          child: _TabLabel(
-            label: 'UTXOs',
-            count: ref.watch(utxosProvider(widget.walletId)).value?.length ?? 0,
-          ),
-        ),
-      ],
+    final tabs = _PinnedTabs(
+      transactions: snapshot.txs.length,
+      utxos: ref.watch(utxosProvider(widget.walletId)).value?.length ?? 0,
     );
     return DefaultTabController(
       length: 2,
@@ -383,10 +374,7 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
                   handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
                     context,
                   ),
-                  sliver: SliverPersistentHeader(
-                    pinned: true,
-                    delegate: _PinnedTabs(tabBar: tabBar, tokens: tokens),
-                  ),
+                  sliver: SliverPersistentHeader(pinned: true, delegate: tabs),
                 ),
               ],
               // The lists live on the card surface, edge to edge: a row's
@@ -452,29 +440,43 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
 /// The tabs, pinned under the bar once the balance card has scrolled
 /// away: the top edge of the list surface.
 class _PinnedTabs extends SliverPersistentHeaderDelegate {
-  const _PinnedTabs({required this.tabBar, required this.tokens});
+  const _PinnedTabs({required this.transactions, required this.utxos});
 
-  final TabBar tabBar;
-  final GerfautTokens tokens;
+  /// What each tab counts.
+  final int transactions;
+  final int utxos;
+
+  TabBar get _bar => TabBar(
+    tabs: [
+      Tab(
+        child: _TabLabel(label: 'Transactions', count: transactions),
+      ),
+      Tab(
+        child: _TabLabel(label: 'UTXOs', count: utxos),
+      ),
+    ],
+  );
 
   @override
-  double get minExtent => tabBar.preferredSize.height;
+  double get minExtent => _bar.preferredSize.height;
 
   @override
-  double get maxExtent => tabBar.preferredSize.height;
+  double get maxExtent => _bar.preferredSize.height;
 
   @override
   Widget build(BuildContext context, double shrink, bool overlaps) {
+    // Read here, so a change of theme reaches the tabs on its own.
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
     return Material(
       color: tokens.surface,
-      child: ReadableWidth(child: tabBar),
+      child: ReadableWidth(child: _bar),
     );
   }
 
-  // The counts on the tabs change with every sync.
+  // Only the counts change from one build of the page to the next.
   @override
   bool shouldRebuild(_PinnedTabs oldDelegate) =>
-      tabBar != oldDelegate.tabBar || tokens != oldDelegate.tokens;
+      transactions != oldDelegate.transactions || utxos != oldDelegate.utxos;
 }
 
 /// One tab's list under the pinned tabs: its own scroll position, kept

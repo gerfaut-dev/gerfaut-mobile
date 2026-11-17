@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/widgets/confirmation_pie.dart';
+import 'package:gerfaut/widgets/count_badge.dart';
 import 'package:gerfaut/widgets/load_failure.dart';
 import 'package:gerfaut/widgets/notice.dart';
 import 'package:gerfaut/widgets/status_pill.dart';
@@ -872,6 +873,70 @@ void main() {
     await tester.fling(find.byType(TabBarView), const Offset(0, 2000), 3000);
     await tester.pumpAndSettle();
     expect(tabsTop(), greaterThan(barBottom + 100));
+  });
+
+  testWidgets('the pinned tabs follow the theme and the counts', (
+    tester,
+  ) async {
+    final meta = makeMeta(totalSats: 5000);
+    final bridge = FakeBridge(
+      wallets: [meta],
+      snapshots: {'w1': makeSnapshot(meta: meta, totalSats: 5000)},
+    );
+    Widget page(Brightness brightness) => ProviderScope(
+      retry: noRetry,
+      overrides: [bridgeProvider.overrideWithValue(bridge)],
+      child: MaterialApp(
+        theme: themeFrom(
+          brightness == Brightness.light
+              ? GerfautTokens.light
+              : GerfautTokens.dark,
+          brightness,
+        ),
+        home: const WalletHomeScreen(walletId: 'w1'),
+      ),
+    );
+    Color ground() => tester
+        .widget<Material>(
+          find
+              .ancestor(
+                of: find.byType(TabBar),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .color!;
+
+    await tester.pumpWidget(page(Brightness.light));
+    await tester.pumpAndSettle();
+    expect(ground(), GerfautTokens.light.surface);
+    expect(find.byType(CountBadge), findsNothing);
+
+    // The theme changes under the same page, and a sync brings a count.
+    bridge.snapshots['w1'] = makeSnapshot(
+      meta: meta,
+      totalSats: 5000,
+      txs: [
+        TxSummary(
+          txid: 'a' * 64,
+          netSats: 5000,
+          feeSats: 141,
+          status: TxStatus.confirmed(height: 100, timestamp: 1755000000),
+          confirmations: 10,
+        ),
+      ],
+    );
+    await tester.pumpWidget(page(Brightness.dark));
+    await tester.tap(find.byTooltip('Sync'));
+    await tester.pumpAndSettle();
+    expect(ground(), GerfautTokens.dark.surface);
+    expect(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.widgetWithText(CountBadge, '1'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a first sync shows no zero while its result loads', (
