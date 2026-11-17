@@ -276,6 +276,38 @@ void main() {
     });
   });
 
+  testWidgets('side by side, the options follow the reading direction', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: ChoiceGroup<String>(
+              label: 'Unit',
+              value: 'btc',
+              options: const [
+                ChoiceOption(value: 'btc', label: 'BTC'),
+                ChoiceOption(value: 'sats', label: 'sats'),
+              ],
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getCenter(find.text('BTC')).dx,
+      greaterThan(tester.getCenter(find.text('sats')).dx),
+    );
+    // One line, not two rows.
+    expect(
+      tester.getCenter(find.text('BTC')).dy,
+      tester.getCenter(find.text('sats')).dy,
+    );
+  });
+
   test('the received chip has a fill of its own in both themes', () {
     for (final tokens in [GerfautTokens.light, GerfautTokens.dark]) {
       expect(tokens.confirmedChip, isNot(tokens.surface));
