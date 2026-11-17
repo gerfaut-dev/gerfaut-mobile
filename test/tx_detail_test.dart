@@ -3,6 +3,7 @@
 // five sections apart.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
@@ -20,7 +21,7 @@ final String _txid = 'f' * 64;
 /// A transaction that puts every wallet role on the page at once — an
 /// input spent, an output received, an output that came back as change
 /// — plus the raw bytes, so all five sections exist.
-TxDetail _detail({List<TxIo>? inputs}) {
+TxDetail _detail({List<TxIo>? inputs, List<TxIo>? outputs}) {
   return TxDetail(
     summary: TxSummary(
       txid: _txid,
@@ -34,15 +35,17 @@ TxDetail _detail({List<TxIo>? inputs}) {
         const [
           TxIo(address: 'bc1qinputaddress', valueSats: 10000, isMine: true),
         ],
-    outputs: const [
-      TxIo(address: 'bc1qoutputaddress', valueSats: 5000, isMine: true),
-      TxIo(
-        address: 'bc1qchangeaddress',
-        valueSats: 4859,
-        isMine: true,
-        change: true,
-      ),
-    ],
+    outputs:
+        outputs ??
+        const [
+          TxIo(address: 'bc1qoutputaddress', valueSats: 5000, isMine: true),
+          TxIo(
+            address: 'bc1qchangeaddress',
+            valueSats: 4859,
+            isMine: true,
+            change: true,
+          ),
+        ],
     vsize: 141,
     feeRateSatVb: 1.0,
     extras: const TxExtras(
@@ -290,6 +293,46 @@ void main() {
         .data!;
     expect(drawn, startsWith('bc1q'));
     expect(drawn, endsWith('r4xh'));
+  });
+
+  testWidgets('a long OP_RETURN message is cut in the middle, not the end', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const message =
+        'Gerfaut watches the chain and keeps every key offline, end to end';
+    final bridge = FakeBridge(
+      txDetails: {
+        'w1:$_txid': _detail(
+          outputs: const [
+            TxIo(address: 'bc1qoutputaddress', valueSats: 5000, isMine: true),
+            TxIo(
+              address: null,
+              valueSats: 0,
+              isMine: false,
+              opReturn: OpReturnData(hex: '00', text: message),
+            ),
+          ],
+        ),
+      },
+    );
+    await tester.pumpWidget(_app(bridge));
+    await tester.pumpAndSettle();
+
+    final preview = find.textContaining('to end');
+    expect(preview, findsOneWidget);
+    final drawn = tester.widget<Text>(preview).data!;
+    // Both ends of the message, the middle given up to fit the row.
+    expect(drawn, startsWith('Gerfaut'));
+    expect(drawn, endsWith('to end'));
+    expect(drawn.length, lessThan(message.length));
+    // Drawn whole: no ellipsis eating the end of the line.
+    expect(
+      tester.renderObject<RenderParagraph>(preview).didExceedMaxLines,
+      isFalse,
+    );
   });
 
   testWidgets('four hairlines hold the five sections apart', (tester) async {

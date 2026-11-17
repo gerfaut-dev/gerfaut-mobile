@@ -14,6 +14,7 @@ import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/explorer_link.dart';
 import '../widgets/facts.dart';
+import '../widgets/fitted_text.dart';
 import '../widgets/icon_chip.dart';
 import '../widgets/io_row.dart';
 import '../widgets/load_failure.dart';
@@ -956,8 +957,8 @@ class _IoIdentity extends StatelessWidget {
         Tooltip(
           message: opReturn.text ?? opReturn.hex,
           triggerMode: TooltipTriggerMode.longPress,
-          child: _subline(
-            opReturnPreview(opReturn),
+          child: _OpReturnPreview(
+            data: opReturn,
             style: tokens.data.copyWith(color: tokens.textMuted),
           ),
         ),
@@ -1001,6 +1002,41 @@ class _IoIdentity extends StatelessWidget {
           line,
         ],
       ],
+    );
+  }
+}
+
+/// The payload of an OP_RETURN under its tag, cut in the middle to the
+/// room the row leaves: like any identifier, both of its ends stay, and
+/// a payload too long for the line loses characters from its middle,
+/// never its tail behind an ellipsis. A label the core gives, a
+/// protocol's name, shows as it is.
+class _OpReturnPreview extends StatelessWidget {
+  const _OpReturnPreview({required this.data, required this.style});
+
+  final OpReturnData data;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final text = data.text;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final room = constraints.maxWidth;
+        final shown = data.label != null
+            ? opReturnPreview(data)
+            : text != null
+            ? fitMiddle(text, room, style, scaler, head: 22, tail: 6)
+            : fitMiddle(data.hex, room, style, scaler, head: 12, tail: 6);
+        return Text(
+          shown,
+          style: style,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+        );
+      },
     );
   }
 }
