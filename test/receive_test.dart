@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -403,6 +405,131 @@ void main() {
 
       expect(find.text('NEXT UNUSED ADDRESS · INDEX 0'), findsOneWidget);
       expect(find.text('Next address'), findsNothing);
+    });
+
+    testWidgets('the address wraps into lines of the same length', (
+      tester,
+    ) async {
+      const address = 'tb1qa3658sv7ndr9mkcwqy52g39snc70j5xdleavm0';
+      final meta = makeMeta();
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+        addresses: {
+          'w1': const [AddressEntry(index: 0, address: address, used: false)],
+        },
+      );
+
+      /// The length of each line the address is drawn on, in characters.
+      List<int> lines() {
+        final editable = tester
+            .state<EditableTextState>(
+              find.descendant(
+                of: find.byType(SelectableText),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .renderEditable;
+        final glyph = editable
+            .getBoxesForSelection(
+              const TextSelection(baseOffset: 0, extentOffset: 1),
+            )
+            .single
+            .toRect()
+            .width;
+        return [
+          for (final box in editable.getBoxesForSelection(
+            const TextSelection(baseOffset: 0, extentOffset: address.length),
+          ))
+            (box.toRect().width / glyph).round(),
+        ];
+      }
+
+      tester.view.physicalSize = const Size(480, 3600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      // Two halves, not a full line and a stray tail.
+      expect(lines(), [21, 21]);
+      // The text itself is the whole address, for selection and speech.
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        address,
+      );
+
+      // At twice the text size, more lines, still level.
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      final scaled = lines();
+      expect(scaled.length, greaterThan(2));
+      expect(scaled.reduce(min), greaterThanOrEqualTo(scaled.reduce(max) - 2));
+    });
+
+    testWidgets('the copy toast stays dark in the dark theme', (tester) async {
+      useTallSurface(tester);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final meta = makeMeta();
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+      );
+      await tester.pumpWidget(
+        receiveApp(
+          bridge,
+          tokens: GerfautTokens.dark,
+          brightness: Brightness.dark,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy address'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // As on the desktop app: night ground and foam text in either
+      // theme, never the light block the dark theme's text colour made.
+      final toast = find.byType(SnackBar);
+      expect(toast, findsOneWidget);
+      final ground = tester.widget<Material>(
+        find.descendant(of: toast, matching: find.byType(Material)).first,
+      );
+      expect(ground.color, GerfautTokens.dark.background);
+      final shape = ground.shape! as RoundedRectangleBorder;
+      expect(shape.side.color, GerfautTokens.dark.border);
+      expect(shape.side.style, BorderStyle.solid);
+      final words = tester.widget<DefaultTextStyle>(
+        find
+            .ancestor(
+              of: find.descendant(of: toast, matching: find.text('Copied')),
+              matching: find.byType(DefaultTextStyle),
+            )
+            .first,
+      );
+      expect(words.style.color, GerfautTokens.dark.text);
+      // Past the button's check and the toast's three seconds.
+      await tester.pumpAndSettle(const Duration(seconds: 4));
+    });
+
+    test('the toast has an edge only where the page shares its ground', () {
+      // Dark ground on a light page: it stands out by itself.
+      final light = themeFrom(GerfautTokens.light, Brightness.light);
+      final lightShape = light.snackBarTheme.shape! as RoundedRectangleBorder;
+      expect(
+        light.snackBarTheme.backgroundColor,
+        GerfautTokens.dark.background,
+      );
+      expect(lightShape.side, BorderSide.none);
+      // Dark ground on a dark page of the same colour: the hairline.
+      final dark = themeFrom(GerfautTokens.dark, Brightness.dark);
+      final darkShape = dark.snackBarTheme.shape! as RoundedRectangleBorder;
+      expect(dark.snackBarTheme.backgroundColor, GerfautTokens.dark.background);
+      expect(darkShape.side.color, GerfautTokens.dark.border);
     });
 
     testWidgets('the small QR code opens large and closes on a tap', (

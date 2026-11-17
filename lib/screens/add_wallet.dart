@@ -14,6 +14,7 @@ import '../theme/tokens.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/choice_group.dart';
+import '../widgets/input_error.dart';
 import '../widgets/notice.dart';
 import '../widgets/pinned_action_form.dart';
 import '../widgets/select_field.dart';
@@ -436,14 +437,9 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
         ),
         if (_error != null) ...[
           const SizedBox(height: GerfautSpacing.sm),
-          // Said aloud as it appears: the field above is what was typed.
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _error!,
-              style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-            ),
-          ),
+          // Apart from the hint under it, as on the desktop app: the
+          // refusal in the text colour with its glyph, said aloud.
+          InputError(_error!),
         ],
         const SizedBox(height: GerfautSpacing.sm),
         Text(
@@ -706,14 +702,7 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
           ),
         if (_error != null) ...[
           const SizedBox(height: GerfautSpacing.md),
-          // Said aloud as it appears, as on the first step.
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _error!,
-              style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-            ),
-          ),
+          InputError(_error!),
         ],
         const SizedBox(height: GerfautSpacing.lg),
       ],

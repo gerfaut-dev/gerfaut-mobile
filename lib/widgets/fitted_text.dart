@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 
 import '../src/format.dart';
@@ -34,6 +36,68 @@ double lineHeight(TextStyle style, TextScaler scaler) {
 /// and half a character of an address is worse than one fewer.
 bool fitsLine(String text, double room, TextStyle style, TextScaler scaler) =>
     textWidth(text, style, scaler) <= room - 1;
+
+/// The width at which [text], an identifier in a monospaced [style],
+/// wraps into the lines it needs in [room] with every line the same
+/// length, give or take a character. Null when it fits one line, or
+/// when [room] is unbounded: then nothing needs narrowing.
+double? balancedWidth(
+  String text,
+  double room,
+  TextStyle style,
+  TextScaler scaler,
+) {
+  if (text.isEmpty || !room.isFinite) return null;
+  final whole = textWidth(text, style, scaler);
+  if (whole <= room - 1) return null;
+  final glyph = whole / text.length;
+  if (glyph <= 0) return null;
+  // Half a glyph past the last one of a line: wide enough for the few
+  // pixels a selectable text keeps for its caret, too narrow for one
+  // more character, whichever way the measure rounds.
+  final margin = glyph / 2;
+  final perLine = ((room - margin) / glyph).floor();
+  if (perLine < 1) return null;
+  final lines = (text.length / perLine).ceil();
+  final balanced = (text.length / lines).ceil();
+  return min(room, balanced * glyph + margin);
+}
+
+/// [child], which draws [text] in [style], narrowed so that its lines
+/// come out the same length: an address over two lines reads as two
+/// halves to compare, not as a full line and a stray tail of a few
+/// characters. The text itself is untouched, so what is selected,
+/// copied or read aloud is the whole value.
+class BalancedLines extends StatelessWidget {
+  const BalancedLines({
+    super.key,
+    required this.text,
+    required this.style,
+    required this.child,
+    this.alignment = AlignmentDirectional.centerStart,
+  });
+
+  final String text;
+  final TextStyle style;
+  final Widget child;
+  final AlignmentGeometry alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = balancedWidth(text, constraints.maxWidth, style, scaler);
+        if (width == null) return child;
+        return Align(
+          alignment: alignment,
+          heightFactor: 1,
+          child: SizedBox(width: width, child: child),
+        );
+      },
+    );
+  }
+}
 
 /// The longest middle truncation of [value] that fits [room], both ends
 /// kept: it drops a whole character from the longer end until it does.

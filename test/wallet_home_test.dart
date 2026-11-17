@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/widgets/confirmation_pie.dart';
+import 'package:gerfaut/widgets/count_badge.dart';
 import 'package:gerfaut/widgets/load_failure.dart';
 import 'package:gerfaut/widgets/notice.dart';
 import 'package:gerfaut/widgets/status_pill.dart';
@@ -776,6 +777,272 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Sync'), findsOneWidget);
   });
+  testWidgets('the balance card scrolls away, the tabs stay', (tester) async {
+    tester.view.physicalSize = const Size(411, 731);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final meta = makeMeta(totalSats: 5000);
+    final bridge = FakeBridge(
+      wallets: [meta],
+      snapshots: {
+        'w1': makeSnapshot(
+          meta: meta,
+          totalSats: 5000,
+          txs: [
+            for (var i = 0; i < 40; i++)
+              TxSummary(
+                txid: '$i'.padLeft(64, 'a'),
+                netSats: 1000 + i,
+                feeSats: 141,
+                status: TxStatus.confirmed(
+                  height: 100 + i,
+                  timestamp: 1755000000 - i * 3600,
+                ),
+                confirmations: 10,
+              ),
+          ],
+        ),
+      },
+      utxos: {
+        'w1': [
+          for (var i = 0; i < 30; i++)
+            UtxoInfo(
+              txid: _txid,
+              vout: i,
+              address: null,
+              valueSats: 1000 + i,
+              status: const TxStatus.confirmed(height: 200000),
+              confirmations: settledConfirmations,
+              keychain: null,
+              derivationIndex: null,
+            ),
+        ],
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: noRetry,
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: themeFrom(GerfautTokens.light, Brightness.light),
+          home: const WalletHomeScreen(walletId: 'w1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final barBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
+    double tabsTop() => tester.getTopLeft(find.byType(TabBar)).dy;
+    double listOffset(String tab) => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(PageStorageKey<String>(tab)),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .pixels;
+    expect(tabsTop(), greaterThan(barBottom + 100));
+
+    // A drag on the list takes the card off the screen first, then the
+    // tabs stay put under the bar while the rows run under them.
+    await tester.drag(find.byType(TabBarView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(tabsTop(), closeTo(barBottom, 0.5));
+    expect(
+      tester.getBottomLeft(find.text('TOTAL BALANCE')).dy,
+      lessThanOrEqualTo(barBottom),
+    );
+    // The page has scrolled: the bar draws its hairline over the tabs.
+    final bar = tester.widget<AppBar>(find.byType(AppBar));
+    expect((bar.shape! as Border).bottom.color, GerfautTokens.light.border);
+    final transactions = listOffset('transactions');
+    expect(transactions, greaterThan(0));
+
+    // Each tab keeps its own place in its list.
+    await tester.tap(find.text('UTXOs'));
+    await tester.pumpAndSettle();
+    expect(tabsTop(), closeTo(barBottom, 0.5));
+    await tester.tap(find.text('Transactions'));
+    await tester.pumpAndSettle();
+    expect(listOffset('transactions'), closeTo(transactions, 0.5));
+
+    // Back down, the card comes back with the top of the list.
+    await tester.fling(find.byType(TabBarView), const Offset(0, 2000), 3000);
+    await tester.pumpAndSettle();
+    expect(tabsTop(), greaterThan(barBottom + 100));
+  });
+
+  testWidgets('the pinned tabs follow the theme and the counts', (
+    tester,
+  ) async {
+    final meta = makeMeta(totalSats: 5000);
+    final bridge = FakeBridge(
+      wallets: [meta],
+      snapshots: {'w1': makeSnapshot(meta: meta, totalSats: 5000)},
+    );
+    Widget page(Brightness brightness) => ProviderScope(
+      retry: noRetry,
+      overrides: [bridgeProvider.overrideWithValue(bridge)],
+      child: MaterialApp(
+        theme: themeFrom(
+          brightness == Brightness.light
+              ? GerfautTokens.light
+              : GerfautTokens.dark,
+          brightness,
+        ),
+        home: const WalletHomeScreen(walletId: 'w1'),
+      ),
+    );
+    Color ground() => tester
+        .widget<Material>(
+          find
+              .ancestor(
+                of: find.byType(TabBar),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .color!;
+
+    await tester.pumpWidget(page(Brightness.light));
+    await tester.pumpAndSettle();
+    expect(ground(), GerfautTokens.light.surface);
+    expect(find.byType(CountBadge), findsNothing);
+
+    // The theme changes under the same page, and a sync brings a count.
+    bridge.snapshots['w1'] = makeSnapshot(
+      meta: meta,
+      totalSats: 5000,
+      txs: [
+        TxSummary(
+          txid: 'a' * 64,
+          netSats: 5000,
+          feeSats: 141,
+          status: TxStatus.confirmed(height: 100, timestamp: 1755000000),
+          confirmations: 10,
+        ),
+      ],
+    );
+    await tester.pumpWidget(page(Brightness.dark));
+    await tester.tap(find.byTooltip('Sync'));
+    await tester.pumpAndSettle();
+    expect(ground(), GerfautTokens.dark.surface);
+    expect(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.widgetWithText(CountBadge, '1'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a first sync shows no zero while its result loads', (
+    tester,
+  ) async {
+    final meta = makeMeta();
+    final bridge = FakeBridge(
+      wallets: [meta],
+      snapshots: {'w1': makeSnapshot(meta: meta)},
+    );
+    final gate = Completer<void>();
+    bridge.syncGate = gate;
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: noRetry,
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: themeFrom(GerfautTokens.light, Brightness.light),
+          home: const WalletHomeScreen(walletId: 'w1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Sync'));
+    await tester.pump();
+    expect(find.text('—'), findsOneWidget);
+
+    // The sync ends; the snapshot it fetched is still being read.
+    const stamp = SyncStamp(
+      at: 1755000000,
+      tipHeight: 100,
+      backend: 'mempool.space',
+    );
+    final synced = makeMeta(totalSats: 123456, lastSync: stamp);
+    bridge.snapshots['w1'] = makeSnapshot(meta: synced, totalSats: 123456);
+    final reading = Completer<void>();
+    bridge.snapshotGate = reading;
+    gate.complete();
+    await tester.pump();
+    await tester.pump();
+
+    // Still no figure: neither the zero nor a note that says none came.
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('Not synced yet.'), findsNothing);
+    expect(find.text('No transactions yet'), findsNothing);
+
+    reading.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('—'), findsNothing);
+    expect(
+      find.textContaining('0.00123456', findRichText: true),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a first sync shows no figure, and says Syncing… once', (
+    tester,
+  ) async {
+    final meta = makeMeta();
+    final bridge = FakeBridge(
+      wallets: [meta],
+      snapshots: {'w1': makeSnapshot(meta: meta)},
+    );
+    final gate = Completer<void>();
+    bridge.syncGate = gate;
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: noRetry,
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: themeFrom(GerfautTokens.light, Brightness.light),
+          home: const WalletHomeScreen(walletId: 'w1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Not syncing: the zero is explained.
+    expect(find.text('Not synced yet.'), findsOneWidget);
+    expect(find.text('No transactions yet'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Sync'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // As on the desktop app: a dash where the figure goes, no zero, and
+    // nothing that says the wallet has no history.
+    expect(find.text('—'), findsOneWidget);
+    expect(find.textContaining('0.00000000', findRichText: true), findsNothing);
+    expect(find.text('Not synced yet.'), findsNothing);
+    expect(find.text('No transactions yet'), findsNothing);
+    // Under the hairline and in the list, not twice in the card.
+    expect(find.text('Syncing…'), findsNWidgets(2));
+
+    // Hidden balances stay hidden, dash or not.
+    ProviderScope.containerOf(tester.element(find.byType(WalletHomeScreen)))
+        .read(maskedProvider.notifier)
+        .toggle();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('—'), findsNothing);
+    expect(findMasked(), findsWidgets);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+  });
+
   Widget homeOf(FakeBridge bridge) => ProviderScope(
     retry: noRetry,
     overrides: [bridgeProvider.overrideWithValue(bridge)],

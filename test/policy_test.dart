@@ -749,6 +749,62 @@ void main() {
       expect(find.byType(LockProgress), findsOneWidget);
     });
 
+    testWidgets('a state that wraps keeps the corners of a one-line pill', (
+      tester,
+    ) async {
+      await _pumpPolicy(
+        tester,
+        _bridgeWith(
+          lianaPolicyJson(
+            unlocked: 3,
+            locked: 1,
+            waiting: 2,
+            remainingBlocks: 1728,
+            tone: 'pending',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final pills = find.descendant(
+        of: find.byType(StatusPill),
+        matching: find.byType(Container),
+      );
+      Rect rectOf(Finder pill) => tester.getRect(pill);
+      double radiusOf(Finder pill) =>
+          ((tester.widget<Container>(pill).decoration! as BoxDecoration)
+                      .borderRadius!
+                  as BorderRadius)
+              .topLeft
+              .x;
+
+      final short = pills.first;
+      final long = find.ancestor(
+        of: find.textContaining('waiting for a block'),
+        matching: pills,
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(of: short, matching: find.byType(Text)),
+            )
+            .data,
+        'Spendable now',
+      );
+      // One line: round ends, as before.
+      expect(radiusOf(short), closeTo(rectOf(short).height / 2, 0.5));
+      // Two lines: the same corners, not a lozenge.
+      expect(rectOf(long).height, greaterThan(rectOf(short).height * 1.5));
+      expect(radiusOf(long), closeTo(radiusOf(short), 0.01));
+      // The glyph stands by the first line, not between the two.
+      final glyph = tester.getRect(
+        find.descendant(of: long, matching: find.byType(Icon)),
+      );
+      expect(
+        glyph.center.dy - rectOf(long).top,
+        closeTo(rectOf(short).height / 2, 0.5),
+      );
+    });
+
     testWidgets('keeps a single key to three lines', (tester) async {
       await _pumpPolicy(tester, _bridgeWith(singleKeyPolicyJson()));
       await tester.pumpAndSettle();

@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Once a page scrolls, a thin line separates it from the header.
 - On a wallet's page, the sync status sits inside the balance card. In the Transactions list, the line between 2 rows starts after the icon.
 - On the home screen and in the Wallets settings, the icon of a wallet sits in a small rounded square.
+- On a wallet's page, the balance card scrolls away with the Transactions or UTXOs list, and the tabs stay under the title. Each tab keeps its place in its list.
 
 ### Fixed
 
@@ -55,6 +56,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On the Policy page, the wallet's name reads as you wrote it. It used to be set in capitals.
 - A transaction with an input whose final signature field is present but empty reads as not yet signed. It used to read as ready to broadcast, and no node would take it.
 - A mining reward paid to a watched address counts as immature until its 100th confirmation, as it already did in a descriptor wallet.
+- On the Receive page, an address that takes 2 lines splits into 2 halves of the same length, here and under the enlarged QR code. It used to leave a few characters alone on the last line.
+- A status pill whose text takes 2 lines, such as a coin count on the Policy page, keeps the rounded corners of a one-line pill, and its icon sits by the first line. It used to swell into an oval.
+- In Add a wallet, what Gerfaut refuses, such as a private key, is written in the colour of the text beside a warning icon, as on the Broadcast screen. It used to look like the grey hint under the field.
+- While a wallet syncs for the first time, its page shows a dash in place of the balance, as on the desktop app. Its lists say "Syncing…" where they used to say the wallet had no history, and the card no longer says "Not synced yet." above "Syncing…".
+- On a transaction's page and in the Broadcast preview, an OP_RETURN message too long for its row is cut in the middle, so both of its ends show. It used to lose its end behind "…".
+- An OP_RETURN message cut on an emoji keeps the emoji whole. It used to show a broken character.
+- In the dark theme, a confirmation such as "Copied" shows in a dark box with light text and a thin edge, as on the desktop app. It used to be a light box.
 
 ### Security
 

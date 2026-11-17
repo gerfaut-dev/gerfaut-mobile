@@ -5,6 +5,7 @@ import '../src/format.dart';
 import '../src/models.dart';
 import '../theme/tokens.dart';
 import 'confirmation_pie.dart';
+import 'notice.dart';
 
 /// The glyph of a chain state: a check once it is in a block, a clock
 /// while it waits. One convention for the whole app, desktop included.
@@ -129,6 +130,10 @@ class StatusPill extends StatelessWidget {
   /// not say what they are the state of.
   final String? semanticLabel;
 
+  /// Between the label and the top and bottom edges.
+  static const double _padding = 2;
+  static const double _border = 1;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
@@ -143,29 +148,43 @@ class StatusPill extends StatelessWidget {
       PillTone.neutral => tokens.surfaceSunken,
     };
 
+    final pie = this.pie;
+    final style = tokens.label.copyWith(color: color);
+    // Round ends on one line. A long state that wraps keeps the corners
+    // of its one-line self: a full radius over two lines swells into a
+    // lozenge, a container rounded far past the 12px any other gets.
+    final oneLine =
+        FirstLine.heightOf(style, MediaQuery.textScalerOf(context)) +
+        2 * _padding +
+        2 * _border;
     final pill = Container(
       padding: const EdgeInsets.symmetric(
         horizontal: GerfautSpacing.sm,
-        vertical: 2,
+        vertical: _padding,
       ),
       decoration: BoxDecoration(
         color: surface,
-        borderRadius: BorderRadius.circular(GerfautRadius.full),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        borderRadius: BorderRadius.circular(oneLine / 2),
+        border: Border.all(
+          color: color.withValues(alpha: 0.25),
+          width: _border,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (pie case final filled?)
-            ConfirmationPie(filled: filled, size: 12, color: color)
-          else
-            Icon(icon, size: 12, color: color),
+          // On the first line of a state that wraps, as on the desktop.
+          FirstLine(
+            style: style,
+            child: pie != null
+                ? ConfirmationPie(filled: pie, size: 12, color: color)
+                : Icon(icon, size: 12, color: color),
+          ),
           const SizedBox(width: GerfautSpacing.xs),
           // Flexible, so a long state — a per-coin count and its next
           // unlock — wraps inside the pill instead of running out of it.
-          Flexible(
-            child: Text(label, style: tokens.label.copyWith(color: color)),
-          ),
+          Flexible(child: Text(label, style: style)),
         ],
       ),
     );

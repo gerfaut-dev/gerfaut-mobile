@@ -269,13 +269,16 @@ class FirstLine extends StatelessWidget {
   final TextStyle style;
   final Widget child;
 
+  /// The height of one line of [style] at the reader's text scale, by
+  /// arithmetic: no text is laid out to learn it.
+  static double heightOf(TextStyle style, TextScaler scaler) =>
+      scaler.scale(style.fontSize ?? _fallbackSize) *
+      (style.height ?? _fallbackHeight);
+
   @override
   Widget build(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context);
     return SizedBox(
-      height:
-          scaler.scale(style.fontSize ?? _fallbackSize) *
-          (style.height ?? _fallbackHeight),
+      height: heightOf(style, MediaQuery.textScalerOf(context)),
       child: Center(child: child),
     );
   }

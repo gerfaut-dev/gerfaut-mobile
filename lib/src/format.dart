@@ -1,6 +1,7 @@
 // Display formatting. Mirrors gerfaut-core's rules: 8 decimals in BTC,
 // never silently rounded; identifiers truncated in the middle only.
 
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:intl/intl.dart';
 
 import 'models.dart';
@@ -56,10 +57,14 @@ String formatSats(int sats) {
   return '$sign${groupThousands('${sats.abs()}')} sats';
 }
 
-/// Middle truncation, ends preserved: `bc1qxy...k9fz`.
+/// Middle truncation, ends preserved: `bc1qxy...k9fz`. Counted in
+/// characters as a reader sees them, not in UTF-16 units: a decoded
+/// OP_RETURN text may hold an emoji, and a cut through the middle of one
+/// would draw a replacement glyph.
 String truncateMiddle(String value, {int head = 6, int tail = 4}) {
-  if (value.length <= head + tail + 3) return value;
-  return '${value.substring(0, head)}...${value.substring(value.length - tail)}';
+  final characters = value.characters;
+  if (characters.length <= head + tail + 3) return value;
+  return '${characters.take(head)}...${characters.takeLast(tail)}';
 }
 
 /// An index at the end of a label, after the last colon.
@@ -128,17 +133,6 @@ String groupFingerprint(String fingerprint) {
     lines.add(pairs.sublist(i, end).join(':'));
   }
   return lines.join('\n');
-}
-
-/// Preview text for an OP_RETURN payload: the recognized protocol name
-/// when there is one, then the decoded text, then a short hex excerpt.
-/// Kept short on purpose so a row never pushes its amount out of view.
-String opReturnPreview(OpReturnData data) {
-  final label = data.label;
-  if (label != null) return label;
-  final text = data.text;
-  if (text != null) return truncateMiddle(text, head: 22, tail: 6);
-  return truncateMiddle(data.hex, head: 12, tail: 6);
 }
 
 /// Relative freshness for sync stamps: "just now", "2 min ago", ...

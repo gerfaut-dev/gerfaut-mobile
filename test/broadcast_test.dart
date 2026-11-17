@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,7 @@ import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/amounts.dart';
 import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/notice.dart';
+import 'package:gerfaut/widgets/op_return_preview.dart';
 import 'package:gerfaut/widgets/tx_diagram.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -406,6 +408,45 @@ void main() {
     expect(blockOf(tester, message).color, GerfautTokens.light.alertSurface);
     expect(find.byIcon(LucideIcons.lockOpen), findsOneWidget);
     expect(find.textContaining('Do not send it as it is.'), findsOneWidget);
+  });
+
+  testWidgets('a long OP_RETURN message is cut in the middle, not the end', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const message =
+        'Gerfaut watches the chain and keeps every key offline, end to end';
+    final bridge = FakeBridge()
+      ..onPreview = (_, _) => makePreview(
+        outputs: const [
+          TxOutputPreview(
+            index: 0,
+            valueSats: 0,
+            opReturn: OpReturnData(hex: '00', text: message),
+          ),
+        ],
+      );
+    await tester.pumpWidget(broadcastApp(bridge));
+    await tester.pumpAndSettle();
+    await preview(tester);
+
+    // The same line as on a transaction's page: both ends of the
+    // message, its middle given up to fit, nothing lost to an ellipsis.
+    final line = find.descendant(
+      of: find.byType(OpReturnPreview),
+      matching: find.byType(Text),
+    );
+    expect(line, findsOneWidget);
+    final drawn = tester.widget<Text>(line).data!;
+    expect(drawn, startsWith('Gerfaut'));
+    expect(drawn, endsWith('to end'));
+    expect(drawn.length, lessThan(message.length));
+    expect(
+      tester.renderObject<RenderParagraph>(line).didExceedMaxLines,
+      isFalse,
+    );
   });
 
   testWidgets('outputs worth more than the inputs will be refused', (

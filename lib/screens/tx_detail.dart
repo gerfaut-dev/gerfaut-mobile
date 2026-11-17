@@ -17,6 +17,7 @@ import '../widgets/facts.dart';
 import '../widgets/icon_chip.dart';
 import '../widgets/io_row.dart';
 import '../widgets/load_failure.dart';
+import '../widgets/op_return_preview.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/toast.dart';
 import '../widgets/tx_diagram.dart';
@@ -953,14 +954,7 @@ class _IoIdentity extends StatelessWidget {
           maxLines: 1,
           softWrap: false,
         ),
-        Tooltip(
-          message: opReturn.text ?? opReturn.hex,
-          triggerMode: TooltipTriggerMode.longPress,
-          child: _subline(
-            opReturnPreview(opReturn),
-            style: tokens.data.copyWith(color: tokens.textMuted),
-          ),
-        ),
+        OpReturnPreview(data: opReturn),
       ];
     } else if (coinbase) {
       lines = [

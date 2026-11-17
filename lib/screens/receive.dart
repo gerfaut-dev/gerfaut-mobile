@@ -14,6 +14,7 @@ import '../widgets/amounts.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/count_badge.dart';
+import '../widgets/fitted_text.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/notice.dart';
 import '../widgets/status_pill.dart';
@@ -270,6 +271,10 @@ class _AddressBlock extends StatelessWidget {
         : offset == 0
         ? 'NEXT UNUSED ADDRESS · INDEX ${entry.index}'
         : 'UNUSED ADDRESS · INDEX ${entry.index}';
+    final addressStyle = tokens.data.copyWith(
+      fontSize: tokens.body.fontSize,
+      height: 1.5,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -320,12 +325,10 @@ class _AddressBlock extends StatelessWidget {
             color: tokens.surfaceSunken,
             borderRadius: BorderRadius.circular(GerfautRadius.sm),
           ),
-          child: SelectableText(
-            entry.address,
-            style: tokens.data.copyWith(
-              fontSize: tokens.body.fontSize,
-              height: 1.5,
-            ),
+          child: BalancedLines(
+            text: entry.address,
+            style: addressStyle,
+            child: SelectableText(entry.address, style: addressStyle),
           ),
         ),
         const SizedBox(height: GerfautSpacing.md),
@@ -448,6 +451,10 @@ class _QrDialog extends StatelessWidget {
       120.0,
       min(size.width, size.height - under) - 2 * GerfautSpacing.xl,
     );
+    final addressStyle = GerfautTokens.dark.data.copyWith(
+      color: GerfautTokens.dark.text,
+      decoration: TextDecoration.none,
+    );
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -472,12 +479,14 @@ class _QrDialog extends StatelessWidget {
                   // what their screen shows.
                   SizedBox(
                     width: side,
-                    child: Text(
-                      address,
-                      textAlign: TextAlign.center,
-                      style: GerfautTokens.dark.data.copyWith(
-                        color: GerfautTokens.dark.text,
-                        decoration: TextDecoration.none,
+                    child: BalancedLines(
+                      text: address,
+                      style: addressStyle,
+                      alignment: Alignment.center,
+                      child: Text(
+                        address,
+                        textAlign: TextAlign.center,
+                        style: addressStyle,
                       ),
                     ),
                   ),
