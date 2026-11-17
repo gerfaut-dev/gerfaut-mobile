@@ -92,6 +92,14 @@ class _ChoiceGroupState<T> extends State<ChoiceGroup<T>>
   @override
   void didUpdateWidget(ChoiceGroup<T> old) {
     super.didUpdateWidget(old);
+    // A press does not outlive its option: one that went away, or that
+    // can no longer be picked, never reports the finger leaving.
+    final pressed = _pressed;
+    if (pressed != null &&
+        (pressed >= widget.options.length ||
+            !widget.options[pressed].enabled)) {
+      _pressed = null;
+    }
     final current = _current;
     if (current == _target) return;
     final wasEmpty = _target < 0;
@@ -388,7 +396,8 @@ class _RenderChoiceLayout extends RenderBox
     return _widest() <= (width - _inset * 2) / childCount - 1;
   }
 
-  double get _stackedHeight => childCount * _row + (childCount - 1) * _gap;
+  double get _stackedHeight =>
+      math.max(0, childCount * _row + (childCount - 1) * _gap);
 
   @override
   double computeMinIntrinsicWidth(double height) {
