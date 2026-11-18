@@ -6,7 +6,9 @@
 #
 # The script exports both source trees from git at a fixed path, so the
 # working tree, the checkout location and the host toolchain have no say
-# in the result. It needs git and docker, nothing else.
+# in the result. It needs git and docker, nothing else. The container
+# runs twice on one volume of downloads: once with the network to fill
+# it, once with none to build (see entrypoint.sh).
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,12 +35,16 @@ Options:
   --ref REF       commit to build (default: HEAD)
   --version TAG   version used in the artifact names (default: from pubspec.yaml)
   --skip-image    reuse the image already built
-  --no-cache      do not reuse the downloaded-dependency volume
+  --no-cache      start from an empty volume of downloads, removed after
   --any-core      accept a gerfaut-core checkout other than the pinned one
   --write-verification
                   build without reproducible/verification-metadata.xml, have
                   Gradle write it, build again against it, and leave it in
                   the output directory (to commit after reading it)
+
+Environment:
+  GERFAUT_RUN_ARGS  extra arguments for both containers, for example
+                    "--cpus 6 -e CARGO_BUILD_JOBS=6"
 USAGE
 }
 
@@ -100,27 +106,35 @@ archive "$core" "$core_rev" | tar -x -C "$stage/gerfaut-core"
 
 # Downloaded dependencies only; the artifacts do not depend on it. Keyed
 # on the image so a rebuilt image never reuses an older toolchain's cache.
-cache_mount=""
+# The two phases need one, so --no-cache gets a volume of its own, made
+# for this build and removed with it.
 if [ "$use_cache" -eq 1 ]; then
     image_id="$(docker image inspect --format '{{.Id}}' "$image" | sed 's/^sha256://' | cut -c1-12)"
-    cache_mount="gerfaut-rb-cache-$image_id:/cache"
+    cache_volume="gerfaut-rb-cache-$image_id"
+else
+    cache_volume="$(docker volume create)"
+    trap 'rm -rf "$stage"; docker volume rm "$cache_volume" > /dev/null' EXIT
 fi
 
-run_build() {
-    local dest="$1"
-    rm -rf "$dest"
-    mkdir -p "$dest"
-    docker run --rm \
+run_phase() {
+    local phase="$1"
+    shift
+    echo "==> $phase phase"
+    # shellcheck disable=SC2086  # GERFAUT_RUN_ARGS is a list of words
+    docker run --rm "$@" ${GERFAUT_RUN_ARGS:-} \
+        -e GERFAUT_PHASE="$phase" \
         -e SOURCE_DATE_EPOCH="$epoch" \
         -e GERFAUT_VERSION="$version" \
         -e GERFAUT_WRITE_VERIFICATION="$write_verification" \
-        ${cache_mount:+-v "$cache_mount"} \
+        -v "$cache_volume:/cache" \
         -v "$(hostpath "$stage"):/src:ro" \
-        -v "$(hostpath "$dest"):/out" \
+        -v "$(hostpath "$out"):/out" \
         "$image"
 }
 
+rm -rf "$out"
 mkdir -p "$out"
-run_build "$out"
+run_phase fetch
+run_phase build --network none
 echo
 echo "==> artifacts in $out"

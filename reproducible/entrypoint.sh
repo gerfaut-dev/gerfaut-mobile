@@ -5,8 +5,41 @@
 # /build so nothing outside the container can influence the artifacts,
 # and the three per-ABI APKs land in /out next to a SHA256SUMS manifest.
 #
+# It runs twice, in two containers that share the /cache volume:
+#   GERFAUT_PHASE=fetch  with the network: a whole build, which fills
+#                        /cache with every package, crate and module
+#                        the release needs, each checked against its
+#                        lock or hash on the way in; it keeps nothing
+#                        else;
+#   GERFAUT_PHASE=build  with no network at all: the build again, from
+#                        a fresh copy of the sources and the cache alone,
+#                        and the only one whose APKs leave.
+# A build that would download something fails in the second phase,
+# instead of taking it unchecked. A whole build in the first phase costs
+# a compilation, and spares a list of what to fetch that would have to
+# follow every change of Flutter, Gradle and cargokit.
+#
 # Run it through reproducible/build.sh rather than by hand.
 set -euo pipefail
+
+PHASE="${GERFAUT_PHASE:-}"
+case "$PHASE" in
+    fetch|build) ;;
+    *) echo "GERFAUT_PHASE must be fetch or build, not '$PHASE'" >&2; exit 2 ;;
+esac
+
+# The second phase proves it has no network rather than trusting the
+# command line that started it: any interface but loopback, or an
+# address that answers, stops it.
+if [ "$PHASE" = build ]; then
+    for iface in /sys/class/net/*; do
+        [ "$(basename "$iface")" = lo ] || { echo "the build phase has a network interface: $(basename "$iface")" >&2; exit 1; }
+    done
+    if curl --max-time 5 -fsS -o /dev/null https://dl.google.com 2> /dev/null; then
+        echo "the build phase reached the network" >&2
+        exit 1
+    fi
+fi
 
 SRC=/src
 WORK=/build
@@ -73,8 +106,12 @@ cd "$WORK/gerfaut-mobile"
 # read and committed here.
 VERIFICATION=reproducible/verification-metadata.xml
 WRITE_VERIFICATION="${GERFAUT_WRITE_VERIFICATION:-0}"
-if [ "$WRITE_VERIFICATION" = 1 ]; then
+if [ "$WRITE_VERIFICATION" = 1 ] && [ "$PHASE" = fetch ]; then
     rm -f android/gradle/verification-metadata.xml
+elif [ "$WRITE_VERIFICATION" = 1 ]; then
+    # The file the first phase wrote, which this build checks against.
+    [ -f "$OUT/verification-metadata.xml" ] || { echo "the fetch phase wrote no verification-metadata.xml" >&2; exit 1; }
+    cp "$OUT/verification-metadata.xml" android/gradle/verification-metadata.xml
 else
     [ -f "$VERIFICATION" ] || { echo "missing $VERIFICATION" >&2; exit 1; }
     cp "$VERIFICATION" android/gradle/verification-metadata.xml
@@ -87,9 +124,16 @@ fi
 
 echo "==> flutter $(flutter --version | head -1)"
 echo "==> rust $(rustup run stable rustc --version)"
-echo "==> version $VERSION, SOURCE_DATE_EPOCH $SOURCE_DATE_EPOCH"
+echo "==> $PHASE phase, version $VERSION, SOURCE_DATE_EPOCH $SOURCE_DATE_EPOCH"
 
-flutter pub get --enforce-lockfile
+if [ "$PHASE" = fetch ]; then
+    flutter pub get --enforce-lockfile
+else
+    # Cargo, and the pub of cargokit's build tool, from the cache alone;
+    # pub refuses a package missing from it.
+    export CARGO_NET_OFFLINE=true
+    flutter pub get --enforce-lockfile --offline
+fi
 # Unsigned: the release key never comes near the container. The APKs
 # are signed on the release machine by scripts/sign-release.ps1.
 build() {
@@ -97,19 +141,24 @@ build() {
 }
 build
 
-if [ "$WRITE_VERIFICATION" = 1 ]; then
-    # Gradle writes the hash of everything this build resolves, plugins
-    # and tools included, when it runs the same tasks with the flag the
-    # Flutter tool cannot pass; then the build runs again with the file
-    # in force, and the APKs below come from that one.
-    (
-        cd android
-        ./gradlew --write-verification-metadata sha256 assembleRelease \
-            -Ptarget-platform=android-arm,android-arm64,android-x64 \
-            -Psplit-per-abi=true -Pgerfaut.unsigned=true
-    )
-    cp android/gradle/verification-metadata.xml "$OUT/verification-metadata.xml"
-    build
+if [ "$PHASE" = fetch ]; then
+    if [ "$WRITE_VERIFICATION" = 1 ]; then
+        # Gradle writes the hash of everything this build resolves,
+        # plugins and tools included, when it runs the same tasks with
+        # the flag the Flutter tool cannot pass; the build phase then
+        # runs with the file in force.
+        (
+            cd android
+            ./gradlew --write-verification-metadata sha256 assembleRelease \
+                -Ptarget-platform=android-arm,android-arm64,android-x64 \
+                -Psplit-per-abi=true -Pgerfaut.unsigned=true
+        )
+        cp android/gradle/verification-metadata.xml "$OUT/verification-metadata.xml"
+        owner="$(stat -c '%u:%g' "$OUT")"
+        [ "$owner" = "0:0" ] || chown "$owner" "$OUT/verification-metadata.xml"
+    fi
+    echo "==> fetch phase done; its APKs stay in the container"
+    exit 0
 fi
 
 for abi in armeabi-v7a arm64-v8a x86_64; do
