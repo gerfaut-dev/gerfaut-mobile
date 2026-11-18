@@ -151,7 +151,11 @@ if [ "$PHASE" = fetch ]; then
         # Gradle writes the hash of everything this build resolves,
         # plugins and tools included, when it runs the same tasks with
         # the flag the Flutter tool cannot pass; the build phase then
-        # runs with the file in force.
+        # runs with the file in force. It leaves out what the build of
+        # the Flutter SDK's own Gradle plugin resolved in the first build
+        # (the Kotlin BOMs of its kotlin-dsl): the next build names them,
+        # and they go into the file by hand, from the Gradle cache, with
+        # their sha1 checked against Maven Central.
         (
             cd android
             ./gradlew --write-verification-metadata sha256 assembleRelease \
