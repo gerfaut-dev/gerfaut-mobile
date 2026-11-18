@@ -17,8 +17,13 @@ import '../welcome.dart';
 
 export '../../src/updates.dart' show appVersion;
 
+/// What Gerfaut sends and to whom, on the site. App Store Connect asks
+/// for the same address, and App Review for a link to it in the app.
+const String privacyPolicyUrl = 'https://gerfaut-wallet.com/privacy';
+
 /// The About card: the version, a release check on demand and the
-/// switch of the automatic one, and the way back to the welcome tour.
+/// switch of the automatic one, the way back to the welcome tour and
+/// the privacy policy.
 ///
 /// Every 0.x version is a public beta: the card says so next to the
 /// version, with one line on what that asks of you and a button to
@@ -121,18 +126,33 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
         if (releaseChecks)
           ..._updateRows(tokens, result, newer, automatic, torDown),
         const SizedBox(height: GerfautSpacing.sm),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: PrimaryButton(
-            label: 'Show the welcome tour',
-            icon: LucideIcons.compass,
-            onPressed: () {
-              ref.read(onboardingSeenProvider.notifier).replay();
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
-              );
-            },
-          ),
+        // A Wrap: at a large text size the two buttons stack instead of
+        // running past the card.
+        Wrap(
+          spacing: GerfautSpacing.sm,
+          runSpacing: GerfautSpacing.sm,
+          children: [
+            PrimaryButton(
+              label: 'Show the welcome tour',
+              icon: LucideIcons.compass,
+              onPressed: () {
+                ref.read(onboardingSeenProvider.notifier).replay();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const WelcomeScreen(),
+                  ),
+                );
+              },
+            ),
+            SecondaryButton(
+              label: 'Privacy policy',
+              icon: LucideIcons.shieldCheck,
+              onPressed: () => launchUrl(
+                Uri.parse(privacyPolicyUrl),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+          ],
         ),
       ],
     );
