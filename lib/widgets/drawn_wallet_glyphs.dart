@@ -1,6 +1,6 @@
 // The wallet icons drawn for this app, one path each, in Lucide's grammar:
 // a 24 unit box, stroked at 1.5 with round caps and joins, never filled.
-// Generated from the drawings; change a drawing, not this file.
+// The same drawings as the desktop app's, written out as path calls.
 
 import 'dart:ui';
 
