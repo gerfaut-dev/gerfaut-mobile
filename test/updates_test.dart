@@ -443,6 +443,16 @@ void main() {
       ]);
     });
 
+    testWidgets('opens the privacy policy on the site', (tester) async {
+      final launcher = FakeUrlLauncher();
+      UrlLauncherPlatform.instance = launcher;
+      await open(tester, _bridge());
+
+      await tester.tap(find.text('Privacy policy'));
+      await tester.pumpAndSettle();
+      expect(launcher.launched, ['https://gerfaut-wallet.com/privacy']);
+    });
+
     testWidgets('a Tor that is down is said as such, not as an outage', (
       tester,
     ) async {
