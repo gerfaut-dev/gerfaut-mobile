@@ -369,6 +369,9 @@ class _WalletListState extends ConsumerState<_WalletList> {
         // When the figures below were last read, said once for the list
         // and always: a balance with no date passes for today's. It
         // dates the least fresh of them, since one line speaks for all.
+        // A wallet that never synced has no date to give: its card shows
+        // a dash while its first sync runs, and says so when that sync
+        // failed.
         Padding(
           padding: const EdgeInsets.fromLTRB(
             GerfautSpacing.md,
@@ -377,7 +380,7 @@ class _WalletListState extends ConsumerState<_WalletList> {
             0,
           ),
           child: SyncIndicator.brief(
-            stamp: _leastFresh(shown),
+            stamp: leastFreshSync(shown),
             // A first sync runs until its figure is read back, as on
             // the card: the line never calls a wallet just synced
             // "Never synced".
@@ -394,21 +397,6 @@ class _WalletListState extends ConsumerState<_WalletList> {
         Expanded(child: _list(context, shown, syncs, refused, stale)),
       ],
     );
-  }
-
-  /// The oldest sync among the wallets that have one: the date of the
-  /// least fresh figure on screen. A wallet that never synced has no
-  /// date to give: its card shows a dash while its first sync runs, and
-  /// says so when that sync failed.
-  static SyncStamp? _leastFresh(List<WalletMeta> wallets) {
-    SyncStamp? oldest;
-    for (final wallet in wallets) {
-      final stamp = wallet.lastSync;
-      if (stamp != null && (oldest == null || stamp.at < oldest.at)) {
-        oldest = stamp;
-      }
-    }
-    return oldest;
   }
 
   Widget _list(

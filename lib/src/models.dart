@@ -477,6 +477,20 @@ class WalletMeta {
   }
 }
 
+/// The oldest sync among the wallets that have one: the date of the
+/// least fresh figure when one line speaks for them all. A wallet that
+/// never synced has no date to give.
+SyncStamp? leastFreshSync(Iterable<WalletMeta> wallets) {
+  SyncStamp? oldest;
+  for (final wallet in wallets) {
+    final stamp = wallet.lastSync;
+    if (stamp != null && (oldest == null || stamp.at < oldest.at)) {
+      oldest = stamp;
+    }
+  }
+  return oldest;
+}
+
 /// What a wallet actually watches, as stored in the vault.
 sealed class WalletKind {
   const WalletKind();

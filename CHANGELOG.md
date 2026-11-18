@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - On the Policy page, the pill of a path under a relative lock keeps to the count, such as "1 of 3 coins unlocked". How long the next coin waits stays on the "Next coin" line, which reads "known after the first sync" until the wallet has synced once. Coins one block away from unlocking get a line of their own, such as "1 waiting for a block". The pill used to say all of it at once, often on 2 lines.
+- The balance widget dates the wallet synced longest ago, as the home screen does. It used to date the most recent sync, so with several wallets an older balance could sit under a fresh date. The block height widget still dates the sync its height comes from.
 - On a wide window, like a tablet or the inner display of a foldable, each screen keeps its content 640 points wide and centred. Rows and buttons no longer run from one edge to the other. Phones held upright lay out as before.
 - The iPhone app is built with the iOS 27.1 SDK, so it fills the whole display of an iPhone Duo instead of a phone-sized window in the middle.
 - When you move through the app with a keyboard, buttons, choice lists, menus, switches and the address chip show a 2 px focus ring. Tooltips now use the app's own colours.
