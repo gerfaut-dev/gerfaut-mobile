@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - While Gerfaut is open on screen, it syncs your wallets again every 10 minutes. It used to sync once when it opened, then only when Live heard a transaction. A sync that fails is tried again 10 minutes later.
 - Gerfaut now runs on iPhone. Live watch, the calculator disguise, home-screen widgets and Broadcast stay on Android. On iOS, background checks run when the system allows it, never more often than the cadence you choose, and stop once you swipe Gerfaut away. The app doesn't ask GitHub for new versions there either: TestFlight and the App Store deliver them.
 - On a wallet's page, the wallet's icon sits next to its name. Tap the icon to choose another one, without going through the Wallets settings.
+- Settings > Security has a "Lock when away" choice: Immediately, 1 min, 5 min or 15 min, 1 min by default. On Android, turning the screen off still locks Gerfaut at once, and the calculator disguise still locks at every trip away. A fresh launch always opens locked.
+- A PIN lock is typed on Gerfaut's own keypad, so the phone's keyboard never sees the PIN. The digits change places each time the lock opens and after a wrong PIN. Turn off "Shuffle the keypad" to keep them in order; with a screen reader on, they always are.
 
 ### Changed
 

@@ -186,9 +186,7 @@ void main() {
       // No session is opened from behind the lock either.
       expect(bridge.updates.sessions, 0);
 
-      await tester.enterText(find.byType(TextField), '1234');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '1234');
       expect(find.text(_line), findsOneWidget);
       expect(bridge.updates.sessions, 1);
     });
