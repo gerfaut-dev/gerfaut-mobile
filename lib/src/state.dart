@@ -841,10 +841,21 @@ SyncChange _toldBy(WalletSync told) => switch (told.state) {
 /// Where the sync of each wallet stands, and the syncs this app runs;
 /// invalidates what a sync changes.
 class SyncController extends Notifier<WalletSyncs> {
+  SyncController({this.clock = DateTime.now});
+
+  /// What the syncs of every wallet are timed with. Tests move it.
+  final DateTime Function() clock;
+
   StreamSubscription<WalletSync>? _changes;
 
   /// The ticket of the last sync this app started.
   int _tickets = 0;
+
+  /// When the last sync of every wallet began, whoever asked for it
+  /// and whatever came of it; null before the first. A sync of every
+  /// wallet refused because one already runs is not one.
+  DateTime? get lastSyncAllStarted => _lastSyncAllStarted;
+  DateTime? _lastSyncAllStarted;
 
   @override
   WalletSyncs build() {
@@ -971,6 +982,7 @@ class SyncController extends Notifier<WalletSyncs> {
   /// runs.
   Future<SyncAllReport?> syncAll(Network network) async {
     if (state.syncingAll != null) return null;
+    _lastSyncAllStarted = clock();
     final ticket = ++_tickets;
     _apply(SyncAllStarted(ticket));
     var outcomes = const <String, String?>{};

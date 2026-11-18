@@ -6,6 +6,7 @@ import '../src/live.dart';
 import '../src/models.dart';
 import '../src/platform_features.dart';
 import '../src/state.dart';
+import '../src/sync_refresh.dart';
 import '../theme/tokens.dart';
 import '../widgets/amounts.dart';
 import '../widgets/app_bar.dart';
@@ -59,6 +60,9 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     _autoSyncOnce(context, ref);
+    // Listened, not watched: a page pushed over this one pauses what it
+    // watches, and the figures of that page are the ones kept fresh.
+    ref.listen(syncRefreshProvider, (_, _) {});
 
     final settings = ref.watch(settingsProvider);
     final wallets = ref.watch(walletsProvider);
