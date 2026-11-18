@@ -189,6 +189,13 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
     final disguised = ref.watch(disguiseProvider).disguised;
     final pinLock = lock?.kind == LockKind.pin;
     final canDisguise = ref.watch(platformFeaturesProvider).disguise;
+    // A trip the app sent the user on is spent at the return; where the
+    // pickers are drawn over the app there is none, and nothing to say.
+    final tripNote = ref.watch(platformFeaturesProvider).pickersLeaveApp
+        ? 'A file picker or share sheet Gerfaut opens does not count as '
+              'away if you are back within ${excursionAllowance.inMinutes} '
+              'minutes. '
+        : '';
 
     return SectionCard(
       icon: LucideIcons.lock,
@@ -198,6 +205,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
           title: 'App lock',
           hint:
               'Asked when Gerfaut opens and again once you have been away. '
+              '$tripNote'
               'The vault is encrypted either way; the lock is what stops '
               'someone holding your unlocked phone.',
           value: lock != null,
