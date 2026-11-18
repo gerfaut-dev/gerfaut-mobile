@@ -16,8 +16,14 @@
 # reproducible/verification-metadata.xml, the Rust crates against
 # Cargo.lock and the Dart packages against the pubspec.lock files, at
 # build time (entrypoint.sh), and the build itself runs with no network.
-# What is still taken on the word of TLS is listed in the release notes
-# of the build (README.md, "Release build").
+#
+# What is left to trust: each hash was taken from one download (two for
+# the NDK, CMake, the Dart SDK and seven of the Flutter trees, which an
+# earlier image gave the same), so a file that was already bad that day
+# would be pinned as it is; Gradle's hashes are those Gradle read when it
+# wrote reproducible/verification-metadata.xml. The `pub upgrade` of the
+# first `flutter` command still asks pub.dev which versions exist; what
+# it may resolve is held by the lock file check below.
 #
 # The image builds *unsigned* APKs; signing happens later, on the release
 # machine, with a key this image never sees.
