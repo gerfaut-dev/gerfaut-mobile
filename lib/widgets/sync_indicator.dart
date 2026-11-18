@@ -29,6 +29,7 @@ class SyncIndicator extends ConsumerWidget {
     required this.stamp,
     required this.syncing,
     String? error,
+    this.refreshing = false,
   }) : failed = error != null,
        reason = error;
 
@@ -39,10 +40,16 @@ class SyncIndicator extends ConsumerWidget {
     required this.stamp,
     required this.syncing,
     required this.failed,
+    this.refreshing = false,
   }) : reason = null;
 
   final SyncStamp? stamp;
   final bool syncing;
+
+  /// What [stamp] came with is being read again: a sync that just ended
+  /// has a newer one on its way, and an old stamp is not called old
+  /// until the read lands. A failure is said all the same.
+  final bool refreshing;
 
   /// The last sync failed.
   final bool failed;
@@ -117,7 +124,9 @@ class SyncIndicator extends ConsumerWidget {
       );
     }
     final words = 'Synced ${relativeTime(stamp.at)} · ${stamp.backend}';
-    if (syncIsStale(stamp)) return warned(LucideIcons.clockAlert, words);
+    if (!refreshing && syncIsStale(stamp)) {
+      return warned(LucideIcons.clockAlert, words);
+    }
     return Text(
       words,
       style: tokens.label.copyWith(color: tokens.textMuted),

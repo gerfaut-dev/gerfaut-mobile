@@ -388,6 +388,7 @@ class _WalletListState extends ConsumerState<_WalletList> {
                       syncs.isFirstSync(wallet, refreshing: widget.refreshing),
                 ),
             failed: shown.any((wallet) => syncs.failureOf(wallet.id) != null),
+            refreshing: widget.refreshing,
           ),
         ),
         Expanded(child: _list(context, shown, syncs, refused, stale)),

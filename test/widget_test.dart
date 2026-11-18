@@ -995,6 +995,40 @@ void main() {
       expect(find.byIcon(LucideIcons.clockAlert), findsOneWidget);
     });
 
+    testWidgets('calls a sync old only once the list is read back', (
+      tester,
+    ) async {
+      final bridge = FakeBridge(
+        wallets: [
+          makeMeta(totalSats: 1, lastSync: ago(const Duration(minutes: 45))),
+        ],
+      );
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      const words = 'Synced 45 min ago · mempool.space';
+
+      // The sync is over; the list it fetched is still being read, and
+      // the stamp in hand is the one from before it.
+      final reading = bridge.walletsGate = Completer<void>();
+      await tester.tap(find.byTooltip('Sync'));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.text(words)).style?.color,
+        GerfautTokens.light.textMuted,
+      );
+      expect(find.byIcon(LucideIcons.clockAlert), findsNothing);
+
+      // Read back with the same stamp: it is old indeed.
+      reading.complete();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.text(words)).style?.color,
+        GerfautTokens.light.pending,
+      );
+      expect(find.byIcon(LucideIcons.clockAlert), findsOneWidget);
+    });
+
     testWidgets('says a sync failed, and when the last one went well', (
       tester,
     ) async {

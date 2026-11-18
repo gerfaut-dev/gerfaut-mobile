@@ -214,6 +214,56 @@ void main() {
     });
   }
 
+  testWidgets('a sync is called old only once the wallet is read back', (
+    tester,
+  ) async {
+    final meta = makeMeta(
+      totalSats: 123456,
+      lastSync: SyncStamp(
+        at: DateTime.now().millisecondsSinceEpoch ~/ 1000 - 45 * 60,
+        tipHeight: 100,
+        backend: 'mempool.space',
+      ),
+    );
+    final bridge = FakeBridge(
+      wallets: [meta],
+      snapshots: {'w1': makeSnapshot(meta: meta, totalSats: 123456)},
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: noRetry,
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: themeFrom(GerfautTokens.light, Brightness.light),
+          home: const WalletHomeScreen(walletId: 'w1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    const words = 'Synced 45 min ago · mempool.space';
+
+    // The sync is over; the wallet it fetched is still being read, and
+    // the stamp in hand is the one from before it.
+    final reading = bridge.snapshotGate = Completer<void>();
+    await tester.tap(find.byTooltip('Sync'));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      tester.widget<Text>(find.text(words)).style?.color,
+      GerfautTokens.light.textMuted,
+    );
+    expect(find.byIcon(LucideIcons.clockAlert), findsNothing);
+
+    // Read back with the same stamp: it is old indeed.
+    reading.complete();
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.text(words)).style?.color,
+      GerfautTokens.light.pending,
+    );
+    expect(find.byIcon(LucideIcons.clockAlert), findsOneWidget);
+  });
+
   testWidgets('a false proof is said in words, not as the core logs it', (
     tester,
   ) async {
