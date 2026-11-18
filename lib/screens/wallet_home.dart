@@ -329,6 +329,7 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
                                 stamp: snapshot.meta.lastSync,
                                 syncing: syncing,
                                 error: syncError,
+                                refreshing: refreshing,
                               ),
                               if (coverage != null) ...[
                                 const SizedBox(height: GerfautSpacing.sm),

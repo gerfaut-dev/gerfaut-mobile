@@ -7,16 +7,15 @@ import '../src/models.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
 
-/// How old a sync may get before the line that dates it says so. Past
-/// a day, a figure is yesterday's: the line turns amber behind a clock
-/// rather than pass for fresh.
-const Duration syncStaleAfter = Duration(hours: 24);
+/// How old a sync may get before the line that dates it says so. An
+/// open app syncs every ten minutes: past thirty, three of those syncs
+/// were missed, and the line turns amber behind a clock rather than
+/// pass for fresh.
+const Duration syncStaleAfter = Duration(minutes: 30);
 
 /// Whether [stamp] is older than [syncStaleAfter].
-bool syncIsStale(SyncStamp stamp, {DateTime? now}) {
-  final seconds = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
-  return seconds - stamp.at >= syncStaleAfter.inSeconds;
-}
+bool syncIsStale(SyncStamp stamp, {DateTime? now}) =>
+    stamp.olderThan(syncStaleAfter, now: now ?? DateTime.now());
 
 /// Data freshness, always visible. While syncing, the last known sync
 /// stays on screen, never a spinner alone, never a shimmer. A failed
@@ -30,6 +29,7 @@ class SyncIndicator extends ConsumerWidget {
     required this.stamp,
     required this.syncing,
     String? error,
+    this.refreshing = false,
   }) : failed = error != null,
        reason = error;
 
@@ -40,10 +40,16 @@ class SyncIndicator extends ConsumerWidget {
     required this.stamp,
     required this.syncing,
     required this.failed,
+    this.refreshing = false,
   }) : reason = null;
 
   final SyncStamp? stamp;
   final bool syncing;
+
+  /// What [stamp] came with is being read again: a sync that just ended
+  /// has a newer one on its way, and an old stamp is not called old
+  /// until the read lands. A failure is said all the same.
+  final bool refreshing;
 
   /// The last sync failed.
   final bool failed;
@@ -118,7 +124,9 @@ class SyncIndicator extends ConsumerWidget {
       );
     }
     final words = 'Synced ${relativeTime(stamp.at)} · ${stamp.backend}';
-    if (syncIsStale(stamp)) return warned(LucideIcons.clockAlert, words);
+    if (!refreshing && syncIsStale(stamp)) {
+      return warned(LucideIcons.clockAlert, words);
+    }
     return Text(
       words,
       style: tokens.label.copyWith(color: tokens.textMuted),

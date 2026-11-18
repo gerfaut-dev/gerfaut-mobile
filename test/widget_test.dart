@@ -908,17 +908,18 @@ void main() {
       backend: 'mempool.space',
     );
 
-    testWidgets('says when the wallets last synced', (tester) async {
+    testWidgets('says when the wallets last synced, quietly under half an '
+        'hour', (tester) async {
       final bridge = FakeBridge(
         wallets: [
-          makeMeta(totalSats: 1, lastSync: ago(const Duration(minutes: 2))),
+          makeMeta(totalSats: 1, lastSync: ago(const Duration(minutes: 29))),
         ],
       );
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       final line = tester.widget<Text>(
-        find.text('Synced 2 min ago · mempool.space'),
+        find.text('Synced 29 min ago · mempool.space'),
       );
       expect(line.style?.color, GerfautTokens.light.textMuted);
       expect(find.byIcon(LucideIcons.clockAlert), findsNothing);
@@ -980,17 +981,51 @@ void main() {
     ) async {
       final bridge = FakeBridge(
         wallets: [
-          makeMeta(totalSats: 1, lastSync: ago(const Duration(days: 3))),
+          makeMeta(totalSats: 1, lastSync: ago(const Duration(minutes: 30))),
         ],
       );
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       final line = tester.widget<Text>(
-        find.text('Synced 3 d ago · mempool.space'),
+        find.text('Synced 30 min ago · mempool.space'),
       );
       expect(line.style?.color, GerfautTokens.light.pending);
       // The colour never says it alone.
+      expect(find.byIcon(LucideIcons.clockAlert), findsOneWidget);
+    });
+
+    testWidgets('calls a sync old only once the list is read back', (
+      tester,
+    ) async {
+      final bridge = FakeBridge(
+        wallets: [
+          makeMeta(totalSats: 1, lastSync: ago(const Duration(minutes: 45))),
+        ],
+      );
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      const words = 'Synced 45 min ago · mempool.space';
+
+      // The sync is over; the list it fetched is still being read, and
+      // the stamp in hand is the one from before it.
+      final reading = bridge.walletsGate = Completer<void>();
+      await tester.tap(find.byTooltip('Sync'));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.text(words)).style?.color,
+        GerfautTokens.light.textMuted,
+      );
+      expect(find.byIcon(LucideIcons.clockAlert), findsNothing);
+
+      // Read back with the same stamp: it is old indeed.
+      reading.complete();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.text(words)).style?.color,
+        GerfautTokens.light.pending,
+      );
       expect(find.byIcon(LucideIcons.clockAlert), findsOneWidget);
     });
 
@@ -1020,15 +1055,41 @@ void main() {
       expect(find.text('mempool.space: timed out'), findsNothing);
     });
 
-    test('a sync is old from a day on', () {
+    testWidgets('says a sync failed before it says the last one is old', (
+      tester,
+    ) async {
+      final bridge = FakeBridge(
+        wallets: [
+          makeMeta(totalSats: 1, lastSync: ago(const Duration(hours: 3))),
+        ],
+      );
+      bridge.onSyncAll = (_) => const SyncAllReport(
+        reports: [],
+        failures: [
+          SyncFailure(walletId: 'w1', message: 'mempool.space: timed out'),
+        ],
+      );
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+
+      final line = tester.widget<Text>(
+        find.text('Sync failed · last sync 3 h ago'),
+      );
+      expect(line.style?.color, GerfautTokens.light.pending);
+      // Behind the triangle of the failure, which says more than age.
+      expect(find.byIcon(LucideIcons.clockAlert), findsNothing);
+      expect(find.byIcon(LucideIcons.triangleAlert), findsNWidgets(2));
+    });
+
+    test('a sync is old from thirty minutes on', () {
       final now = DateTime.utc(2026, 11, 18, 12);
       SyncStamp at(Duration age) => SyncStamp(
         at: now.millisecondsSinceEpoch ~/ 1000 - age.inSeconds,
         tipHeight: 100,
         backend: 'mempool.space',
       );
-      expect(syncIsStale(at(const Duration(hours: 23)), now: now), isFalse);
-      expect(syncIsStale(at(syncStaleAfter), now: now), isTrue);
+      expect(syncIsStale(at(const Duration(minutes: 29)), now: now), isFalse);
+      expect(syncIsStale(at(const Duration(minutes: 30)), now: now), isTrue);
     });
   });
 
