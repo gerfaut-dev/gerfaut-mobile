@@ -2,26 +2,38 @@
 # Checks a tree of downloaded tools against the hashes the Dockerfile
 # pins, then checks that nothing else came with it.
 #
-#   tree-pins <root> <hash>:<path>... [--except <path>]...
+#   tree-pins [--sdkmanager] <root> <hash>:<path>... [--except <path>]...
 #
 # Each <path>, relative to <root>, must hash to <hash>: one sha256 over
 # the path and content of every file, and the path and target of every
-# link, under it, leaving out the package.xml and .installer/ that
-# sdkmanager writes itself. Then every other file and link under <root>
-# must be, or lie inside, a path given with --except. An --except is a
-# shell pattern: `--except '*.stamp'` admits the stamps a tool writes
-# next to its trees.
+# link, under it; with --sdkmanager, leaving out the package.xml and
+# .installer/ that sdkmanager writes itself into each package. Then
+# every other file and link under <root> must be, or lie inside, a path
+# given with --except. An --except is a shell pattern; one with no `/`
+# names an entry of <root> itself, a file or a whole folder:
+# `--except '*.stamp'` admits the stamps a tool writes next to its
+# trees, and no stamp deeper down.
 #
 # Every problem is printed before it fails, so one run with a wrong pin
 # gives every hash to write down. `tree-pins <root> --print <path>...`
 # prints the hash of each path without checking anything.
 set -euo pipefail
 
+sdkmanager=0
+if [ "${1:-}" = --sdkmanager ]; then
+    sdkmanager=1
+    shift
+fi
+
 tree_hash() {
     (
         cd "$1"
         {
-            find . -type f ! -path ./package.xml ! -path "./.installer/*" -print0 \
+            if [ "$sdkmanager" -eq 1 ]; then
+                find . -type f ! -path ./package.xml ! -path "./.installer/*" -print0
+            else
+                find . -type f -print0
+            fi \
                 | LC_ALL=C sort -z | xargs -0 -r sha256sum
             find . -type l -printf "%p -> %l\n" | LC_ALL=C sort
         } | sha256sum | cut -d" " -f1
@@ -78,8 +90,13 @@ unpinned="$(
         done
         if [ "$inside" -eq 0 ]; then
             for path in "${excepted[@]}"; do
+                # With no slash, the pattern names an entry of <root>
+                # itself: a file, or a folder and all it holds.
                 # shellcheck disable=SC2254
-                case "$file" in $path|$path/*) inside=1; break ;; esac
+                case "$path" in
+                    */*) case "$file" in $path|$path/*) inside=1; break ;; esac ;;
+                    *) case "${file%%/*}" in $path) inside=1; break ;; esac ;;
+                esac
             done
         fi
         [ "$inside" -eq 1 ] || echo "$file"

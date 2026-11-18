@@ -17,13 +17,15 @@
 # Cargo.lock and the Dart packages against the pubspec.lock files, at
 # build time (entrypoint.sh), and the build itself runs with no network.
 #
-# What is left to trust: each hash was taken from one download (two for
-# the NDK, CMake, the Dart SDK and seven of the Flutter trees, which an
-# earlier image gave the same), so a file that was already bad that day
-# would be pinned as it is; Gradle's hashes are those Gradle read when it
-# wrote reproducible/verification-metadata.xml. The `pub upgrade` of the
-# first `flutter` command still asks pub.dev which versions exist; what
-# it may resolve is held by the lock file check below.
+# What is left to trust: each hash was taken on first use, from one
+# download or two (the trees of the SDK and of the Flutter cache came out
+# the same from two builds of this image, and the NDK, CMake, the Dart
+# SDK and seven Flutter trees from an earlier one too), so a file that
+# was already bad on those days is pinned as it is. Gradle's hashes are
+# those Gradle read when it wrote reproducible/verification-metadata.xml,
+# and those reproducible/gradle-pins.py added. sdkmanager unpacks its
+# archives before their trees are checked, under an account that can
+# write nowhere else.
 #
 # The image builds *unsigned* APKs; signing happens later, on the release
 # machine, with a key this image never sees.
@@ -38,6 +40,8 @@ FROM eclipse-temurin:17.0.20_8-jdk-jammy@sha256:400014962ad7224461f945bb1cc3d7d5
 # https://dl.google.com/android/repository/repository2-3.xml, as sha256.
 ARG ANDROID_CMDLINE_TOOLS=commandlinetools-linux-16111833_latest.zip
 ARG ANDROID_CMDLINE_TOOLS_SHA256=0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8
+# The tree that zip unpacks to, which sdkmanager must leave as it was.
+ARG ANDROID_CMDLINE_TOOLS_TREE_SHA256=c038ecb3136df23157c41f36c3a57fa139a3ee69777a8e27bc683c1597e5f625
 # android-36 is the app's compileSdk and targetSdk; 35 and 34 are what
 # some of the Flutter plugins compile against, and Gradle needs each one.
 # Each comes with the hash of the tree sdkmanager unpacks (see the NDK
@@ -61,7 +65,7 @@ ARG ANDROID_CMAKE=3.22.1
 # taken from the archives the catalogue names, android-ndk-r28c-linux.zip
 # and cmake-3.22.1-linux.zip, whose SHA-1 matched it, and they equal the
 # trees an earlier sdkmanager install had made. To change a version:
-# install it with sdkmanager, read `tree-pins "$ANDROID_HOME" --print
+# install it with sdkmanager, read `tree-pins --sdkmanager "$ANDROID_HOME" --print
 # <its folder>`, and check the archive it came from against the
 # catalogue the same way. platform-tools is not installed: adb is for
 # devices, and a release build never runs it.
@@ -184,9 +188,16 @@ RUN printf '%s\n' \
 # holds nothing but pinned trees.
 COPY --chmod=0755 tree-pins.sh /usr/local/bin/tree-pins
 
-# Android SDK. cmdline-tools is checked by the hash of its zip; the
-# licences, and the catalogue in .sdk/, are text sdkmanager writes for
-# itself; everything else it installs is a pinned tree.
+# Android SDK. cmdline-tools is checked by the hash of its zip, then by
+# its tree. sdkmanager checks the archives it fetches against nothing but
+# a SHA-1 from a catalogue served by the same host, and unpacks them
+# before tree-pins can look, following any `../` in their paths. So it
+# runs as an account of its own, which can write under $ANDROID_HOME and
+# its own home only, and nowhere else: cmdline-tools stays root's, and
+# any file it left outside those two folders stops the build (its JVM
+# keeps no performance data in /tmp, for that reason). Then the
+# SDK goes back to root and is checked tree by tree; the licences and
+# the catalogue in .sdk/ are text sdkmanager writes for itself.
 RUN mkdir -p "$ANDROID_HOME/cmdline-tools" \
  && curl --proto '=https' --tlsv1.2 --retry 5 -fsSL -o /tmp/cmdline-tools.zip \
       "https://dl.google.com/android/repository/${ANDROID_CMDLINE_TOOLS}" \
@@ -194,33 +205,44 @@ RUN mkdir -p "$ANDROID_HOME/cmdline-tools" \
  && unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools \
  && mv /tmp/cmdline-tools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest" \
  && rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-tools \
- && (yes || true) | sdkmanager --licenses > /dev/null \
- && sdkmanager --install \
+ && useradd --system --user-group --home-dir /opt/sdkmanager-home --create-home sdkmanager \
+ && chown sdkmanager:sdkmanager "$ANDROID_HOME" \
+ && as_sdkmanager() { runuser -u sdkmanager -- env HOME=/opt/sdkmanager-home JAVA_TOOL_OPTIONS=-XX:-UsePerfData "$@"; } \
+ && (yes || true) | as_sdkmanager sdkmanager --licenses > /dev/null \
+ && as_sdkmanager sdkmanager --install \
       "build-tools;${ANDROID_BUILD_TOOLS}" \
       "cmake;${ANDROID_CMAKE}" \
       $(for pin in $ANDROID_PLATFORM_TREES; do echo "platforms;${pin#*:}"; done) \
       "ndk;${ANDROID_NDK}" > /dev/null \
+ && stray="$(find / -xdev -user sdkmanager ! -path "$ANDROID_HOME" ! -path "$ANDROID_HOME/*" \
+      ! -path /opt/sdkmanager-home ! -path '/opt/sdkmanager-home/*' -print)" \
+ && { [ -z "$stray" ] || { echo "sdkmanager wrote outside the SDK: $stray" >&2; exit 1; }; } \
+ && chown -R root:root "$ANDROID_HOME" \
+ && userdel --remove sdkmanager \
  && rm -rf "$ANDROID_HOME/.downloadIntermediates" "$ANDROID_HOME/.temp" \
- && tree-pins "$ANDROID_HOME" \
+ && tree-pins --sdkmanager "$ANDROID_HOME" \
+      "${ANDROID_CMDLINE_TOOLS_TREE_SHA256}:cmdline-tools/latest" \
       "${ANDROID_NDK_TREE_SHA256}:ndk/${ANDROID_NDK}" \
       "${ANDROID_CMAKE_TREE_SHA256}:cmake/${ANDROID_CMAKE}" \
       "${ANDROID_BUILD_TOOLS_TREE_SHA256}:build-tools/${ANDROID_BUILD_TOOLS}" \
       $(for pin in $ANDROID_PLATFORM_TREES; do echo "${pin%%:*}:platforms/${pin#*:}"; done) \
-      --except cmdline-tools/latest --except licenses --except .sdk
+      --except licenses --except .sdk
 
 # Flutter, at the exact commit the tag points to. Left alone, the first
 # `flutter` command downloads the Dart SDK and runs it, then fetches the
-# packages of its own tool with `pub upgrade`, which reads no lock file:
-# flutter_tools names the version of each package, but no hash, and
-# Flutter commits no pubspec.lock for it. So the Dart SDK is fetched
-# here, checked against its hash, and put where Flutter's own script
-# would put it, with the stamp that tells the script it is there
-# (bin/internal/update_dart_sdk.sh). Then `pub get --enforce-lockfile`
+# packages of its own tool with `pub upgrade`, which reads no lock file,
+# compiles the tool and runs it: flutter_tools names the version of each
+# package but no hash, and Flutter commits no pubspec.lock for it. So
+# this step does what Flutter's script would do (bin/internal/shared.sh
+# and update_dart_sdk.sh), with a check before each run. The Dart SDK is
+# fetched, checked against its hash, and put where the script puts it,
+# with the stamp that says it is there. `pub get --enforce-lockfile`
 # fetches the tool's packages against reproducible/flutter_tools.lock,
-# which pins the hash of each; the `pub upgrade` of the first command
-# finds them in its cache, and must leave that lock file as it was, and
-# every file of the Flutter checkout too. Last, `flutter precache` fills
-# the cache, checked tree by tree.
+# which pins the hash of each, and the Dart SDK compiles the tool into
+# the snapshot the script would write, with the stamp that says it is
+# built. The first `flutter` command must then find both stamps and
+# rebuild nothing, and the Flutter checkout must be as git has it. Last,
+# `flutter precache` fills the cache, checked tree by tree.
 #
 # flutter_tools.lock follows FLUTTER_VERSION: `dart pub get` in
 # packages/flutter_tools of the new release writes it.
@@ -241,11 +263,20 @@ RUN git clone --depth 1 --branch "$FLUTTER_VERSION" \
  && find "$FLUTTER_ROOT/bin/cache/dart-sdk" -type d -exec chmod 755 {} + \
  && find "$FLUTTER_ROOT/bin/cache/dart-sdk" -type f -perm -u+x -exec chmod a+x,a+r {} + \
  && echo "$engine" > "$FLUTTER_ROOT/bin/cache/engine-dart-sdk.stamp" \
- && cp /usr/local/share/gerfaut/flutter_tools.lock "$FLUTTER_ROOT/packages/flutter_tools/pubspec.lock" \
- && (cd "$FLUTTER_ROOT/packages/flutter_tools" \
-     && "$FLUTTER_ROOT/bin/cache/dart-sdk/bin/dart" pub get --enforce-lockfile --suppress-analytics) \
+ && tools="$FLUTTER_ROOT/packages/flutter_tools" \
+ && dart="$FLUTTER_ROOT/bin/cache/dart-sdk/bin/dart" \
+ && cp /usr/local/share/gerfaut/flutter_tools.lock "$tools/pubspec.lock" \
+ && (cd "$tools" && "$dart" pub get --enforce-lockfile --suppress-analytics) \
+ && cmp /usr/local/share/gerfaut/flutter_tools.lock "$tools/pubspec.lock" \
+ && touch "$FLUTTER_ROOT/bin/cache/.dartignore" \
+ && "$dart" --verbosity=error --snapshot="$FLUTTER_ROOT/bin/cache/flutter_tools.snapshot" \
+      --snapshot-kind=app-jit --packages="$tools/.dart_tool/package_config.json" \
+      --no-enable-mirrors "$tools/bin/flutter_tools.dart" > /dev/null \
+ && echo "${FLUTTER_COMMIT}:" > "$FLUTTER_ROOT/bin/cache/flutter_tools.stamp" \
+ && built="$(stat -c '%y %i' "$FLUTTER_ROOT/bin/cache/flutter_tools.snapshot" "$FLUTTER_ROOT/bin/cache/flutter_tools.stamp")" \
  && flutter config --no-analytics > /dev/null \
- && cmp /usr/local/share/gerfaut/flutter_tools.lock "$FLUTTER_ROOT/packages/flutter_tools/pubspec.lock" \
+ && test "$(stat -c '%y %i' "$FLUTTER_ROOT/bin/cache/flutter_tools.snapshot" "$FLUTTER_ROOT/bin/cache/flutter_tools.stamp")" = "$built" \
+ && cmp /usr/local/share/gerfaut/flutter_tools.lock "$tools/pubspec.lock" \
  && test -z "$(git -C "$FLUTTER_ROOT" status --porcelain)" \
  && flutter precache --android --no-ios --universal \
  && flutter --version \
@@ -326,10 +357,9 @@ RUN printf '%s\n' \
  && find /opt/rust-dist/dist -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} + \
  && rustup run stable rustc --version | grep -q "$RUST_VERSION"
 
-# Downloaded dependencies only. Mounting a volume here across two builds
-# saves bandwidth; it cannot change the output, which is pinned by
-# Cargo.lock, pubspec.lock, the Gradle module versions and their hashes
-# in reproducible/verification-metadata.xml.
+# Where the two phases of one build keep what the first one fetched:
+# reproducible/build.sh mounts a volume made for that build here, and
+# removes it after (see entrypoint.sh).
 ENV CARGO_HOME=/cache/cargo \
     GRADLE_USER_HOME=/cache/gradle \
     PUB_CACHE=/cache/pub \
