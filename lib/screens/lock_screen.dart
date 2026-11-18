@@ -287,10 +287,10 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     );
   }
 
-  /// The PIN: dots, the pad, and the action under it. With room, the
-  /// pad takes what is left, up to its full height; without, a phone
-  /// on its side or a large text size, every key is as small as a key
-  /// may be and the screen scrolls.
+  /// The PIN: dots, the pad, and the action pinned under them. With
+  /// room, the pad takes what is left, up to its full height; without,
+  /// a phone on its side or a large text size, every key is as small as
+  /// a key may be and the pad scrolls above the action, which stays.
   Widget _pinForm({
     required List<Widget> head,
     required Widget? note,
@@ -304,37 +304,44 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     return Focus(
       autofocus: true,
       onKeyEvent: _key,
-      child: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ...head,
-                  PinDots(count: _pin.length),
-                  if (note != null) ...[
-                    const SizedBox(height: GerfautSpacing.sm),
-                    note,
-                  ],
-                  const SizedBox(height: GerfautSpacing.lg),
-                  Expanded(
-                    child: PinPad(
-                      order: shuffle ? _shuffled : phoneOrder,
-                      enabled: _wait <= 0,
-                      onDigit: _digit,
-                      onDelete: _delete,
-                      onClear: _clear,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ...head,
+                        PinDots(count: _pin.length),
+                        if (note != null) ...[
+                          const SizedBox(height: GerfautSpacing.sm),
+                          note,
+                        ],
+                        const SizedBox(height: GerfautSpacing.lg),
+                        Expanded(
+                          child: PinPad(
+                            order: shuffle ? _shuffled : phoneOrder,
+                            enabled: _wait <= 0,
+                            onDigit: _digit,
+                            onDelete: _delete,
+                            onClear: _clear,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: GerfautSpacing.lg),
-                  action,
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          const SizedBox(height: GerfautSpacing.lg),
+          action,
+        ],
       ),
     );
   }

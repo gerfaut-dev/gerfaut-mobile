@@ -43,8 +43,10 @@ class PinDots extends StatelessWidget {
       label: said,
       liveRegion: true,
       excludeSemantics: true,
-      child: SizedBox(
-        height: 28,
+      // A floor, not a height: at a large text size the words grow, and
+      // the row grows with them.
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 28),
         child: Center(
           child: count == 0
               ? Text(
@@ -191,11 +193,16 @@ class _KeyGlyph extends StatelessWidget {
     return Center(
       child: icon != null
           ? Icon(icon, size: 24, color: tokens.text)
-          : Text(
-              '$digit',
-              style: tokens.h1.copyWith(
-                color: tokens.text,
-                fontFeatures: const [FontFeature.tabularFigures()],
+          // At a large text size the digit shrinks to its key rather
+          // than spill out of it.
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '$digit',
+                style: tokens.h1.copyWith(
+                  color: tokens.text,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
     );

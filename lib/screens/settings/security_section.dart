@@ -230,7 +230,12 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
           FieldLabel('Lock when away', tokens: tokens),
           const SizedBox(height: GerfautSpacing.xs),
           Text(
-            ref.watch(platformFeaturesProvider).screenOffLocks
+            // Disguised, the calculator is the lock, and it comes back at
+            // every trip: the choice stays in sight, greyed, and says so.
+            disguised
+                ? 'While the app is disguised, it locks as soon as it '
+                      'leaves the screen.'
+                : ref.watch(platformFeaturesProvider).screenOffLocks
                 ? 'Counted from when Gerfaut leaves the screen. Turning the '
                       'screen off locks it at once.'
                 : 'Counted from when Gerfaut leaves the screen.',
@@ -242,7 +247,11 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
             value: ref.watch(lockDelayProvider),
             options: [
               for (final delay in LockDelay.values)
-                ChoiceOption(value: delay, label: delay.label),
+                ChoiceOption(
+                  value: delay,
+                  label: delay.label,
+                  enabled: !disguised,
+                ),
             ],
             onChanged: (delay) =>
                 ref.read(lockDelayProvider.notifier).set(delay),

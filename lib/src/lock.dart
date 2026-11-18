@@ -525,10 +525,6 @@ class LockController extends Notifier<LockState> {
   DateTime? _leftAt;
   Duration? _leftAtUptime;
 
-  /// The screen went off since Gerfaut was last in front: the next
-  /// return locks, whatever the delay or the trip.
-  bool _forced = false;
-
   /// When Gerfaut last sent the user to a system screen of its own, on
   /// both clocks; null when no such trip is under way.
   DateTime? _excursionAt;
@@ -607,7 +603,12 @@ class LockController extends Notifier<LockState> {
   Future<LockVerdict> unlock(String secret) async {
     final asked = _epoch;
     final verdict = await ref.read(bridgeProvider).verifyAppLock(secret);
-    if (verdict.unlocked && asked == _epoch) {
+    // The lock came down again while the secret was checked: the
+    // screen says nothing opened, and asks again.
+    if (asked != _epoch) {
+      return const LockVerdict(unlocked: false, failures: 0, retryAfterSecs: 0);
+    }
+    if (verdict.unlocked) {
       state = state.copyWith(locked: false);
       _guardWindow();
       if (await _biometricsLapsed()) await _retireBiometrics(secret);
@@ -684,13 +685,14 @@ class LockController extends Notifier<LockState> {
   Future<bool> unlockWithBiometrics() async {
     if (!(state.lock?.biometric ?? false)) return false;
     if (ref.read(disguiseProvider).disguised) return false;
-    final asked = _epoch;
+    // No check of the lock moving meanwhile, as for the secret: the
+    // system takes its prompt down when the screen goes off and puts it
+    // back on the return, so a yes is always given after it.
     final outcome = await ref
         .read(biometricGateProvider)
         .authenticate('Unlock Gerfaut');
     switch (outcome) {
       case BiometricOutcome.passed:
-        if (asked != _epoch) return false;
         state = state.copyWith(locked: false);
         _guardWindow();
         return true;
@@ -724,15 +726,15 @@ class LockController extends Notifier<LockState> {
     _leftAtUptime = uptime();
   }
 
-  /// The phone's screen went off, or the phone locked. Whoever turns it
-  /// back on may not be the one who turned it off: the lock comes up at
-  /// once if Gerfaut is in front, and at the next return otherwise,
-  /// whatever the delay, even back from a trip Gerfaut sent the user on.
+  /// The phone's screen went off. Whoever turns it back on may not be
+  /// the one who turned it off: the lock comes up now, Gerfaut in front
+  /// or behind, whatever the delay, even during a trip Gerfaut sent the
+  /// user on. Not at the return: a window beside another in split
+  /// screen may be drawn again without ever coming back to the front.
   void screenOff() {
-    _forced = true;
     _epoch++;
     ref.read(lockDeparturesProvider.notifier)._count();
-    if (!_away) lockNow();
+    lockNow();
   }
 
   /// Gerfaut is about to open a system screen of its own — a file
@@ -812,11 +814,11 @@ class LockController extends Notifier<LockState> {
   /// meets the lock. So does one whose clock went back during the trip:
   /// setting the date back would otherwise make any trip look short.
   ///
-  /// Decided here and now, with nothing awaited: the frame drawn on the
-  /// way back is already the lock's.
+  /// Decided here and now, with nothing awaited, at the first step of
+  /// the way back ([noteReturning]): the frame drawn on the way back is
+  /// already the lock's.
   void noteResumed() {
     final away = _away;
-    final forced = _forced;
     final leftAt = _leftAt;
     final leftAtUptime = _leftAtUptime;
     final now = clock();
@@ -835,15 +837,17 @@ class LockController extends Notifier<LockState> {
           limit: excursionAllowance + const Duration(microseconds: 1),
         );
     _away = false;
-    _forced = false;
     _leftAt = null;
     _leftAtUptime = null;
     _excursionAt = null;
     _excursionAtUptime = null;
     if (state.locked) return;
-    if (forced) return lockNow();
     if (!away || excursion || leftAt == null || leftAtUptime == null) return;
-    final delay = ref.read(lockDelayProvider).duration;
+    // Disguised, the calculator is the lock: whoever opens it within
+    // the delay would find a wallet where a calculator was promised.
+    final delay = ref.read(disguiseProvider).disguised
+        ? Duration.zero
+        : ref.read(lockDelayProvider).duration;
     if (spanSpent(
       wall: now.difference(leftAt),
       steady: steadyNow - leftAtUptime,
@@ -851,6 +855,16 @@ class LockController extends Notifier<LockState> {
     )) {
       lockNow();
     }
+  }
+
+  /// The first step of the way back: Android draws the app again as it
+  /// turns `inactive`, before it has the focus, and in split screen it
+  /// may never get it. The lock is decided there; the `resumed` after
+  /// it finds nothing left to decide. On the way out, and for a prompt
+  /// that only took the focus, Gerfaut was never away, and this does
+  /// nothing.
+  void noteReturning() {
+    if (_away) noteResumed();
   }
 }
 

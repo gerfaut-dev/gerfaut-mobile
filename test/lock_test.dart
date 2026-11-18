@@ -687,6 +687,32 @@ void main() {
       expect(find.text('Lock now'), findsOneWidget);
     });
 
+    testWidgets('on iOS, the hint promises nothing of the screen', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: noRetry,
+          overrides: [
+            ..._overrides(locked(), null),
+            platformFeaturesProvider.overrideWithValue(PlatformFeatures.ios),
+          ],
+          child: MaterialApp(
+            theme: themeFrom(GerfautTokens.light, Brightness.light),
+            home: const SettingsScreen(section: SettingsSection.security),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Counted from when Gerfaut leaves the screen.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Turning the screen off'), findsNothing);
+    });
+
     testWidgets('a PIN lock can keep its keypad in order', (tester) async {
       useTallSurface(tester);
       final bridge = locked();
@@ -1435,6 +1461,35 @@ void main() {
   });
 
   group('the app as the platform moves it', () {
+    testWidgets('a PIN half typed goes when Gerfaut leaves the screen', (
+      tester,
+    ) async {
+      await tester.pumpWidget(app(locked(), random: Random(4)));
+      await tester.pumpAndSettle();
+      final before = padOrder(tester);
+      await typePin(tester, '12');
+
+      await sendLifecycle(tester, AppLifecycleState.paused);
+      await sendLifecycle(tester, AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter your PIN'), findsOneWidget);
+      expect(padOrder(tester), isNot(before));
+    });
+
+    testWidgets('the lock is decided on the way back, before the focus', (
+      tester,
+    ) async {
+      // Split screen: Android draws Gerfaut again beside the app that
+      // keeps the focus, and Gerfaut never hears `resumed`.
+      await pumpUnlocked(tester);
+      await sendLifecycle(tester, AppLifecycleState.paused);
+      await sendLifecycle(tester, AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LockScreen), findsOneWidget);
+      expect(find.text('Cold storage'), findsNothing);
+    });
+
     testWidgets('a trip through the background brings the lock back', (
       tester,
     ) async {
@@ -1495,6 +1550,16 @@ void main() {
         isLocked: () => app.container.read(lockProvider).locked,
       );
     }
+
+    test('disguised, the calculator comes back at every trip', () async {
+      final app = lockedApp(delay: LockDelay.fifteenMinutes);
+      await app.container.read(disguiseProvider.notifier).set(true);
+      await app.lock.unlock('1234');
+      app.lock
+        ..noteHidden()
+        ..noteResumed();
+      expect(app.container.read(lockProvider).locked, isTrue);
+    });
 
     test(
       'a trip whose date was set back by less than it lasted locks',
@@ -1681,7 +1746,7 @@ void main() {
       final unlocking = app.lock.unlock('1234');
       app.lock.screenOff();
       gate.complete();
-      await unlocking;
+      expect((await unlocking).unlocked, isFalse);
       expect(app.container.read(lockProvider).locked, isTrue);
     });
 
@@ -1858,14 +1923,13 @@ void main() {
           tester.getSize(find.byKey(const Key('pin.5'))).height,
           lessThanOrEqualTo(PinPad.keyHeight),
         );
-        // Unlock stays within reach, under the pad.
-        await tester.ensureVisible(find.text('Unlock'));
-        await tester.pumpAndSettle();
+        // Unlock stays pinned in reach without scrolling; the pad
+        // scrolls above it when the room runs short.
         expect(find.text('Unlock').hitTestable(), findsOneWidget);
-        expect(
-          tester.getTopLeft(find.text('Unlock')).dy,
-          greaterThan(tester.getBottomLeft(find.byKey(const Key('pin.0'))).dy),
-        );
+        await tester.ensureVisible(find.byKey(const Key('pin.0')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('pin.0')).hitTestable(), findsOneWidget);
+        expect(find.text('Unlock').hitTestable(), findsOneWidget);
       }
       await tester.pumpWidget(const SizedBox());
     });

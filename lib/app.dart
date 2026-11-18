@@ -301,8 +301,8 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
   /// the phone's own prompt, which only takes the focus, is not one.
   bool _wasAway = false;
 
-  /// Tells the lock when the screen goes off.
-  late final ScreenOffWatch _screen;
+  /// Tells the lock when the screen goes off, where the system says so.
+  ScreenOffWatch? _screen;
 
   void _screenOff() => ref.read(lockProvider.notifier).screenOff();
 
@@ -310,12 +310,16 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _screen = ref.read(screenOffWatchProvider)..start(_screenOff);
+    if (ref.read(platformFeaturesProvider).screenOffLocks) {
+      final screen = ref.read(screenOffWatchProvider);
+      screen.start(_screenOff);
+      _screen = screen;
+    }
   }
 
   @override
   void dispose() {
-    _screen.stop(_screenOff);
+    _screen?.stop(_screenOff);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -354,7 +358,7 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
           _startUpdateSession(ref);
         }
       case AppLifecycleState.inactive:
-        break;
+        lock.noteReturning();
     }
   }
 
