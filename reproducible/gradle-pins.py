@@ -4,12 +4,17 @@
 usage: gradle-pins.py <verification-metadata.xml> <files-2.1 folder> <group:name:version:file>...
 
 `--write-verification-metadata` leaves out some parent POMs and BOMs,
-which the next strict build then names as failed. Copy the cache's
-caches/modules-2/files-2.1 folder out of the volume of downloads, run a
-fetch phase with GRADLE_OPTS=-Dorg.gradle.dependency.verification=lenient
-to list them all at once, and give each one here. The sha256 comes from
-the file in the cache; its sha1 must equal the one Maven Central
-publishes, or nothing is written.
+which the next strict build then names as failed. A fetch phase run by
+hand with GRADLE_OPTS=-Dorg.gradle.dependency.verification=lenient lists
+them all at once; it accepts any module, so it runs on a volume of its
+own, thrown away after, and never builds anything that ships. Copy
+caches/modules-2/files-2.1 out of that volume and give each file here.
+
+The sha256 comes from the file in the cache, taken on first use like
+every other hash of the file. Its sha1 must equal the one Maven Central
+publishes, or nothing is written: a check that the file is the one
+Central serves, which is no second source when the file came from
+Central itself.
 """
 import hashlib
 import pathlib
@@ -21,7 +26,7 @@ import urllib.request
 meta, cache, *items = sys.argv[1:]
 text = pathlib.Path(meta).read_text()
 cache = pathlib.Path(cache)
-ORIGIN = "Gradle cache, sha1 checked against Maven Central"
+ORIGIN = "Gradle cache, first use; sha1 as on Maven Central"
 
 for item in items:
     group, name, version, fname = item.split(":")
