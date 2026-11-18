@@ -113,7 +113,7 @@ if [ "$use_cache" -eq 1 ]; then
     cache_volume="gerfaut-rb-cache-$image_id"
 else
     cache_volume="$(docker volume create)"
-    trap 'rm -rf "$stage"; docker volume rm "$cache_volume" > /dev/null' EXIT
+    trap 'rm -rf "$stage"; docker volume rm "$cache_volume" > /dev/null || echo "remove the volume of downloads by hand: docker volume rm $cache_volume" >&2' EXIT
 fi
 
 run_phase() {

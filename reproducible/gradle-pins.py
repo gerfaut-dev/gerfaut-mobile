@@ -15,6 +15,7 @@ import hashlib
 import pathlib
 import re
 import sys
+import urllib.error
 import urllib.request
 
 meta, cache, *items = sys.argv[1:]
@@ -31,7 +32,10 @@ for item in items:
     sha256 = hashlib.sha256(data).hexdigest()
     sha1 = hashlib.sha1(data).hexdigest()
     url = "https://repo.maven.apache.org/maven2/{}/{}/{}/{}.sha1".format(group.replace(".", "/"), name, version, fname)
-    central = urllib.request.urlopen(url, timeout=30).read().decode().split()[0].strip()
+    try:
+        central = urllib.request.urlopen(url, timeout=30).read().decode().split()[0].strip()
+    except urllib.error.HTTPError as error:
+        sys.exit(f"{item}: Maven Central has no sha1 for it ({error.code}); check it against its own repository by hand")
     if central != sha1:
         sys.exit(f"{item}: cache sha1 {sha1}, Maven Central {central}")
     artifact = (f'         <artifact name="{fname}">\n'

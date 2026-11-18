@@ -15,7 +15,13 @@
 #                        a fresh copy of the sources and the cache alone,
 #                        and the only one whose APKs leave.
 # A build that would download something fails in the second phase,
-# instead of taking it unchecked. A whole build in the first phase costs
+# instead of taking it unchecked. What it reads from /cache was checked
+# when the first phase put it there: crates against Cargo.lock (by
+# hash, or by commit for a git dependency), Dart
+# packages against the pubspec.lock files, and Gradle modules against
+# verification-metadata.xml, which Gradle checks again at every use. A
+# file some build step fetched into /cache on its own, outside those
+# three, would not be checked; none does today. A whole build in the first phase costs
 # a compilation, and spares a list of what to fetch that would have to
 # follow every change of Flutter, Gradle and cargokit.
 #
