@@ -94,11 +94,13 @@ class _IconTarget extends StatelessWidget {
               child: Center(
                 // Neutral ink, as on the home card: the accent is for
                 // what is selected, and this is the wallet's mark.
-                child: IconChip(
-                  icon: walletGlyph(wallet.icon),
+                child: IconChip.glyph(
+                  glyph: WalletGlyph(
+                    wallet.icon,
+                    semanticLabel: wallet.icon.label,
+                  ),
                   ink: tokens.textMuted,
                   fill: tokens.surfaceSunken,
-                  semanticLabel: wallet.icon.label,
                 ),
               ),
             ),

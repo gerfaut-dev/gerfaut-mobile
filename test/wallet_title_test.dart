@@ -50,6 +50,13 @@ Finder _chip() => find.descendant(
   matching: find.byType(IconChip),
 );
 
+/// The wallet icon the chip of the title wears.
+WalletIcon _worn(WidgetTester tester) => tester
+    .widget<WalletGlyph>(
+      find.descendant(of: _chip(), matching: find.byType(WalletGlyph)),
+    )
+    .icon;
+
 /// What the rest of the app reads: the home cards and the settings rows
 /// are drawn from this list.
 Future<WalletMeta> _listed(WidgetTester tester) async {
@@ -92,8 +99,8 @@ void main() {
           expect(tester.takeException(), isNull);
           final tokens = dark ? GerfautTokens.dark : GerfautTokens.light;
           // The chip of the home card, glyph and tones alike.
+          expect(_worn(tester), WalletIcon.shield);
           final chip = tester.widget<IconChip>(_chip());
-          expect(chip.icon, LucideIcons.shield);
           expect(chip.fill, tokens.surfaceSunken);
           expect(chip.ink, tokens.textMuted);
           final chipRect = tester.getRect(_chip());
@@ -172,7 +179,7 @@ void main() {
     expect(find.text('Setting saved'), findsOneWidget);
     // The page wears it at once, and so does the list the home screen
     // and the settings read.
-    expect(tester.widget<IconChip>(_chip()).icon, LucideIcons.snowflake);
+    expect(_worn(tester), WalletIcon.snowflake);
     expect((await _listed(tester)).icon, WalletIcon.snowflake);
     await _flush(tester);
   });
@@ -254,7 +261,7 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(find.text('Icon not saved'), findsNothing);
-    expect(tester.widget<IconChip>(_chip()).icon, LucideIcons.shield);
+    expect(_worn(tester), WalletIcon.shield);
   });
 
   testWidgets('the icon answers during a sync, as the name does', (
@@ -289,7 +296,7 @@ void main() {
     // The sync ends after the change and keeps it.
     gate.complete();
     await tester.pumpAndSettle();
-    expect(tester.widget<IconChip>(_chip()).icon, LucideIcons.snowflake);
+    expect(_worn(tester), WalletIcon.snowflake);
     await _flush(tester);
   });
 
