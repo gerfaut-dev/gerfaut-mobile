@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The home screen says when its wallets last synced, on a line above the list, such as "Synced 2 min ago · mempool.space". With several wallets, it dates the one synced longest ago. After 24 hours the line turns amber behind a clock, and after a failed sync it reads "Sync failed · last sync 2 min ago". On a wallet's page, the line turns amber after 24 hours too.
 - Gerfaut now runs on iPhone. Live watch, the calculator disguise, home-screen widgets and Broadcast stay on Android. On iOS, background checks run when the system allows it, never more often than the cadence you choose, and stop once you swipe Gerfaut away. The app doesn't ask GitHub for new versions there either: TestFlight and the App Store deliver them.
 - On a wallet's page, the wallet's icon sits next to its name. Tap the icon to choose another one, without going through the Wallets settings.
 

@@ -21,6 +21,7 @@ import '../widgets/reorder.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/sync_button.dart';
 import '../widgets/update_notice.dart';
+import '../widgets/sync_indicator.dart';
 import '../widgets/wallet_icon.dart';
 import 'add_wallet.dart';
 import 'broadcast.dart';
@@ -358,6 +359,51 @@ class _WalletListState extends ConsumerState<_WalletList> {
     // the way out alone: a "Try again" with nothing left to try would
     // do nothing, and a note that simply vanished would say less.
     final stale = refused != null && !_covers(refused.ids);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // When the figures below were last read, said once for the list
+        // and always: a balance with no date passes for today's. It
+        // dates the least fresh of them, since one line speaks for all.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            GerfautSpacing.md,
+            GerfautSpacing.sm,
+            GerfautSpacing.md,
+            0,
+          ),
+          child: SyncIndicator.brief(
+            stamp: _leastFresh(shown),
+            syncing: syncs.syncingAnyOf(shown.map((wallet) => wallet.id)),
+            failed: shown.any((wallet) => syncs.failureOf(wallet.id) != null),
+          ),
+        ),
+        Expanded(child: _list(context, shown, syncs, refused, stale)),
+      ],
+    );
+  }
+
+  /// The oldest sync among the wallets that have one: the date of the
+  /// least fresh figure on screen. A wallet that never synced says so
+  /// on its own card, with a dash or a failure.
+  static SyncStamp? _leastFresh(List<WalletMeta> wallets) {
+    SyncStamp? oldest;
+    for (final wallet in wallets) {
+      final stamp = wallet.lastSync;
+      if (stamp != null && (oldest == null || stamp.at < oldest.at)) {
+        oldest = stamp;
+      }
+    }
+    return oldest;
+  }
+
+  Widget _list(
+    BuildContext context,
+    List<WalletMeta> shown,
+    WalletSyncs syncs,
+    ({List<String> ids, String reason})? refused,
+    bool stale,
+  ) {
     return RefreshIndicator(
       onRefresh: widget.onRefresh,
       child: ReorderableListView.builder(
