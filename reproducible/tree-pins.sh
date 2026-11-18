@@ -7,10 +7,10 @@
 # Each <path>, relative to <root>, must hash to <hash>: one sha256 over
 # the path and content of every file, and the path and target of every
 # link, under it, leaving out the package.xml and .installer/ that
-# sdkmanager writes itself. Then every file and link below the first
-# level of <root> must lie inside one of those paths, or be or lie inside
-# a path given with --except. The files directly in <root> are the tools' own
-# bookkeeping (stamps, a lock file) and are not looked at.
+# sdkmanager writes itself. Then every other file and link under <root>
+# must be, or lie inside, a path given with --except. An --except is a
+# shell pattern: `--except '*.stamp'` admits the stamps a tool writes
+# next to its trees.
 #
 # Every problem is printed before it fails, so one run with a wrong pin
 # gives every hash to write down. `tree-pins <root> --print <path>...`
@@ -67,20 +67,27 @@ for pin in "${pinned[@]}"; do
     fi
 done
 
-# Everything below the first level, outside the pinned and excepted
-# paths: a download nothing checked.
+# Everything outside the pinned and excepted paths: a download nothing
+# checked. The patterns are left unquoted on purpose, to match as
+# patterns.
 unpinned="$(
-    find . -mindepth 2 \( -type f -o -type l \) -printf '%P\n' | LC_ALL=C sort | while IFS= read -r file; do
+    find . -mindepth 1 \( -type f -o -type l \) -printf '%P\n' | LC_ALL=C sort | while IFS= read -r file; do
         inside=0
-        for path in "${covered[@]}" "${excepted[@]}"; do
-            case "$file" in "$path"|"$path"/*) inside=1; break ;; esac
+        for path in "${covered[@]}"; do
+            case "$file" in "$path"/*) inside=1; break ;; esac
         done
+        if [ "$inside" -eq 0 ]; then
+            for path in "${excepted[@]}"; do
+                # shellcheck disable=SC2254
+                case "$file" in $path|$path/*) inside=1; break ;; esac
+            done
+        fi
         [ "$inside" -eq 1 ] || echo "$file"
     done
 )"
 if [ -n "$unpinned" ]; then
-    echo "tree-pins: $(echo "$unpinned" | wc -l) files under $root are in no pinned tree; their folders:" >&2
-    echo "$unpinned" | awk -F/ '{ d = $1; if (NF > 2) d = d "/" $2; if (NF > 3) d = d "/" $3; print d }' | LC_ALL=C sort -u | sed 's/^/  /' >&2
+    echo "tree-pins: $(echo "$unpinned" | wc -l) files under $root are in no pinned tree; they and their folders:" >&2
+    echo "$unpinned" | awk -F/ '{ d = $1; if (NF > 1) d = d "/" $2; if (NF > 2) d = d "/" $3; print d }' | LC_ALL=C sort -u | sed 's/^/  /' >&2
     bad=1
 fi
 

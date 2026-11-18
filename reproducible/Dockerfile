@@ -85,10 +85,12 @@ ARG FLUTTER_DART_SDK_SHA256=37968cb9f0c2705e623dd0a39a1e753e8e8cbdf4876dd38f20f4
 # Gradle wrapper Flutter writes into new projects, the Material fonts,
 # flutter_gpu, and the iOS device tools `--universal` brings (never run
 # here). The engine revision names these files but nothing checks them
-# on the way in. The first seven were taken from a cache filled for the
-# same release on another machine, which gave the same trees; the others
-# from one fill, which the next build of this image checks again. The
-# one file left out is a licence notice in pkg/. To read them again: `tree-pins
+# on the way in. Beside them, Flutter's stamps and lock, the licence
+# notices of two archives, and the snapshot of the tool it compiled
+# itself from the checked sources, with the checked Dart SDK. The first
+# seven were taken from a cache filled for the same release on another
+# machine, which gave the same trees; the others from one fill, which a
+# second build of this image gave again. To read them again: `tree-pins
 # /opt/flutter/bin/cache --print <tree>...` in the image.
 ARG FLUTTER_CACHE_TREES="\
 a1dfe4083a1f17b70639f0fa3b57582483ceabf3caac86b0556e88cf9781182b:artifacts/engine/android-arm-release \
@@ -244,12 +246,15 @@ RUN git clone --depth 1 --branch "$FLUTTER_VERSION" \
      && "$FLUTTER_ROOT/bin/cache/dart-sdk/bin/dart" pub get --enforce-lockfile --suppress-analytics) \
  && flutter config --no-analytics > /dev/null \
  && cmp /usr/local/share/gerfaut/flutter_tools.lock "$FLUTTER_ROOT/packages/flutter_tools/pubspec.lock" \
- && git -C "$FLUTTER_ROOT" diff --exit-code --stat \
+ && test -z "$(git -C "$FLUTTER_ROOT" status --porcelain)" \
  && flutter precache --android --no-ios --universal \
  && flutter --version \
  && [ -n "$FLUTTER_CACHE_TREES" ] \
  && tree-pins "$FLUTTER_ROOT/bin/cache" $FLUTTER_CACHE_TREES \
-      --except pkg/LICENSE.zip_old_location.md
+      --except pkg/LICENSE.zip_old_location.md --except LICENSE.dart_sdk_archive.md \
+      --except '*.stamp' --except engine.realm --except engine_stamp.json \
+      --except flutter.version.json --except lockfile --except .dartignore \
+      --except flutter_tools.snapshot
 
 # Rust, without letting rustup download it. Left alone, rustup fetches
 # the release manifest again after any check made here, and trusts
