@@ -14,6 +14,11 @@ Desktop.ini
 # Local files
 *.local
 
+# Secrets: never meant to be committed
+.env
+.env.*
+*.pem
+
 # Miscellaneous
 *.class
 *.log
