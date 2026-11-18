@@ -43,6 +43,10 @@ class FakeNotifications implements NotificationService {
   int permissionAsks = 0;
   final List<({int id, String title, String body})> posted = [];
 
+  /// The wallet each of [posted] was marked with, in the same order;
+  /// null for a line that names none.
+  final List<String?> postedFor = [];
+
   /// What the system answers when asked whether notices get through.
   bool deliverableNow = true;
 
@@ -59,12 +63,30 @@ class FakeNotifications implements NotificationService {
   }
 
   @override
-  Future<void> show(int id, String title, String body) async {
+  Future<void> show(
+    int id,
+    String title,
+    String body, {
+    String? walletId,
+  }) async {
     posted.add((id: id, title: title, body: body));
+    postedFor.add(walletId);
   }
 
   @override
-  Future<void> cancelAll() async => posted.clear();
+  Future<void> cancelAll() async {
+    posted.clear();
+    postedFor.clear();
+  }
+
+  @override
+  Future<void> cancelForWallet(String walletId) async {
+    for (var i = posted.length - 1; i >= 0; i--) {
+      if (postedFor[i] != walletId) continue;
+      posted.removeAt(i);
+      postedFor.removeAt(i);
+    }
+  }
 }
 
 NewTx tx(int sats, {String txid = 'a', bool confirmed = true}) =>
@@ -174,6 +196,9 @@ void main() {
         noticeId('gone:w1'),
         noticeId('waiting:transaction'),
       ]);
+      // Each is marked with its wallet, so removing it can find them;
+      // the line that names none is marked with none.
+      expect(service.postedFor, ['w1', 'w1', 'w1', null]);
     });
 
     test('every notice of one payment takes the place of the last', () {

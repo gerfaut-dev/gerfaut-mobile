@@ -6,6 +6,7 @@ import '../../src/bridge.dart';
 import '../../src/live.dart';
 import '../../src/models.dart';
 import '../../src/state.dart';
+import '../../src/wallet_removal.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/icon_chip.dart';
@@ -141,7 +142,7 @@ class _WalletsSectionState extends ConsumerState<WalletsSection> {
     setState(() => _removingId = id);
     try {
       await ref.read(bridgeProvider).removeWallet(id);
-      container.invalidate(walletsProvider);
+      await forgetRemovedWallet(container, id);
       if (!mounted) return;
       setState(() => _confirmRemoveId = null);
       _toast('Wallet removed');
