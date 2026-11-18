@@ -20,7 +20,6 @@ out="$here/out"
 ref=HEAD
 version=""
 build_image=1
-use_cache=1
 any_core=0
 write_verification=0
 
@@ -35,7 +34,6 @@ Options:
   --ref REF       commit to build (default: HEAD)
   --version TAG   version used in the artifact names (default: from pubspec.yaml)
   --skip-image    reuse the image already built
-  --no-cache      start from an empty volume of downloads, removed after
   --any-core      accept a gerfaut-core checkout other than the pinned one
   --write-verification
                   build without reproducible/verification-metadata.xml, have
@@ -56,7 +54,6 @@ while [ $# -gt 0 ]; do
         --version) version="$2"; shift 2 ;;
         --image) image="$2"; shift 2 ;;
         --skip-image) build_image=0; shift ;;
-        --no-cache) use_cache=0; shift ;;
         --any-core) any_core=1; shift ;;
         --write-verification) write_verification=1; shift ;;
         -h|--help) usage; exit 0 ;;
@@ -104,17 +101,12 @@ archive() { git -C "$1" -c core.autocrlf=false -c core.eol=lf archive --format=t
 archive "$repo" "$ref" | tar -x -C "$stage/gerfaut-mobile"
 archive "$core" "$core_rev" | tar -x -C "$stage/gerfaut-core"
 
-# Downloaded dependencies only; the artifacts do not depend on it. Keyed
-# on the image so a rebuilt image never reuses an older toolchain's cache.
-# The two phases need one, so --no-cache gets a volume of its own, made
-# for this build and removed with it.
-if [ "$use_cache" -eq 1 ]; then
-    image_id="$(docker image inspect --format '{{.Id}}' "$image" | sed 's/^sha256://' | cut -c1-12)"
-    cache_volume="gerfaut-rb-cache-$image_id"
-else
-    cache_volume="$(docker volume create)"
-    trap 'rm -rf "$stage"; docker volume rm "$cache_volume" > /dev/null || echo "remove the volume of downloads by hand: docker volume rm $cache_volume" >&2' EXIT
-fi
+# The volume the two phases share: what the first downloads, and the
+# objects it compiled into the plugins' folders of the pub cache, which
+# the second phase links as they are. It is made for this build and
+# removed with it, so nothing a build left behind reaches the next one.
+cache_volume="$(docker volume create)"
+trap 'rm -rf "$stage"; docker volume rm "$cache_volume" > /dev/null || echo "remove the volume of downloads by hand: docker volume rm $cache_volume" >&2' EXIT
 
 run_phase() {
     local phase="$1"
@@ -128,13 +120,18 @@ run_phase() {
         -e GERFAUT_WRITE_VERIFICATION="$write_verification" \
         -v "$cache_volume:/cache" \
         -v "$(hostpath "$stage"):/src:ro" \
-        -v "$(hostpath "$out"):/out" \
         "$image"
 }
 
 rm -rf "$out"
 mkdir -p "$out"
-run_phase fetch
-run_phase build --network none
+# The output folder reaches the phase with the network only to take the
+# Gradle hashes it writes.
+if [ "$write_verification" -eq 1 ]; then
+    run_phase fetch -v "$(hostpath "$out"):/out"
+else
+    run_phase fetch
+fi
+run_phase build --network none -v "$(hostpath "$out"):/out"
 echo
 echo "==> artifacts in $out"

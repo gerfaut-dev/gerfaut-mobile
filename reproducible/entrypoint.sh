@@ -9,8 +9,8 @@
 #   GERFAUT_PHASE=fetch  with the network: a whole build, which fills
 #                        /cache with every package, crate and module
 #                        the release needs, each checked against its
-#                        lock or hash on the way in; it keeps nothing
-#                        else;
+#                        lock or hash on the way in; its APKs stay in
+#                        its container;
 #   GERFAUT_PHASE=build  with no network at all: the build again, from
 #                        a fresh copy of the sources and the cache alone,
 #                        and the only one whose APKs leave.
@@ -134,6 +134,12 @@ echo "==> flutter $(flutter --version | head -1)"
 echo "==> rust $(rustup run stable rustc --version)"
 echo "==> $PHASE phase, version $VERSION, SOURCE_DATE_EPOCH $SOURCE_DATE_EPOCH"
 
+# `flutter build` runs pub again, without --enforce-lockfile or
+# --offline, unless pubspec.yaml is older than pubspec.lock; `git
+# archive` gives every file the same date, so pubspec.yaml goes one
+# second back, and the only pub of the app is the one below. Its date
+# reaches no artifact.
+touch -d "@$((SOURCE_DATE_EPOCH - 1))" pubspec.yaml
 if [ "$PHASE" = fetch ]; then
     flutter pub get --enforce-lockfile
 else
@@ -142,11 +148,6 @@ else
     # pub also asks pub.dev for the security advisories of each package,
     # and fails.
     export CARGO_NET_OFFLINE=true CARGOKIT_PUB_OFFLINE=1
-    # `flutter build` runs pub again, without --offline, unless
-    # pubspec.yaml is older than pubspec.lock; `git archive` gives every
-    # file the same date, so pubspec.yaml goes one second back. Its date
-    # reaches no artifact.
-    touch -d "@$((SOURCE_DATE_EPOCH - 1))" pubspec.yaml
     flutter pub get --enforce-lockfile --offline
 fi
 # Unsigned: the release key never comes near the container. The APKs
@@ -162,9 +163,8 @@ if [ "$PHASE" = fetch ]; then
         # plugins and tools included, when it runs the same tasks with
         # the flag the Flutter tool cannot pass; the build phase then
         # runs with the file in force. It leaves out some parent POMs
-        # and BOMs, which the next strict build names:
-        # reproducible/gradle-pins.py adds them from the Gradle cache,
-        # with their sha1 checked against Maven Central.
+        # and BOMs, which the next strict build names; see
+        # reproducible/gradle-pins.py.
         (
             cd android
             ./gradlew --write-verification-metadata sha256 assembleRelease \
