@@ -21,6 +21,7 @@ import 'package:gerfaut/src/lock.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/widgets/price_credit.dart';
 import 'package:gerfaut/src/screen.dart';
+import 'package:gerfaut/src/screen_off.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/window.dart';
 import 'package:url_launcher_platform_interface/link.dart';
@@ -130,6 +131,28 @@ class FakeUrlLauncher extends UrlLauncherPlatform {
     launched.add(url);
     return true;
   }
+}
+
+/// Has the lock come back after any trip away, however short: for the
+/// tests about which trips count as leaving, not about how long one
+/// may last. "Immediately" is the delay these were written against.
+void lockOnEveryTrip(ProviderContainer container) =>
+    container.read(lockDelayProvider.notifier).hydrate('0');
+
+/// Tells when the screen goes off, when a test says so.
+class FakeScreenOffWatch implements ScreenOffWatch {
+  void Function()? _listener;
+
+  bool get listening => _listener != null;
+
+  /// The screen goes off.
+  void turnOff() => _listener?.call();
+
+  @override
+  void start(void Function() onScreenOff) => _listener = onScreenOff;
+
+  @override
+  void stop() => _listener = null;
 }
 
 /// Records what the window was asked to be instead of touching the

@@ -5,10 +5,19 @@
 // slows repeated guesses down; this file holds only whether the screen
 // is showing.
 //
-// There is no delay to sit out. The secret is asked when Gerfaut opens
-// and again every time it comes back from the background. The one trip
-// that does not count is the one Gerfaut sends the user on itself — a
-// file picker, a save dialog, a share sheet.
+// The secret is asked when Gerfaut opens, and again when it comes back
+// from the background after longer than the delay the user picked:
+// at once, or after one, five or fifteen minutes, one by default. The
+// count lives in memory only, so a fresh launch always opens locked.
+// The trip Gerfaut sends the user on itself, a file picker, a save
+// dialog, a share sheet, does not count as leaving, for ten minutes at
+// most; past them, the delay decides.
+//
+// Two things lock at once, whatever the delay: the phone's screen
+// going off, Gerfaut in front or not, and a clock that went back while
+// the app was away. The time away is read off two clocks, the wall
+// clock and one that only runs forward; either one reaching the delay
+// locks, and so does a wall clock that counts less than the other.
 
 import 'dart:async';
 
@@ -417,17 +426,81 @@ class LockState {
 /// and still not count as leaving the app.
 const Duration excursionAllowance = Duration(minutes: 10);
 
+/// How far behind the forward-only clock the wall clock may fall over
+/// one absence before it counts as set back: the two drift apart by a
+/// few ticks on any phone.
+const Duration clockSlack = Duration(seconds: 2);
+
+/// How long Gerfaut may stay out of sight and still come back open.
+/// Fifteen minutes at most, and no "never": the phone itself locks
+/// sooner than that on a sane setup, and the app must not outlast it.
+enum LockDelay {
+  immediately(0, 'Immediately'),
+  oneMinute(60, '1 min'),
+  fiveMinutes(300, '5 min'),
+  fifteenMinutes(900, '15 min');
+
+  const LockDelay(this.seconds, this.label);
+
+  /// As the vault keeps it.
+  final int seconds;
+  final String label;
+
+  Duration get duration => Duration(seconds: seconds);
+
+  /// Long enough to copy an address into another app and come back,
+  /// short enough that whoever picks the phone up later meets the lock.
+  static const LockDelay fallback = oneMinute;
+
+  /// What a stored string means: nothing stored, or anything this
+  /// build does not offer, is [fallback].
+  static LockDelay fromStored(String? stored) => values.firstWhere(
+    (delay) => '${delay.seconds}' == stored,
+    orElse: () => fallback,
+  );
+}
+
+/// How long the app may stay away before the lock comes back, as the
+/// settings show it. Read by the lock the moment the app is back.
+class LockDelayNotifier extends VaultPrefNotifier<LockDelay> {
+  @override
+  VaultPref<LockDelay> get pref => AppPref.lockDelay;
+}
+
+final lockDelayProvider = NotifierProvider<LockDelayNotifier, LockDelay>(
+  LockDelayNotifier.new,
+);
+
+/// The time this process has run, on a clock nobody can set.
+final Stopwatch _uptime = Stopwatch()..start();
+
 class LockController extends Notifier<LockState> {
   /// Gerfaut has been out of sight since the last time it came back.
   bool _away = false;
+
+  /// When the current absence began, on the wall clock and on the
+  /// forward-only one; null while Gerfaut is in front.
+  DateTime? _leftAt;
+  Duration? _leftAtUptime;
+
+  /// The screen went off since Gerfaut was last in front: the next
+  /// return locks, whatever the delay or the trip.
+  bool _forced = false;
 
   /// When Gerfaut last sent the user to a system screen of its own;
   /// null when no such trip is under way.
   DateTime? _excursionAt;
 
-  /// The clock the trips are timed with. Tests move it.
+  /// The wall clock the trips and the absences are timed with. Tests
+  /// move it.
   @visibleForTesting
   DateTime Function() clock = DateTime.now;
+
+  /// The clock that only runs forward, and that nobody can set: the
+  /// time the process has run. It stops while Android sleeps deeply,
+  /// which the wall clock covers. Tests move it.
+  @visibleForTesting
+  Duration Function() uptime = () => _uptime.elapsed;
 
   /// What the window was last asked to be; null before the first ask.
   bool? _secure;
@@ -587,10 +660,25 @@ class LockController extends Notifier<LockState> {
     _guardWindow();
   }
 
-  /// Gerfaut left the screen. A flag and not a clock, because the
-  /// framework walks the whole chain back on the way in as well: the
-  /// hidden state lands again a beat before the resume that reads it.
-  void noteHidden() => _away = true;
+  /// Gerfaut left the screen, and the time away starts counting. Only
+  /// the first call of an absence counts it: the framework walks the
+  /// whole chain back on the way in as well, and the hidden state lands
+  /// again a beat before the resume that reads it.
+  void noteHidden() {
+    if (_away) return;
+    _away = true;
+    _leftAt = clock();
+    _leftAtUptime = uptime();
+  }
+
+  /// The phone's screen went off, or the phone locked. Whoever turns it
+  /// back on may not be the one who turned it off: the lock comes up at
+  /// once if Gerfaut is in front, and at the next return otherwise,
+  /// whatever the delay, even back from a trip Gerfaut sent the user on.
+  void screenOff() {
+    _forced = true;
+    if (!_away) lockNow();
+  }
 
   /// Gerfaut is about to open a system screen of its own — a file
   /// picker, a save dialog, a share sheet. Coming back from one is not
@@ -656,22 +744,46 @@ class LockController extends Notifier<LockState> {
     return result;
   }
 
-  /// Gerfaut is back: having been away is the whole rule, unless the
+  /// Gerfaut is back: an absence as long as the delay locks, unless the
   /// trip was one Gerfaut sent the user on, and a short one. Picking a
   /// file takes a minute; a phone that came back an hour after its
   /// picker opened was put down on the way, and whoever holds it now
   /// meets the lock. So does one whose clock went back during the trip:
   /// setting the date back would otherwise make any trip look short.
+  ///
+  /// Decided here and now, with nothing awaited: the frame drawn on the
+  /// way back is already the lock's.
   void noteResumed() {
     final away = _away;
+    final forced = _forced;
+    final leftAt = _leftAt;
+    final leftAtUptime = _leftAtUptime;
+    final now = clock();
     final at = _excursionAt;
-    final elapsed = at == null ? null : clock().difference(at);
+    final trip = at == null ? null : now.difference(at);
     final excursion =
-        elapsed != null && !elapsed.isNegative && elapsed <= excursionAllowance;
+        trip != null && !trip.isNegative && trip <= excursionAllowance;
     _away = false;
+    _forced = false;
+    _leftAt = null;
+    _leftAtUptime = null;
     _excursionAt = null;
-    if (!away || excursion || state.locked) return;
-    lockNow();
+    if (state.locked) return;
+    if (forced) return lockNow();
+    if (!away || excursion || leftAt == null || leftAtUptime == null) return;
+    final delay = ref.read(lockDelayProvider).duration;
+    final wall = now.difference(leftAt);
+    final steady = uptime() - leftAtUptime;
+    // Either clock reaching the delay is enough. A wall clock that went
+    // back, or that counts less than the one nobody can set, was moved
+    // to make the absence look short. One that went forward only locks
+    // sooner.
+    if (wall >= delay ||
+        steady >= delay ||
+        wall.isNegative ||
+        wall < steady - clockSlack) {
+      lockNow();
+    }
   }
 }
 

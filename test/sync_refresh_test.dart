@@ -373,6 +373,7 @@ void main() {
       await tester.tap(find.text('Unlock'));
       await tester.pumpAndSettle();
       expect(open.syncs, 1);
+      lockOnEveryTrip(open.container);
 
       final binding = tester.binding;
       binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);

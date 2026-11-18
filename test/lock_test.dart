@@ -14,6 +14,7 @@ import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/platform_features.dart';
 import 'package:gerfaut/src/prefs.dart';
 import 'package:gerfaut/src/state.dart';
+import 'package:gerfaut/src/screen_off.dart';
 import 'package:gerfaut/src/updates.dart';
 import 'package:gerfaut/src/window.dart';
 import 'package:gerfaut/theme/tokens.dart';
@@ -48,6 +49,7 @@ List<Override> _overrides(
   FakeBridge bridge,
   FakeBiometrics? biometrics, {
   FakeWindowGuard? guard,
+  FakeScreenOffWatch? screen,
 }) => [
   bridgeProvider.overrideWithValue(bridge),
   biometricGateProvider.overrideWithValue(
@@ -56,6 +58,7 @@ List<Override> _overrides(
   windowGuardProvider.overrideWithValue(guard ?? FakeWindowGuard()),
   // Not disguised: these tests are about the plain lock screen.
   disguiseServiceProvider.overrideWithValue(FakeDisguise()),
+  screenOffWatchProvider.overrideWithValue(screen ?? FakeScreenOffWatch()),
 ];
 
 Widget app(
@@ -83,23 +86,36 @@ Future<void> sendLifecycle(WidgetTester tester, AppLifecycleState state) {
 
 /// The lock as the vault hands it over: a PIN is set, so the screen
 /// is up and the test unlocks it the way the user would.
-({ProviderContainer container, LockController lock}) lockedApp() {
+///
+/// Locking at once unless [delay] says otherwise: most tests here are
+/// about which trips count as leaving, not about how long one lasts.
+({ProviderContainer container, LockController lock}) lockedApp({
+  LockDelay delay = LockDelay.immediately,
+}) {
   final container = ProviderContainer(
     retry: noRetry,
     overrides: _overrides(locked(), null),
   );
   addTearDown(container.dispose);
+  container.read(lockDelayProvider.notifier).hydrate('${delay.seconds}');
   final lock = container.read(lockProvider.notifier);
   lock.syncFromSettings(pinLock);
   return (container: container, lock: lock);
 }
 
 /// Pumps the whole app on a container the test keeps hold of, and
-/// walks past the lock screen the way the user does.
-Future<ProviderContainer> pumpUnlocked(WidgetTester tester) async {
+/// walks past the lock screen the way the user does. The delay is the
+/// one stored, at once unless [delay] says otherwise.
+Future<ProviderContainer> pumpUnlocked(
+  WidgetTester tester, {
+  String? delay = '0',
+  FakeScreenOffWatch? screen,
+}) async {
+  final bridge = locked(wallets: [makeMeta()]);
+  if (delay != null) bridge.appPrefs[Pref.lockDelay] = delay;
   final container = ProviderContainer(
     retry: noRetry,
-    overrides: _overrides(locked(wallets: [makeMeta()]), null),
+    overrides: _overrides(bridge, null, screen: screen),
   );
   addTearDown(container.dispose);
   await tester.pumpWidget(
@@ -584,20 +600,41 @@ void main() {
       expect(bridge.lock, isNotNull);
     });
 
-    testWidgets('there is no delay to choose, and the card says so', (
+    testWidgets('the delay is one of four, and the choice is kept', (
       tester,
     ) async {
       useTallSurface(tester);
-      await tester.pumpWidget(settingsApp(locked()));
+      final bridge = locked();
+      await tester.pumpWidget(settingsApp(bridge));
       await tester.pumpAndSettle();
 
-      expect(find.text('Lock after'), findsNothing);
-      expect(find.text('Immediately'), findsNothing);
+      expect(find.text('LOCK WHEN AWAY'), findsOneWidget);
+      for (final label in ['Immediately', '1 min', '5 min', '15 min']) {
+        expect(find.text(label), findsOneWidget);
+      }
+      // No question the user cannot answer: no "Never", nothing longer.
       expect(find.text('Never'), findsNothing);
+      expect(find.text('30 min'), findsNothing);
       expect(
-        find.textContaining('every time it comes back from the background'),
+        find.text(
+          'Counted from when Gerfaut leaves the screen. Turning the screen '
+          'off locks it at once.',
+        ),
         findsOneWidget,
       );
+      expect(
+        find.textContaining('again once you have been away'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('every time it comes back'), findsNothing);
+
+      await tester.tap(find.text('5 min'));
+      await tester.pumpAndSettle();
+      expect(bridge.appPrefs[Pref.lockDelay], '300');
+      await tester.tap(find.text('Immediately'));
+      await tester.pumpAndSettle();
+      expect(bridge.appPrefs[Pref.lockDelay], '0');
+
       // What the card still offers is unchanged.
       expect(find.text('Change PIN'), findsOneWidget);
       expect(find.text('Lock now'), findsOneWidget);
@@ -1082,6 +1119,7 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
+      lockOnEveryTrip(container);
       final lock = container.read(lockProvider.notifier)
         ..syncFromSettings(pinLock);
       await lock.unlock('1234');
@@ -1354,4 +1392,241 @@ void main() {
       expect(find.text('Network'), findsNothing);
     });
   });
+
+  group('the delay', () {
+    /// The app unlocked with [stored] as its delay, on two clocks the
+    /// test moves: the wall clock and the one nobody can set.
+    Future<({LockController lock, _Clocks clocks, bool Function() isLocked})>
+    unlockedWith(String? stored) async {
+      final app = lockedApp();
+      app.container.read(lockDelayProvider.notifier).hydrate(stored);
+      final clocks = _Clocks();
+      app.lock
+        ..clock = (() => clocks.wall)
+        ..uptime = (() => clocks.steady);
+      await app.lock.unlock('1234');
+      return (
+        lock: app.lock,
+        clocks: clocks,
+        isLocked: () => app.container.read(lockProvider).locked,
+      );
+    }
+
+    test('Immediately locks at the first trip, however short', () async {
+      final app = await unlockedWith('0');
+      app.lock
+        ..noteHidden()
+        ..noteResumed();
+      expect(app.isLocked(), isTrue);
+    });
+
+    test('a minute away leaves the app open under it, not at it', () async {
+      final app = await unlockedWith('60');
+      app.lock.noteHidden();
+      app.clocks.pass(const Duration(seconds: 59));
+      app.lock.noteResumed();
+      expect(app.isLocked(), isFalse);
+
+      app.lock.noteHidden();
+      app.clocks.pass(const Duration(seconds: 60));
+      app.lock.noteResumed();
+      expect(app.isLocked(), isTrue);
+    });
+
+    test('nothing stored, or a delay this build lacks, is a minute', () async {
+      for (final stored in [null, '', '1800', 'never']) {
+        final app = await unlockedWith(stored);
+        app.lock.noteHidden();
+        app.clocks.pass(const Duration(seconds: 59));
+        app.lock.noteResumed();
+        expect(app.isLocked(), isFalse, reason: '$stored');
+
+        app.lock.noteHidden();
+        app.clocks.pass(const Duration(seconds: 61));
+        app.lock.noteResumed();
+        expect(app.isLocked(), isTrue, reason: '$stored');
+      }
+    });
+
+    test('the count starts at the first sign of leaving', () async {
+      // The framework walks the chain back on the way in: the hidden
+      // state lands again a beat before the resume, and must not start
+      // the count over.
+      final app = await unlockedWith('60');
+      app.lock.noteHidden();
+      app.clocks.pass(const Duration(seconds: 50));
+      app.lock.noteHidden();
+      app.clocks.pass(const Duration(seconds: 11));
+      app.lock.noteResumed();
+      expect(app.isLocked(), isTrue);
+    });
+
+    test('a clock set back while away locks', () async {
+      final app = await unlockedWith('900');
+      app.lock.noteHidden();
+      app.clocks
+        ..wall = app.clocks.wall.subtract(const Duration(hours: 1))
+        ..steady += const Duration(seconds: 30);
+      app.lock.noteResumed();
+      expect(app.isLocked(), isTrue);
+    });
+
+    test('a clock set forward only locks sooner', () async {
+      final app = await unlockedWith('900');
+      app.lock.noteHidden();
+      app.clocks
+        ..wall = app.clocks.wall.add(const Duration(minutes: 20))
+        ..steady += const Duration(seconds: 10);
+      app.lock.noteResumed();
+      expect(app.isLocked(), isTrue);
+    });
+
+    test('the clock nobody can set is enough on its own', () async {
+      final app = await unlockedWith('60');
+      app.lock.noteHidden();
+      app.clocks
+        ..wall = app.clocks.wall.add(const Duration(milliseconds: 59500))
+        ..steady += const Duration(seconds: 61);
+      app.lock.noteResumed();
+      expect(app.isLocked(), isTrue);
+    });
+
+    test('a wall clock that fell behind the other was moved', () async {
+      final app = await unlockedWith('60');
+      app.lock.noteHidden();
+      app.clocks
+        ..wall = app.clocks.wall.add(const Duration(seconds: 10))
+        ..steady += const Duration(seconds: 30);
+      app.lock.noteResumed();
+      expect(app.isLocked(), isTrue);
+    });
+
+    test('a few ticks between the two clocks are no move', () async {
+      final app = await unlockedWith('60');
+      app.lock.noteHidden();
+      app.clocks
+        ..wall = app.clocks.wall.add(const Duration(seconds: 30))
+        ..steady += const Duration(milliseconds: 31500);
+      app.lock.noteResumed();
+      expect(app.isLocked(), isFalse);
+    });
+
+    test('a trip of its own past ten minutes is left to the delay', () async {
+      final app = await unlockedWith('900');
+      app.lock
+        ..expectExcursion()
+        ..noteHidden();
+      app.clocks.pass(excursionAllowance + const Duration(minutes: 1));
+      app.lock.noteResumed();
+      expect(app.isLocked(), isFalse);
+
+      app.lock
+        ..expectExcursion()
+        ..noteHidden();
+      app.clocks.pass(const Duration(minutes: 16));
+      app.lock.noteResumed();
+      expect(app.isLocked(), isTrue);
+    });
+
+    testWidgets('a short trip under the delay comes back open', (tester) async {
+      final container = await pumpUnlocked(tester, delay: null);
+
+      await sendLifecycle(tester, AppLifecycleState.paused);
+      await sendLifecycle(tester, AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LockScreen), findsNothing);
+      expect(find.text('Cold storage'), findsOneWidget);
+
+      // The home screen dates its figures on a clock that ticks while a
+      // line watches it: it stops with the app, here with its container.
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
+    });
+
+    testWidgets('a fresh launch opens locked, whatever the delay', (
+      tester,
+    ) async {
+      final bridge = locked(wallets: [makeMeta()])
+        ..appPrefs[Pref.lockDelay] = '900';
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '1234');
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      await sendLifecycle(tester, AppLifecycleState.paused);
+      await sendLifecycle(tester, AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreen), findsNothing);
+
+      // Killed a moment later, and opened again: the count lived in
+      // memory, and went with it.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreen), findsOneWidget);
+      expect(find.text('Cold storage'), findsNothing);
+    });
+  });
+
+  group('the screen going off', () {
+    testWidgets('locks at once with Gerfaut in front', (tester) async {
+      final screen = FakeScreenOffWatch();
+      await pumpUnlocked(tester, delay: '900', screen: screen);
+      expect(screen.listening, isTrue);
+
+      screen.turnOff();
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreen), findsOneWidget);
+      expect(find.text('Cold storage'), findsNothing);
+    });
+
+    test('locks at the return, whatever the delay', () async {
+      final app = lockedApp(delay: LockDelay.fifteenMinutes);
+      await app.lock.unlock('1234');
+      app.lock
+        ..noteHidden()
+        ..screenOff()
+        ..noteResumed();
+      expect(app.container.read(lockProvider).locked, isTrue);
+    });
+
+    test('locks even back from a trip Gerfaut sent the user on', () async {
+      final app = lockedApp(delay: LockDelay.fifteenMinutes);
+      await app.lock.unlock('1234');
+      app.lock
+        ..expectExcursion()
+        ..noteHidden()
+        ..screenOff()
+        ..noteResumed();
+      expect(app.container.read(lockProvider).locked, isTrue);
+    });
+
+    test('counts for the return after it, and no other', () async {
+      final app = lockedApp(delay: LockDelay.fifteenMinutes);
+      await app.lock.unlock('1234');
+      app.lock
+        ..noteHidden()
+        ..screenOff()
+        ..noteResumed();
+      await app.lock.unlock('1234');
+
+      app.lock
+        ..noteHidden()
+        ..noteResumed();
+      expect(app.container.read(lockProvider).locked, isFalse);
+    });
+  });
+}
+
+/// The two clocks the lock reads, moved by hand.
+class _Clocks {
+  DateTime wall = DateTime(2026, 11, 18, 9);
+  Duration steady = const Duration(hours: 3);
+
+  /// Time passes on both, alike.
+  void pass(Duration time) {
+    wall = wall.add(time);
+    steady += time;
+  }
 }

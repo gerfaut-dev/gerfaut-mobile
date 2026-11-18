@@ -13,6 +13,7 @@ import '../../src/state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/choice_group.dart';
+import '../../widgets/facts.dart';
 import '../../widgets/notice.dart';
 import '../../widgets/password_field.dart';
 import '../../widgets/section_card.dart';
@@ -196,9 +197,9 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
         SettingSwitch(
           title: 'App lock',
           hint:
-              'Asked when Gerfaut opens and every time it comes back from '
-              'the background. The vault is encrypted either way; the lock '
-              'is what stops someone holding your unlocked phone.',
+              'Asked when Gerfaut opens and again once you have been away. '
+              'The vault is encrypted either way; the lock is what stops '
+              'someone holding your unlocked phone.',
           value: lock != null,
           onChanged: (on) => on ? _setLock() : _turnOff(lock!.kind),
         ),
@@ -224,6 +225,25 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
                 onPressed: ref.read(lockProvider.notifier).lockNow,
               ),
             ],
+          ),
+          const SizedBox(height: GerfautSpacing.md),
+          FieldLabel('Lock when away', tokens: tokens),
+          const SizedBox(height: GerfautSpacing.xs),
+          Text(
+            'Counted from when Gerfaut leaves the screen. Turning the screen '
+            'off locks it at once.',
+            style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+          ),
+          const SizedBox(height: GerfautSpacing.sm),
+          ChoiceGroup<LockDelay>(
+            label: 'Lock when away',
+            value: ref.watch(lockDelayProvider),
+            options: [
+              for (final delay in LockDelay.values)
+                ChoiceOption(value: delay, label: delay.label),
+            ],
+            onChanged: (delay) =>
+                ref.read(lockDelayProvider.notifier).set(delay),
           ),
           // Shown wherever a biometric is set up. A weak one can be
           // fooled, by a photograph for most face unlocks: it is never
