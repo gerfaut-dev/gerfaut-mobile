@@ -3,6 +3,7 @@
 // screens', the periodic task's and Live's. The ones both apps keep are
 // a typed record of the core: see [Preferences].
 
+import 'lock.dart';
 import 'notifications.dart';
 import 'state.dart';
 
@@ -15,6 +16,12 @@ abstract final class Pref {
   static const background = 'notify.background';
   static const onboardingSeen = 'onboarding.seen';
   static const widgetBalances = 'widgets.balances';
+
+  /// How long, in seconds, Gerfaut may stay away before it locks.
+  static const lockDelay = 'lock.delay';
+
+  /// Whether the digits of the PIN pad change places.
+  static const lockShuffle = 'lock.shuffle';
 
   /// The launch at which the phone first said it had no strong
   /// biometric, while biometrics stood on; empty or absent when none.
@@ -82,7 +89,24 @@ abstract final class AppPref {
     encode: _flag,
   );
 
+  /// How long the app may stay away; a minute when nothing, or
+  /// something this build does not offer, is stored.
+  static const lockDelay = VaultPref<LockDelay>(
+    Pref.lockDelay,
+    decode: LockDelay.fromStored,
+    encode: _delayStored,
+  );
+
+  /// On unless turned off: a lock set up before the switch existed has
+  /// none stored, and gets the digits moving.
+  static const lockShuffle = VaultPref<bool>(
+    Pref.lockShuffle,
+    decode: _onUnlessOff,
+    encode: _flag,
+  );
+
   static String _flag(bool on) => on ? '1' : '0';
+  static String _delayStored(LockDelay delay) => '${delay.seconds}';
   static bool _onUnlessOff(String? stored) => stored != '0';
   static bool _offUnlessOn(String? stored) => stored == '1';
   static ThemePref _theme(String? stored) =>

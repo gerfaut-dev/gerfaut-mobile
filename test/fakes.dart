@@ -21,6 +21,7 @@ import 'package:gerfaut/src/lock.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/widgets/price_credit.dart';
 import 'package:gerfaut/src/screen.dart';
+import 'package:gerfaut/src/screen_off.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/window.dart';
 import 'package:url_launcher_platform_interface/link.dart';
@@ -129,6 +130,46 @@ class FakeUrlLauncher extends UrlLauncherPlatform {
   Future<bool> launchUrl(String url, LaunchOptions options) async {
     launched.add(url);
     return true;
+  }
+}
+
+/// Types [pin] on the lock screen's pad, by the digits' names: the
+/// order of the keys changes at every opening, the names never do.
+Future<void> typePin(WidgetTester tester, String pin) async {
+  for (final digit in pin.split('')) {
+    await tester.tap(find.byKey(Key('pin.$digit')));
+  }
+  await tester.pump();
+}
+
+/// Types [pin] on the lock screen's pad, then presses Unlock.
+Future<void> unlockWithPin(WidgetTester tester, String pin) async {
+  await typePin(tester, pin);
+  await tester.tap(find.text('Unlock'));
+  await tester.pumpAndSettle();
+}
+
+/// Has the lock come back after any trip away, however short: for the
+/// tests about which trips count as leaving, not about how long one
+/// may last. "Immediately" is the delay these were written against.
+void lockOnEveryTrip(ProviderContainer container) =>
+    container.read(lockDelayProvider.notifier).hydrate('0');
+
+/// Tells when the screen goes off, when a test says so.
+class FakeScreenOffWatch implements ScreenOffWatch {
+  void Function()? _listener;
+
+  bool get listening => _listener != null;
+
+  /// The screen goes off.
+  void turnOff() => _listener?.call();
+
+  @override
+  void start(void Function() onScreenOff) => _listener = onScreenOff;
+
+  @override
+  void stop(void Function() onScreenOff) {
+    if (identical(_listener, onScreenOff)) _listener = null;
   }
 }
 

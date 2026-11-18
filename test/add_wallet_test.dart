@@ -13,6 +13,7 @@ import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/lock.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
+import 'package:gerfaut/src/wallet_files.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/choice_group.dart';
 import 'package:gerfaut/widgets/input_error.dart';
@@ -50,6 +51,24 @@ ProviderContainer containerOf(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('says which files Import a file opens, under the button', (
+    tester,
+  ) async {
+    await tester.pumpWidget(screen(FakeBridge()));
+    await tester.pumpAndSettle();
+    final button = tester.getRect(find.text('Import a file'));
+    final hint = find.text(walletFileHint);
+    expect(hint, findsOneWidget);
+    // Under the two ways in, in sight before the picker opens.
+    expect(tester.getRect(hint).top, greaterThan(button.bottom));
+    // Read with the button, once.
+    expect(
+      tester.getSemantics(find.text('Import a file')),
+      isSemantics(label: 'Import a file', hint: walletFileHint, isButton: true),
+    );
+    expect(find.bySemanticsLabel(walletFileHint), findsNothing);
+  });
+
   testWidgets('pasting material reaches the confirmation step', (tester) async {
     final bridge = FakeBridge(onParse: (_) => makeParsedInput());
     await tester.pumpWidget(screen(bridge));
@@ -1013,6 +1032,7 @@ void main() {
     lock
       ..syncFromSettings(null)
       ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
+    lockOnEveryTrip(containerOf(tester));
 
     await tester.tap(find.text('Import a file'));
     await tester.pumpAndSettle();

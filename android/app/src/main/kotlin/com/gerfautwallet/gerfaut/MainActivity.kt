@@ -3,6 +3,7 @@ package com.gerfautwallet.gerfaut
 import android.app.Activity
 import android.app.ActivityManager
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipDescription
@@ -10,6 +11,7 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -171,6 +173,20 @@ class MainActivity : FlutterFragmentActivity() {
     private val biometrics by lazy { StrongBiometrics(this) }
     private val clearSensitive = Runnable { clearSensitiveIfOurs() }
 
+    // Tells the app lock that the screen went off, Gerfaut in front or
+    // behind: whoever turns it back on may not be the one who turned it
+    // off, so the lock comes up at once, whatever its delay. Registered
+    // for as long as the activity lives, which is as long as the Dart
+    // side that listens.
+    private var screenChannel: MethodChannel? = null
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                screenChannel?.invokeMethod("screenOff", null)
+            }
+        }
+    }
+
     private val exemptionDialog: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             // The result code says nothing here; the power manager does.
@@ -195,6 +211,14 @@ class MainActivity : FlutterFragmentActivity() {
         applyTaskDescription(disguised)
         applyRecentsScreenshot(disguised)
         recallSensitive()
+        // A broadcast only the system sends: nothing from another app
+        // can reach this receiver.
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenOff, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(screenOff, filter)
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -269,6 +293,7 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+        screenChannel = MethodChannel(messenger, SCREEN_CHANNEL)
         MethodChannel(messenger, BIOMETRICS_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "support" -> result.success(biometrics.support())
@@ -586,6 +611,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(screenOff)
+        screenChannel = null
         main.removeCallbacks(clearSensitive)
         // A prompt still waiting is answered: the call behind it must
         // not wait for an activity that is gone.
@@ -985,6 +1012,7 @@ class MainActivity : FlutterFragmentActivity() {
         const val DISGUISE_CHANNEL = "gerfaut/disguise"
         const val LIVE_CHANNEL = "gerfaut/live"
         const val BIOMETRICS_CHANNEL = "gerfaut/biometrics"
+        const val SCREEN_CHANNEL = "gerfaut/screen"
         const val DISGUISE_MARKER = "disguised"
 
         // As on the desktop app: a minute on the clipboard, then gone.

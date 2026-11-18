@@ -11,6 +11,7 @@ import 'package:gerfaut/src/calculator.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/lock.dart';
 import 'package:gerfaut/src/models.dart';
+import 'package:gerfaut/src/prefs.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/window.dart';
 
@@ -433,7 +434,8 @@ void main() {
     testWidgets('the calculator returns after a trip to the background', (
       tester,
     ) async {
-      final bridge = locked(wallets: [makeMeta()]);
+      final bridge = locked(wallets: [makeMeta()])
+        ..appPrefs[Pref.lockDelay] = '0';
       await tester.pumpWidget(disguisedApp(bridge));
       await tester.pumpAndSettle();
 

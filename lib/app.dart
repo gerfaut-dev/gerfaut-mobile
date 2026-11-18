@@ -18,6 +18,7 @@ import 'src/models.dart';
 import 'src/notifications.dart';
 import 'src/onboarding.dart';
 import 'src/platform_features.dart';
+import 'src/screen_off.dart';
 import 'src/state.dart';
 import 'src/updates.dart';
 import 'src/vault_key.dart';
@@ -177,6 +178,9 @@ class _Hydrated extends ConsumerWidget {
         ref
             .read(onboardingSeenProvider.notifier)
             .hydrate(prefs[Pref.onboardingSeen]);
+        // Before the lock below: its pad and its delay read these.
+        ref.read(lockDelayProvider.notifier).hydrate(prefs[Pref.lockDelay]);
+        ref.read(lockShuffleProvider.notifier).hydrate(prefs[Pref.lockShuffle]);
         ref
             .read(widgetBalancesProvider.notifier)
             .hydrate(prefs[Pref.widgetBalances]);
@@ -297,14 +301,25 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
   /// the phone's own prompt, which only takes the focus, is not one.
   bool _wasAway = false;
 
+  /// Tells the lock when the screen goes off, where the system says so.
+  ScreenOffWatch? _screen;
+
+  void _screenOff() => ref.read(lockProvider.notifier).screenOff();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (ref.read(platformFeaturesProvider).screenOffLocks) {
+      final screen = ref.read(screenOffWatchProvider);
+      screen.start(_screenOff);
+      _screen = screen;
+    }
   }
 
   @override
   void dispose() {
+    _screen?.stop(_screenOff);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -343,7 +358,7 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
           _startUpdateSession(ref);
         }
       case AppLifecycleState.inactive:
-        break;
+        lock.noteReturning();
     }
   }
 

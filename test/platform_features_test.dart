@@ -452,6 +452,8 @@ void main() {
       expect(find.text('Check for updates'), findsNothing);
       expect(find.text('Check automatically'), findsNothing);
       expect(find.text('Show the welcome tour'), findsOneWidget);
+      // App Review asks for the privacy policy inside the app.
+      expect(find.text('Privacy policy'), findsOneWidget);
     }, variant: _ios);
 
     testWidgets('Android keeps the check', (tester) async {

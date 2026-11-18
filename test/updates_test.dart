@@ -186,9 +186,7 @@ void main() {
       // No session is opened from behind the lock either.
       expect(bridge.updates.sessions, 0);
 
-      await tester.enterText(find.byType(TextField), '1234');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '1234');
       expect(find.text(_line), findsOneWidget);
       expect(bridge.updates.sessions, 1);
     });
@@ -443,6 +441,16 @@ void main() {
       expect(launcher.launched, [
         'https://github.com/gerfaut-wallet/gerfaut-mobile/issues',
       ]);
+    });
+
+    testWidgets('opens the privacy policy on the site', (tester) async {
+      final launcher = FakeUrlLauncher();
+      UrlLauncherPlatform.instance = launcher;
+      await open(tester, _bridge());
+
+      await tester.tap(find.text('Privacy policy'));
+      await tester.pumpAndSettle();
+      expect(launcher.launched, ['https://gerfaut-wallet.com/privacy']);
     });
 
     testWidgets('a Tor that is down is said as such, not as an outage', (

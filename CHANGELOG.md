@@ -8,11 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A Privacy policy button in Settings › About opens the policy on gerfaut-wallet.com, which lists every request Gerfaut sends and who receives it.
+- In "Add a wallet", a line under "Import a file" says which files it reads: a descriptor, extended public key or address in a .txt or .desc file, a wallet export in .json, or a BSMS record in .bsms.
 - A wallet can wear the shape of a signing device: the icon sheet has a Devices section with 25 drawings, from sticks and small screens to cards, keypads and self-built boards, beside the seven symbols. The sheet scrolls when the icons do not fit.
 - The home screen says when its wallets last synced, on a line above the list, such as "Synced 2 min ago · mempool.space". With several wallets, it dates the one synced longest ago. After 30 minutes the line turns amber behind a clock. After a failed sync it reads "Sync failed · last sync 2 min ago" at once. On a wallet's page, the line turns amber after 30 minutes too.
 - While Gerfaut is open on screen, it syncs your wallets again every 10 minutes. It used to sync once when it opened, then only when Live heard a transaction. A sync that fails is tried again 10 minutes later.
 - Gerfaut now runs on iPhone. Live watch, the calculator disguise, home-screen widgets and Broadcast stay on Android. On iOS, background checks run when the system allows it, never more often than the cadence you choose, and stop once you swipe Gerfaut away. The app doesn't ask GitHub for new versions there either: TestFlight and the App Store deliver them.
 - On a wallet's page, the wallet's icon sits next to its name. Tap the icon to choose another one, without going through the Wallets settings.
+- Settings > Security has a "Lock when away" choice: Immediately, 1 min, 5 min or 15 min, 1 min by default. On Android, turning the screen off still locks Gerfaut at once, and the calculator disguise still locks at every trip away. A fresh launch always opens locked.
+- A PIN lock is typed on Gerfaut's own keypad, so the phone's keyboard never sees the PIN. The digits change places each time the lock opens and after a wrong PIN. Turn off "Shuffle the keypad" to keep them in order; with a screen reader on, they always are.
 
 ### Changed
 

@@ -1716,6 +1716,7 @@ void main() {
       final lock = container.read(lockProvider.notifier)
         ..syncFromSettings(null)
         ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
+      lockOnEveryTrip(container);
 
       await tester.tap(find.text('Open Gerfaut’s app info'));
       await tester.pumpAndSettle();
@@ -1965,6 +1966,7 @@ void main() {
     addTearDown(container.dispose);
     final lock = container.read(lockProvider.notifier)
       ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
+    lockOnEveryTrip(container);
     await lock.unlock('1234');
 
     // Neither the question nor the list exists on this phone: nothing
@@ -1997,6 +1999,7 @@ void main() {
     addTearDown(container.dispose);
     final lock = container.read(lockProvider.notifier)
       ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
+    lockOnEveryTrip(container);
     await lock.unlock('1234');
 
     // Exempt already: no system screen opens, so the next time the app
