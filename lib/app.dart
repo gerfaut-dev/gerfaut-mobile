@@ -304,17 +304,18 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
   /// Tells the lock when the screen goes off.
   late final ScreenOffWatch _screen;
 
+  void _screenOff() => ref.read(lockProvider.notifier).screenOff();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _screen = ref.read(screenOffWatchProvider)
-      ..start(() => ref.read(lockProvider.notifier).screenOff());
+    _screen = ref.read(screenOffWatchProvider)..start(_screenOff);
   }
 
   @override
   void dispose() {
-    _screen.stop();
+    _screen.stop(_screenOff);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

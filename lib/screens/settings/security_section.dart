@@ -230,8 +230,10 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
           FieldLabel('Lock when away', tokens: tokens),
           const SizedBox(height: GerfautSpacing.xs),
           Text(
-            'Counted from when Gerfaut leaves the screen. Turning the screen '
-            'off locks it at once.',
+            ref.watch(platformFeaturesProvider).screenOffLocks
+                ? 'Counted from when Gerfaut leaves the screen. Turning the '
+                      'screen off locks it at once.'
+                : 'Counted from when Gerfaut leaves the screen.',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
           const SizedBox(height: GerfautSpacing.sm),

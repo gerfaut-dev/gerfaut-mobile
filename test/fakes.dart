@@ -168,7 +168,9 @@ class FakeScreenOffWatch implements ScreenOffWatch {
   void start(void Function() onScreenOff) => _listener = onScreenOff;
 
   @override
-  void stop() => _listener = null;
+  void stop(void Function() onScreenOff) {
+    if (identical(_listener, onScreenOff)) _listener = null;
+  }
 }
 
 /// Records what the window was asked to be instead of touching the

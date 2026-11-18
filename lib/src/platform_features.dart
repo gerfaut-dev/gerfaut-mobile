@@ -25,6 +25,7 @@ class PlatformFeatures {
     required this.homeWidgets,
     required this.releaseChecks,
     required this.pickersLeaveApp,
+    required this.screenOffLocks,
     required this.broadcast,
     this.backgroundBudget,
   });
@@ -37,6 +38,7 @@ class PlatformFeatures {
     homeWidgets: true,
     releaseChecks: true,
     pickersLeaveApp: true,
+    screenOffLocks: true,
     broadcast: true,
   );
 
@@ -58,6 +60,7 @@ class PlatformFeatures {
     homeWidgets: false,
     releaseChecks: false,
     pickersLeaveApp: false,
+    screenOffLocks: false,
     broadcast: false,
     backgroundBudget: Duration(seconds: 25),
   );
@@ -103,6 +106,12 @@ class PlatformFeatures {
   /// they are drawn over the app, which never leaves the screen: there
   /// is no trip for the lock to excuse (`LockController.excursion`).
   final bool pickersLeaveApp;
+
+  /// The system tells the app when the screen goes off, Gerfaut in
+  /// front or behind, and the lock comes up at once whatever the delay.
+  /// iOS has no such word for an app it has already suspended: there
+  /// the delay alone decides, and unlocking the iPhone is asked first.
+  final bool screenOffLocks;
 
   /// The Broadcast screen: a transaction signed elsewhere, checked and
   /// handed to the backend.
