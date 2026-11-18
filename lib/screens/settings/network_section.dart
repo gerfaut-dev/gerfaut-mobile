@@ -808,8 +808,8 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
               tone: NoticeTone.info,
               message:
                   'The server you chose, $name, is no longer offered. '
-                  'Gerfaut spreads its requests across the public servers '
-                  'until you choose another.',
+                  'Gerfaut tries the public servers in turn until you choose '
+                  'another.',
             ),
           ),
         const TorSection(),
