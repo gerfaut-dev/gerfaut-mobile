@@ -1,21 +1,23 @@
 # Pinned toolchain the Gerfaut Android releases are built with.
 #
-# What compiles or packs bytes into the APK is pinned by hash: the base
-# image and its JDK by digest; cmdline-tools and rustup by the hash of
-# their download; the NDK and CMake by the hash of the tree sdkmanager
-# unpacks; the Rust toolchain by the hash of its release manifest, which
-# gives the hash of every package; the parts of the Flutter cache a
-# release build reads (gen_snapshot, the patched SDK, the Dart SDK, and
-# the host tools that write into the APK, such as font-subset) by the
-# hash of their tree, Flutter itself by commit. Those trees are checked
-# once `flutter precache` has run, which already ran the Dart SDK it
-# fetched: the check catches a changed download, not a tool that hides
-# its own change. What is still taken on the word of TLS: apt (the live
-# jammy pocket, tools that fetch, unpack and link), platform-tools (no
-# revision), build-tools and the platforms by exact revision
-# (compile-time only), and the rest of the Flutter cache. The Gradle
-# modules are checked against
-# reproducible/verification-metadata.xml at build time (entrypoint.sh).
+# Everything this image downloads is checked against a hash written in
+# this file, before anything downloaded runs:
+#   - the base image and its JDK by digest;
+#   - the Ubuntu packages by a dated snapshot of the archive, whose
+#     signed index apt checks against the keyring of that image;
+#   - cmdline-tools, rustup, the Dart SDK of Flutter and the Rust
+#     release manifest by the hash of their download; the manifest gives
+#     the hash of every Rust package;
+#   - Flutter by commit, and the packages of its own tool by the hashes
+#     of the pubspec.lock that commit carries;
+#   - what sdkmanager and `flutter precache` unpack by the hash of each
+#     tree, and nothing else may come with them (tree-pins.sh).
+# The Gradle modules are checked against
+# reproducible/verification-metadata.xml, the Rust crates against
+# Cargo.lock and the Dart packages against the pubspec.lock files, at
+# build time (entrypoint.sh), and the build itself runs with no network.
+# What is still taken on the word of TLS is listed in the release notes
+# of the build (README.md, "Release build").
 #
 # The image builds *unsigned* APKs; signing happens later, on the release
 # machine, with a key this image never sees.
@@ -32,9 +34,15 @@ ARG ANDROID_CMDLINE_TOOLS=commandlinetools-linux-16111833_latest.zip
 ARG ANDROID_CMDLINE_TOOLS_SHA256=0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8
 # android-36 is the app's compileSdk and targetSdk; 35 and 34 are what
 # some of the Flutter plugins compile against, and Gradle needs each one.
-ARG ANDROID_PLATFORMS="android-36 android-35 android-34"
+# Each comes with the hash of the tree sdkmanager unpacks (see the NDK
+# below for how they are taken).
+ARG ANDROID_PLATFORM_TREES="\
+9ae14fa9b77c6cd829204fcf9e70c06675691d7738921cb438db95a0f2ab2814:android-36 \
+78a54bb99ad298d93583ac4f737ec45f1a2ffe2e9febf9aa22843fc2d007efc6:android-35 \
+517bab411cdc660897ecf7ddf477d40776d0c4805455ed10edd468dbaf026f31:android-34"
 # The default build-tools revision of Android Gradle Plugin 9.4.1.
 ARG ANDROID_BUILD_TOOLS=36.0.0
+ARG ANDROID_BUILD_TOOLS_TREE_SHA256=a61f05da6235095132c642176c3b2d0bd9ca9fcb8ff17d6974bd5cf81b94ed0f
 # The NDK Flutter 3.47.7 defaults to, which every native part builds
 # with since flutter_zxing 3 stopped pinning an older one.
 ARG ANDROID_NDK=28.2.13676358
@@ -43,24 +51,39 @@ ARG ANDROID_CMAKE=3.22.1
 # The NDK and CMake compile the native code the APK carries. sdkmanager
 # checks what it downloads against a SHA-1 from a catalogue it fetches
 # the same way, so the tree it unpacks is checked again here, path and
-# content of every file and link (tree-sha256, below). Both hashes were
+# content of every file and link (tree-pins.sh). Both hashes were
 # taken from the archives the catalogue names, android-ndk-r28c-linux.zip
 # and cmake-3.22.1-linux.zip, whose SHA-1 matched it, and they equal the
 # trees an earlier sdkmanager install had made. To change a version:
-# install it with sdkmanager, read `tree-sha256 <its folder>`, and check
-# the archive it came from against the catalogue the same way.
+# install it with sdkmanager, read `tree-pins "$ANDROID_HOME" --print
+# <its folder>`, and check the archive it came from against the
+# catalogue the same way. platform-tools is not installed: adb is for
+# devices, and a release build never runs it.
 ARG ANDROID_NDK_TREE_SHA256=23ae06352d74473cfc6d89ce88fec61ddbb097817e92030dfdd838873d0b7e6b
 ARG ANDROID_CMAKE_TREE_SHA256=62b120bf4f6a00d14fad5ad549bfb653c929788b53d787529d5922ff1ab591a1
 ARG FLUTTER_VERSION=3.47.7
 ARG FLUTTER_COMMIT=abaf9c523780a608bd46686fd5e53740a07077f8
-# What a release build of Flutter 3.47.7 reads from the cache `flutter
-# precache` fills, each tree hashed like the NDK: gen_snapshot and the
-# engine of each ABI (the engine itself reaches the APK from Maven, and
-# Gradle checks it), the patched SDK the app's Dart compiles against,
-# sky_engine, and the Dart SDK whose front end compiles it. The engine
-# revision names these files but nothing checks them on the way in.
-# Taken from a cache filled for the same release on another machine,
-# which gave the same trees.
+# The Dart SDK of the engine that commit names (bin/internal/
+# engine.version), which runs the Flutter tool: dart-sdk-linux-x64.zip
+# from https://storage.googleapis.com/flutter_infra_release/flutter/
+# <engine>/. Its tree is also the dart-sdk one below, taken on another
+# machine.
+ARG FLUTTER_DART_SDK_SHA256=37968cb9f0c2705e623dd0a39a1e753e8e8cbdf4876dd38f20f4ada4eb71127c
+# Every tree `flutter precache` fills, each hashed like the NDK. A
+# release build reads gen_snapshot and the engine of each ABI (the engine
+# itself reaches the APK from Maven, and Gradle checks it), the patched
+# SDK the app's Dart compiles against, sky_engine, the Dart SDK whose
+# front end compiles it, and the host tools that write into the APK, such
+# as font-subset; the other trees are pinned all the same, so that
+# nothing in the cache is unchecked: the debug and profile engines, the
+# Gradle wrapper Flutter writes into new projects, the Material fonts,
+# flutter_gpu, and the iOS device tools `--universal` brings (never run
+# here). The engine revision names these files but nothing checks them
+# on the way in. The first seven were taken from a cache filled for the
+# same release on another machine, which gave the same trees; the others
+# from one fill, which the next build of this image checks again. The
+# one file left out is a licence notice in pkg/. To read them again: `tree-pins
+# /opt/flutter/bin/cache --print <tree>...` in the image.
 ARG FLUTTER_CACHE_TREES="\
 a1dfe4083a1f17b70639f0fa3b57582483ceabf3caac86b0556e88cf9781182b:artifacts/engine/android-arm-release \
 36a69fdce37f668ba65310f49e9aeee25b84a2f634ca6075e247a2252a567511:artifacts/engine/android-arm64-release \
@@ -68,7 +91,23 @@ a1dfe4083a1f17b70639f0fa3b57582483ceabf3caac86b0556e88cf9781182b:artifacts/engin
 572852b710a9841c2de6668bf17f8041a2e3acfccd466bc41902369ca73668bf:artifacts/engine/common \
 501978274592653e555dd4ccb0bfafe6652ce2acb9dbdbbf23a8a160ac7e483c:pkg/sky_engine \
 496af49affa74eda470838e60d62cf40e23a5638b9fd686e96129ae634667874:dart-sdk \
-d9ec0f47dcb832cde4e06b555eab83f22068ddf95976e399311f9d0328094853:artifacts/engine/linux-x64"
+d9ec0f47dcb832cde4e06b555eab83f22068ddf95976e399311f9d0328094853:artifacts/engine/linux-x64 \
+95a22f609e7d3630ec8cd964e4b1e9dd3b4eb164abf57a914bd095021d7b03fc:artifacts/engine/android-arm \
+9ee92ec0b8ab208b461d794b427d72d38e1a7226bdf3ffcbaf164a723df4f0ad:artifacts/engine/android-arm-profile \
+5c558c24a34099ff27faa5ebadcdf0f940bc5b9f343e96720f8ffd4897baef2d:artifacts/engine/android-arm64 \
+3935c750e3a97a48ae6c2e57bd3eecdcd52134306dd9d7cb6fdd869768174541:artifacts/engine/android-arm64-profile \
+1f63c2e019a4aa595d0bf210f5e25d1fd5451dca43a1b22400330ac7d3d19b91:artifacts/engine/android-x64 \
+5651ff27eec76664c3f2f0fd9d118d357d2455ff1f21b72677e2457db7d72b0f:artifacts/engine/android-x64-profile \
+8be94ff6b9c84021fc4983e0cb5fad54b0a98a3058485999634fa7110b499fd9:artifacts/engine/android-x86 \
+82969c72ea8423e9ad88e8d72b0b4148a4489466696a1868adeeea838fd5731a:artifacts/gradle_wrapper \
+e5730cd893dec89922691caa9d5b960fbb8750a592b68855e9f34e6faa50e849:artifacts/material_fonts \
+6338d1bce06e54abc3101af3d8b57daf039dfd9dfc43c22f03d1765df2fb895c:pkg/flutter_gpu \
+6edddf20f5a640cf800637ff53b3d788fb0073ce32c91cc4f27d6e6adce40109:artifacts/ios-deploy \
+c03cf7884aefa7cb3b6f9936903fb86d14b6b41864b9c35fa4e126382b9ac5fd:artifacts/libimobiledevice \
+517545973f6ed18a80231fabcd2e94bb4e2a76fafb87d4e825b131448a4f5ec4:artifacts/libimobiledeviceglue \
+1e5467c0277d5a6ab68c37e02204c98011a01262be42789d983169c3808ec943:artifacts/libplist \
+e4e771beff622101ce4f13dee4d0143d552d11c493a6afa4a773dbe4c407565f:artifacts/libusbmuxd \
+8c27d90013f8a011d6f4470f16e89e8881f2f4bff60b40e18725ce3d01b5538a:artifacts/openssl"
 # The manifest hash has to follow the version:
 #   curl -fsSL https://static.rust-lang.org/dist/channel-rust-<version>.toml | sha256sum
 ARG RUST_VERSION=1.99.1
@@ -89,60 +128,122 @@ ENV DEBIAN_FRONTEND=noninteractive \
     RUSTUP_HOME=/opt/rustup \
     PATH=/opt/cargo/bin:/opt/flutter/bin:/opt/android-sdk/cmdline-tools/latest/bin:$JAVA_HOME/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-# Host tools. None of them end up in the artifacts: they fetch, unpack
-# and link. The versions are whatever the base image's suite ships, which
-# is why they are kept to tools with no influence on the output bytes.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
-      build-essential ca-certificates curl file git python3 unzip xz-utils zip \
- && rm -rf /var/lib/apt/lists/*
+# The day the Ubuntu archive is frozen at, the one the desktop build
+# uses. It must not be older than the base image (21 August 2026), or
+# apt would have to downgrade what the image already has.
+ARG APT_SNAPSHOT=20260905T000000Z
 
-# `tree-sha256 <dir> [<hash>]` prints one hash for every file and link
-# under <dir>, by path and content, leaving out the package.xml that
-# sdkmanager writes itself; given a hash, it fails unless they match.
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
+# Host tools: they fetch, unpack and link. They come from the dated
+# snapshot only, so the same versions install next year; apt checks the
+# snapshot's signed index against the keyring of the pinned base image,
+# and every package against that index. The base image already trusts
+# the certificate of the snapshot service.
+#
+# The snapshot service has bad minutes. apt retries each download, but
+# its pauses stop at 30 seconds in all; `update --error-on=any` stops on
+# an index it could not fetch, instead of carrying on with none. Both
+# steps are tried again after 90 seconds, three times at most, and the
+# install itself runs once, with downloads forbidden.
 RUN printf '%s\n' \
       '#!/bin/bash' \
       'set -euo pipefail' \
-      'have="$(cd "$1" && {' \
-      '    find . -type f ! -path ./package.xml ! -path "./.installer/*" -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum' \
-      '    find . -type l -printf "%p -> %l\n" | LC_ALL=C sort' \
-      '} | sha256sum | cut -d" " -f1)"' \
-      'if [ "$#" -lt 2 ]; then echo "$have"; exit 0; fi' \
-      '[ "$have" = "$2" ] || { echo "tree-sha256: $1 is $have, pinned $2" >&2; exit 1; }' \
-      > /usr/local/bin/tree-sha256 \
- && chmod 0755 /usr/local/bin/tree-sha256
+      'retry() {' \
+      '    for try in 1 2 3; do' \
+      '        "$@" && return 0' \
+      '        [ "$try" -lt 3 ] || break' \
+      '        echo "apt-install: try $try of 3 failed: $*; next in 90 s" >&2' \
+      '        sleep 90' \
+      '    done' \
+      '    echo "apt-install: try 3 of 3 failed: $*" >&2' \
+      '    return 1' \
+      '}' \
+      'retry apt-get update --error-on=any' \
+      'retry apt-get install -y --no-install-recommends --download-only "$@"' \
+      'apt-get install -y --no-install-recommends --no-download "$@"' \
+      > /usr/local/bin/apt-install \
+ && chmod 0755 /usr/local/bin/apt-install \
+ && echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80retries \
+ && for pocket in jammy jammy-updates jammy-security; do \
+      echo "deb https://snapshot.ubuntu.com/ubuntu/${APT_SNAPSHOT} ${pocket} main universe"; \
+    done > /etc/apt/sources.list \
+ && apt-install build-essential ca-certificates curl file git python3 unzip xz-utils zip \
+ && rm -rf /var/lib/apt/lists/* \
+ && dpkg-query -W -f '${Package} ${Version} ${Architecture}\n' | sort > /etc/gerfaut-image-packages
 
-# Android SDK.
+# `tree-pins`: the hash of a tree of files, and the check that a folder
+# holds nothing but pinned trees.
+COPY --chmod=0755 tree-pins.sh /usr/local/bin/tree-pins
+
+# Android SDK. cmdline-tools is checked by the hash of its zip; the
+# licences, and the catalogue in .sdk/, are text sdkmanager writes for
+# itself; everything else it installs is a pinned tree.
 RUN mkdir -p "$ANDROID_HOME/cmdline-tools" \
- && curl -fsSL -o /tmp/cmdline-tools.zip \
+ && curl --proto '=https' --tlsv1.2 --retry 5 -fsSL -o /tmp/cmdline-tools.zip \
       "https://dl.google.com/android/repository/${ANDROID_CMDLINE_TOOLS}" \
  && echo "${ANDROID_CMDLINE_TOOLS_SHA256}  /tmp/cmdline-tools.zip" | sha256sum -c - \
  && unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools \
  && mv /tmp/cmdline-tools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest" \
  && rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-tools \
- && yes | sdkmanager --licenses > /dev/null \
+ && (yes || true) | sdkmanager --licenses > /dev/null \
  && sdkmanager --install \
       "build-tools;${ANDROID_BUILD_TOOLS}" \
       "cmake;${ANDROID_CMAKE}" \
-      "platform-tools" \
-      $(for p in $ANDROID_PLATFORMS; do echo "platforms;$p"; done) \
+      $(for pin in $ANDROID_PLATFORM_TREES; do echo "platforms;${pin#*:}"; done) \
       "ndk;${ANDROID_NDK}" > /dev/null \
- && rm -rf "$ANDROID_HOME/.downloadIntermediates" \
- && tree-sha256 "$ANDROID_HOME/ndk/${ANDROID_NDK}" "${ANDROID_NDK_TREE_SHA256}" \
- && tree-sha256 "$ANDROID_HOME/cmake/${ANDROID_CMAKE}" "${ANDROID_CMAKE_TREE_SHA256}"
+ && rm -rf "$ANDROID_HOME/.downloadIntermediates" "$ANDROID_HOME/.temp" \
+ && tree-pins "$ANDROID_HOME" \
+      "${ANDROID_NDK_TREE_SHA256}:ndk/${ANDROID_NDK}" \
+      "${ANDROID_CMAKE_TREE_SHA256}:cmake/${ANDROID_CMAKE}" \
+      "${ANDROID_BUILD_TOOLS_TREE_SHA256}:build-tools/${ANDROID_BUILD_TOOLS}" \
+      $(for pin in $ANDROID_PLATFORM_TREES; do echo "${pin%%:*}:platforms/${pin#*:}"; done) \
+      --except cmdline-tools/latest --except licenses --except .sdk
 
-# Flutter, at the exact commit the tag points to.
+# Flutter, at the exact commit the tag points to. Left alone, the first
+# `flutter` command downloads the Dart SDK and runs it, then fetches the
+# packages of its own tool with `pub upgrade`, which reads no lock file:
+# flutter_tools names the version of each package, but no hash, and
+# Flutter commits no pubspec.lock for it. So the Dart SDK is fetched
+# here, checked against its hash, and put where Flutter's own script
+# would put it, with the stamp that tells the script it is there
+# (bin/internal/update_dart_sdk.sh). Then `pub get --enforce-lockfile`
+# fetches the tool's packages against reproducible/flutter_tools.lock,
+# which pins the hash of each; the `pub upgrade` of the first command
+# finds them in its cache, and must leave that lock file as it was, and
+# every file of the Flutter checkout too. Last, `flutter precache` fills
+# the cache, checked tree by tree.
+#
+# flutter_tools.lock follows FLUTTER_VERSION: `dart pub get` in
+# packages/flutter_tools of the new release writes it.
+COPY flutter_tools.lock /usr/local/share/gerfaut/flutter_tools.lock
 RUN git clone --depth 1 --branch "$FLUTTER_VERSION" \
       https://github.com/flutter/flutter.git "$FLUTTER_ROOT" \
  && test "$(git -C "$FLUTTER_ROOT" rev-parse HEAD)" = "$FLUTTER_COMMIT" \
  && git config --global --add safe.directory "$FLUTTER_ROOT" \
+ && "$FLUTTER_ROOT/bin/internal/update_engine_version.sh" \
+ && engine="$(cat "$FLUTTER_ROOT/bin/cache/engine.stamp")" \
+ && test "$engine" = "$(cat "$FLUTTER_ROOT/bin/internal/engine.version")" \
+ && test -z "$(tr -d '[:space:]' < "$FLUTTER_ROOT/bin/cache/engine.realm")" \
+ && curl --proto '=https' --tlsv1.2 --retry 5 -fsSL -o /tmp/dart-sdk.zip \
+      "https://storage.googleapis.com/flutter_infra_release/flutter/${engine}/dart-sdk-linux-x64.zip" \
+ && echo "${FLUTTER_DART_SDK_SHA256}  /tmp/dart-sdk.zip" | sha256sum -c - \
+ && unzip -q /tmp/dart-sdk.zip -d "$FLUTTER_ROOT/bin/cache" \
+ && rm /tmp/dart-sdk.zip \
+ && find "$FLUTTER_ROOT/bin/cache/dart-sdk" -type d -exec chmod 755 {} + \
+ && find "$FLUTTER_ROOT/bin/cache/dart-sdk" -type f -perm -u+x -exec chmod a+x,a+r {} + \
+ && echo "$engine" > "$FLUTTER_ROOT/bin/cache/engine-dart-sdk.stamp" \
+ && cp /usr/local/share/gerfaut/flutter_tools.lock "$FLUTTER_ROOT/packages/flutter_tools/pubspec.lock" \
+ && (cd "$FLUTTER_ROOT/packages/flutter_tools" \
+     && "$FLUTTER_ROOT/bin/cache/dart-sdk/bin/dart" pub get --enforce-lockfile --suppress-analytics) \
  && flutter config --no-analytics > /dev/null \
+ && cmp /usr/local/share/gerfaut/flutter_tools.lock "$FLUTTER_ROOT/packages/flutter_tools/pubspec.lock" \
+ && git -C "$FLUTTER_ROOT" diff --exit-code --stat \
  && flutter precache --android --no-ios --universal \
  && flutter --version \
  && [ -n "$FLUTTER_CACHE_TREES" ] \
- && for pin in $FLUTTER_CACHE_TREES; do \
-      tree-sha256 "$FLUTTER_ROOT/bin/cache/${pin#*:}" "${pin%%:*}" || exit 1; \
-    done
+ && tree-pins "$FLUTTER_ROOT/bin/cache" $FLUTTER_CACHE_TREES \
+      --except pkg/LICENSE.zip_old_location.md
 
 # Rust, without letting rustup download it. Left alone, rustup fetches
 # the release manifest again after any check made here, and trusts
