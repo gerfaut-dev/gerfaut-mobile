@@ -1,15 +1,16 @@
 name: CI
 
 # Flutter formatting, analysis and widget tests, the Rust crate's
-# formatting, Clippy pass and tests, the iOS app built and run on the
+# formatting, Clippy pass and tests, the generated half of the bridge
+# written again and compared, the iOS app built and run on the
 # simulator, and the checks of the signing script, on every push to
 # main, every pull request, and on demand (Actions, CI, Run workflow);
-# a pull request of documentation alone skips the Flutter, Rust and iOS
-# jobs (the `changes` job). All three need the sibling gerfaut-core
+# a pull request of documentation alone skips the Flutter, Rust, bridge
+# and iOS jobs (the `changes` job). All four need the sibling gerfaut-core
 # checkout, at the revision reproducible/gerfaut-core.rev pins: the
-# crate builds against it, the widget tests read its reference JSON
-# (test/core_fixtures.dart). It is public: no key reads it. The APKs
-# themselves are built by the release workflow.
+# crate and the generator build against it, the widget tests read its
+# reference JSON (test/core_fixtures.dart). It is public: no key reads
+# it. The APKs themselves are built by the release workflow.
 on:
   push:
     branches: [main]
@@ -180,6 +181,76 @@ jobs:
       - name: Check that every patch applies
         working-directory: gerfaut-mobile/rust
         run: if grep -n '^\[\[patch.unused\]\]' Cargo.lock; then exit 1; fi
+
+  # The generated half of the bridge: rust/src/frb_generated.rs,
+  # lib/src/rust/ and the Dart signatures in it are written by
+  # flutter_rust_bridge_codegen from rust/src/api/, at the version
+  # rust/Cargo.toml pins, and committed. Nothing else compares them with
+  # what the generator writes: a hand edit, or an api change committed
+  # without regenerating, would build and pass every other job. This one
+  # writes them again, and fails on any difference.
+  bridge:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: gerfaut-mobile
+          persist-credentials: false
+
+      - name: Read the pinned gerfaut-core revision
+        id: core
+        run: echo "rev=$(cat gerfaut-mobile/reproducible/gerfaut-core.rev)" >> "$GITHUB_OUTPUT"
+
+      - name: Check the pinned revision is on gerfaut-core's main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REV: ${{ steps.core.outputs.rev }}
+        run: gerfaut-mobile/.github/core-on-main.sh "$REV"
+
+      # The generator reads the crate, which builds against it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gerfaut-wallet/gerfaut-core
+          ref: ${{ steps.core.outputs.rev }}
+          path: gerfaut-core
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.47.7
+          cache: true
+      - run: flutter pub get
+        working-directory: gerfaut-mobile
+
+      # Kept with the cache of the crate, so the generator is built once.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: gerfaut-mobile/rust
+
+      # The version of the crate: the generator and the runtime it
+      # generates for must be the same release, and the crate's pin is
+      # the one place that says which.
+      - name: Install the generator
+        working-directory: gerfaut-mobile
+        run: |
+          version=$(sed -n 's/^flutter_rust_bridge = "=\(.*\)"$/\1/p' rust/Cargo.toml)
+          [ -n "$version" ] || { echo "no pinned flutter_rust_bridge in rust/Cargo.toml"; exit 1; }
+          cargo install --locked --version "$version" flutter_rust_bridge_codegen
+
+      - name: Generate the bridge again
+        working-directory: gerfaut-mobile
+        run: flutter_rust_bridge_codegen generate
+
+      # A file the generator now writes that is not committed counts too.
+      - name: Compare with what is committed
+        working-directory: gerfaut-mobile
+        run: |
+          git add --intent-to-add .
+          git status --short
+          git diff --exit-code
 
   # The iOS app, on the only runner that builds it. `simulator` compiles
   # the core and arti for the simulator, starts the app there and runs

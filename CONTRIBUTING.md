@@ -46,7 +46,7 @@ cd rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && car
 
 `flutter build apk --debug` builds an APK for an emulator or a phone. Release APKs come out of the pinned container in `reproducible/`: to build the three unsigned APKs the way CI does, run `reproducible/build.sh`, which needs git and Docker.
 
-When you change a function in `rust/src/api/`, regenerate the Dart side of the bridge with `flutter_rust_bridge_codegen generate`, version 2.12.0 like the crate, and commit `lib/src/rust/` along with it.
+When you change a function in `rust/src/api/`, regenerate the Dart side of the bridge with `flutter_rust_bridge_codegen generate`, at the version `rust/Cargo.toml` pins for the crate (2.13.0 today), and commit `lib/src/rust/` and `rust/src/frb_generated.rs` along with it. CI writes them again and fails on any difference.
 
 ## Pull requests
 
