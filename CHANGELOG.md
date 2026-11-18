@@ -90,6 +90,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An Electrum certificate that has expired, is not valid yet or was issued for another host is refused with that reason. It used to read as a certificate nobody vouches for.
 - The build compiles only a revision of gerfaut-core that its main branch has reached. GitHub serves any commit of a fork by its hash, so a pinned hash alone could point at code that was never merged.
 - Removing a wallet takes its notifications off the screen. The ones already posted used to stay on the lock screen, naming the wallet and its amounts. The notifications of your other wallets stay.
+- Removing a wallet also deletes the history and backup files left in the cache for sharing, which could still hold its name or its transactions for up to an hour, and it forgets where its sync stood.
 
 ## [0.1.0] - 2026-10-21
 

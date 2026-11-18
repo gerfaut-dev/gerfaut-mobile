@@ -208,7 +208,8 @@ class _Sweep {
     if (!ours) return;
     try {
       final left = (await file.lastModified()).add(lifetime).difference(now);
-      if (left > Duration.zero) {
+      // No lifetime, every copy goes, whatever its clock says.
+      if (lifetime > Duration.zero && left > Duration.zero) {
         if (next == null || left < next!) next = left;
         return;
       }
@@ -239,6 +240,17 @@ class SharedCopySweeper {
     final result = await sweepSharedCopies(cache: cache, lifetime: lifetime);
     final next = result.next;
     if (next != null) _wakeIn(next);
+    return result.gone;
+  }
+
+  /// Deletes every copy now, young or old: a wallet was removed, and a
+  /// history named after it, or a backup that holds it, must not wait
+  /// out the hour. Answers how many copies went.
+  Future<int> sweepAll() async {
+    final result = await sweepSharedCopies(
+      cache: cache,
+      lifetime: Duration.zero,
+    );
     return result.gone;
   }
 
@@ -275,6 +287,10 @@ class SharedCopySweeper {
 /// The sweeper of the app's cache, shared by the real sharers and the
 /// sweep at start, so one copy is never waited for twice.
 final sharedCopies = SharedCopySweeper();
+
+/// [sharedCopies] for the screens; a test points it at a folder of its
+/// own.
+final sharedCopiesProvider = Provider<SharedCopySweeper>((ref) => sharedCopies);
 
 /// The sharer in use. Widget tests override this with a fake.
 final csvSharerProvider = Provider<CsvSharer>((ref) => const SystemCsvSharer());
