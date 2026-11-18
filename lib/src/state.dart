@@ -490,7 +490,7 @@ final appInFrontProvider = NotifierProvider<Slot<bool>, bool>(() => Slot(true));
 /// say how long ago something was, "Synced 5 min ago", are worked out
 /// when they are drawn: watching this draws them again, so a page left
 /// open does not say "just now" three hours later. Back on screen it
-/// ticks at once.
+/// ticks at once. It stops when no line is left to draw again.
 class RelativeClock extends Notifier<int> {
   Timer? _timer;
 
@@ -514,7 +514,7 @@ class RelativeClock extends Notifier<int> {
   }
 }
 
-final relativeClockProvider = NotifierProvider<RelativeClock, int>(
+final relativeClockProvider = NotifierProvider.autoDispose<RelativeClock, int>(
   RelativeClock.new,
 );
 
