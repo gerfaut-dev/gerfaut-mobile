@@ -10,6 +10,7 @@ import '../src/documents.dart';
 import '../src/lock.dart';
 import '../src/models.dart';
 import '../src/state.dart';
+import '../src/wallet_files.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
@@ -454,10 +455,16 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
           spacing: GerfautSpacing.sm,
           runSpacing: GerfautSpacing.sm,
           children: [
-            SecondaryButton(
-              label: 'Import a file',
-              icon: LucideIcons.fileUp,
-              onPressed: _importFile,
+            // The line below is the button's hint, read with it.
+            MergeSemantics(
+              child: Semantics(
+                hint: walletFileHint,
+                child: SecondaryButton(
+                  label: 'Import a file',
+                  icon: LucideIcons.fileUp,
+                  onPressed: _importFile,
+                ),
+              ),
             ),
             SecondaryButton(
               label: 'Scan a QR code',
@@ -465,6 +472,15 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
               onPressed: _scan,
             ),
           ],
+        ),
+        const SizedBox(height: GerfautSpacing.sm),
+        // Said before the picker opens, in sight: a tooltip would wait
+        // for a long press nobody thinks of.
+        ExcludeSemantics(
+          child: Text(
+            walletFileHint,
+            style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+          ),
         ),
       ],
     );
