@@ -187,6 +187,10 @@ class BalancePayload {
   /// wallets whose figure is known. Only when none is known does the
   /// total become a dash too. A caller that runs no sync passes none,
   /// and every figure is the vault's.
+  ///
+  /// The line under the total dates the wallet synced longest ago, as
+  /// the home screen does: the total adds the wallets up, and is only
+  /// as fresh as the oldest sync among them.
   factory BalancePayload.of(
     List<WalletMeta> wallets, {
     required AmountUnit unit,
@@ -224,6 +228,7 @@ class BalancePayload {
       ],
       synced: syncedLine(
         wallets,
+        stamp: leastFreshSync(wallets),
         syncing: firstSyncRuns(wallets, syncs, refreshing: refreshing),
         now: now,
       ),
@@ -267,8 +272,10 @@ class NetworkPayload {
   /// than mainnet is named in the footer, so a signet height is never
   /// read as the chain's.
   ///
-  /// [syncs] and [refreshing] as for [BalancePayload.of]: the footer says
-  /// the same as the balance widget's line.
+  /// The footer dates that same sync, the one the height comes from,
+  /// where the balance widget dates the least fresh wallet.
+  ///
+  /// [syncs] and [refreshing] as for [BalancePayload.of].
   factory NetworkPayload.of(
     List<WalletMeta> wallets, {
     required Network network,
@@ -279,6 +286,7 @@ class NetworkPayload {
     final stamp = latestSync(wallets);
     final synced = syncedLine(
       wallets,
+      stamp: stamp,
       syncing: firstSyncRuns(wallets, syncs, refreshing: refreshing),
       now: now,
     );
@@ -328,18 +336,20 @@ bool firstSyncRuns(
 }) =>
     wallets.any((wallet) => syncs.isFirstSync(wallet, refreshing: refreshing));
 
-/// The freshness line under a figure read off the last sync. A widget
-/// never syncs on its own, so the line says how old what it shows is.
-/// [syncing], the first sync of a wallet is under way: with no sync to
-/// date yet, the line says so, as the wallet's page does, rather than
-/// "Not synced yet" over a sync that runs.
+/// The freshness line under a figure read off a sync. A widget never
+/// syncs on its own, so the line says how old what it shows is.
+/// [stamp], the sync the figure above the line dates from, null when
+/// none of [wallets] has synced. [syncing], the first sync of a wallet
+/// is under way: with no sync to date yet, the line says so, as the
+/// wallet's page does, rather than "Not synced yet" over a sync that
+/// runs.
 String syncedLine(
   List<WalletMeta> wallets, {
+  required SyncStamp? stamp,
   bool syncing = false,
   DateTime? now,
 }) {
   if (wallets.isEmpty) return 'No wallets yet';
-  final stamp = latestSync(wallets);
   if (stamp == null) return syncing ? syncingWords : 'Not synced yet';
   return 'Synced ${relativeTime(stamp.at, now: now)}';
 }

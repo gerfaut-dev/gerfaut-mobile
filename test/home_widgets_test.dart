@@ -327,7 +327,7 @@ void main() {
         (name: 'Spending', figure: '0.00050000 BTC'),
       ]);
       expect(payload.total, '0.00050000 BTC');
-      // Another wallet has synced: its time is still the freshest.
+      // Another wallet has synced: the line dates that sync.
       expect(payload.synced, 'Synced 2 h ago');
 
       // Read again after the sync ended, the dash holds until it lands.
@@ -439,13 +439,33 @@ void main() {
       );
     });
 
-    test('says how old the figures are, from the most recent sync', () {
-      expect(syncedLine(wallets, now: _now), 'Synced 2 h ago');
-      expect(
-        syncedLine([makeMeta(id: 'a', name: 'New')], now: _now),
-        'Not synced yet',
+    test('dates the wallet synced longest ago, as the home screen does', () {
+      // One wallet synced an hour before the other: the total adds both
+      // up, so the older sync is the age of the total.
+      final payload = BalancePayload.of(
+        [
+          makeMeta(
+            id: 'a',
+            name: 'Cold storage',
+            lastSync: _stamp(_syncedAt - 3600),
+          ),
+          makeMeta(id: 'b', name: 'Spending', lastSync: _stamp(_syncedAt)),
+        ],
+        unit: AmountUnit.sats,
+        masked: false,
+        now: _now,
       );
-      expect(syncedLine(const [], now: _now), 'No wallets yet');
+      expect(payload.synced, 'Synced 3 h ago');
+    });
+
+    test('with no wallet, the line says so', () {
+      final payload = BalancePayload.of(
+        const [],
+        unit: AmountUnit.sats,
+        masked: false,
+        now: _now,
+      );
+      expect(payload.synced, 'No wallets yet');
     });
   });
 
@@ -467,6 +487,7 @@ void main() {
         now: _now,
       );
       expect(payload.height, groupThousands('912345'));
+      // The footer dates the sync the height comes from, not the older.
       expect(payload.footer, 'Synced 2 h ago');
       // The height and its freshness, nothing else: no fee rate ever
       // reaches the launcher.
