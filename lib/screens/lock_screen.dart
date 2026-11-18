@@ -144,8 +144,11 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       _delete();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter) {
+    // Enter on a focused button is that button's own: only the pad,
+    // focused itself, takes it as Unlock.
+    if ((key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter) &&
+        node.hasPrimaryFocus) {
       if (event is KeyDownEvent) _unlock();
       return KeyEventResult.handled;
     }
@@ -189,6 +192,15 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    // The owner left, or the screen went off: what they had typed goes
+    // with them, and the next person meets the keypad in a new order.
+    ref.listen(lockDeparturesProvider, (_, _) {
+      setState(() {
+        _pin = '';
+        _controller.clear();
+        _shuffled = shuffledDigits(_random);
+      });
+    });
     final kind = ref.watch(lockProvider).lock?.kind ?? LockKind.pin;
     final pin = kind == LockKind.pin;
     final blocked = _wait > 0;

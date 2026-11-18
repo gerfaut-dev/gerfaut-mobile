@@ -15,30 +15,6 @@ enum PlatformChannels {
     WindowGuard.shared.register(messenger: messenger)
     Documents.shared.register(messenger: messenger)
     StrongBiometrics.shared.register(messenger: messenger)
-    ScreenOff.shared.register(messenger: messenger)
-  }
-}
-
-// Tells the app lock that the phone locked, Gerfaut in front or behind:
-// the "gerfaut/screen" channel, called from here into Dart. iOS says so
-// as the data protection of the phone closes, which needs a passcode on
-// the phone; without one, nothing is locked anyway.
-final class ScreenOff {
-  static let shared = ScreenOff()
-
-  private var channel: FlutterMethodChannel?
-  private var observer: NSObjectProtocol?
-
-  func register(messenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(name: "gerfaut/screen", binaryMessenger: messenger)
-    if observer == nil {
-      observer = NotificationCenter.default.addObserver(
-        forName: UIApplication.protectedDataWillBecomeUnavailableNotification,
-        object: nil, queue: .main
-      ) { [weak self] _ in
-        self?.channel?.invokeMethod("screenOff", arguments: nil)
-      }
-    }
   }
 }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -1495,6 +1496,24 @@ void main() {
       );
     }
 
+    test(
+      'a trip whose date was set back by less than it lasted locks',
+      () async {
+        final app = await unlockedWith('900');
+        // The picker opened, the phone was left in front of it for an
+        // hour, then the date was set back 55 minutes: the wall clock
+        // says five minutes, the one nobody can set says an hour.
+        app.lock
+          ..expectExcursion()
+          ..noteHidden();
+        app.clocks
+          ..wall = app.clocks.wall.add(const Duration(minutes: 5))
+          ..steady += const Duration(hours: 1);
+        app.lock.noteResumed();
+        expect(app.isLocked(), isTrue);
+      },
+    );
+
     test('Immediately locks at the first trip, however short', () async {
       final app = await unlockedWith('0');
       app.lock
@@ -1651,6 +1670,33 @@ void main() {
   });
 
   group('the screen going off', () {
+    test('an unlock still checked when it goes off opens nothing', () async {
+      final app = lockedApp(delay: LockDelay.fifteenMinutes);
+      final bridge = app.container.read(bridgeProvider) as FakeBridge;
+      final gate = Completer<void>();
+      bridge.verifyGate = gate;
+
+      // The right PIN, and the power button pressed while the core is
+      // still hashing it: whoever wakes the phone did not type it.
+      final unlocking = app.lock.unlock('1234');
+      app.lock.screenOff();
+      gate.complete();
+      await unlocking;
+      expect(app.container.read(lockProvider).locked, isTrue);
+    });
+
+    testWidgets('takes a PIN half typed with it', (tester) async {
+      final screen = FakeScreenOffWatch();
+      await tester.pumpWidget(app(locked(), screen: screen));
+      await tester.pumpAndSettle();
+      await typePin(tester, '123');
+      expect(find.text('Enter your PIN'), findsNothing);
+
+      screen.turnOff();
+      await tester.pump();
+      expect(find.text('Enter your PIN'), findsOneWidget);
+    });
+
     testWidgets('locks at once with Gerfaut in front', (tester) async {
       final screen = FakeScreenOffWatch();
       await pumpUnlocked(tester, delay: '900', screen: screen);

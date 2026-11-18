@@ -485,6 +485,37 @@ final lockShuffleProvider = NotifierProvider<LockShuffleNotifier, bool>(
 /// The time this process has run, on a clock nobody can set.
 final Stopwatch _uptime = Stopwatch()..start();
 
+/// Whether [limit] has gone by between a moment and now, each read on
+/// the wall clock and on the forward-only one. Either clock reaching
+/// the limit is enough. A wall clock that went back, or that counts
+/// less than the one nobody can set, was moved to make the span look
+/// short, and counts as spent. One that went forward only ends it
+/// sooner.
+bool spanSpent({
+  required Duration wall,
+  required Duration steady,
+  required Duration limit,
+}) =>
+    wall >= limit ||
+    steady >= limit ||
+    wall.isNegative ||
+    wall < steady - clockSlack;
+
+/// How many times Gerfaut has left the screen, or had the screen go off
+/// under it. The lock screen listens: a PIN half typed when the owner
+/// walked away is not left for the next person, and the keypad is drawn
+/// again in a new order.
+class LockDepartures extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void _count() => state++;
+}
+
+final lockDeparturesProvider = NotifierProvider<LockDepartures, int>(
+  LockDepartures.new,
+);
+
 class LockController extends Notifier<LockState> {
   /// Gerfaut has been out of sight since the last time it came back.
   bool _away = false;
@@ -498,9 +529,15 @@ class LockController extends Notifier<LockState> {
   /// return locks, whatever the delay or the trip.
   bool _forced = false;
 
-  /// When Gerfaut last sent the user to a system screen of its own;
-  /// null when no such trip is under way.
+  /// When Gerfaut last sent the user to a system screen of its own, on
+  /// both clocks; null when no such trip is under way.
   DateTime? _excursionAt;
+  Duration? _excursionAtUptime;
+
+  /// Moves on each time the lock comes down, or the screen goes off. An
+  /// unlock that was still being checked when it moved does not open
+  /// anything: whoever answers it may no longer be the one who asked.
+  int _epoch = 0;
 
   /// The wall clock the trips and the absences are timed with. Tests
   /// move it.
@@ -568,8 +605,9 @@ class LockController extends Notifier<LockState> {
   /// Tries the secret. The verdict carries the delay the core imposes
   /// after repeated failures; the screen shows it counting down.
   Future<LockVerdict> unlock(String secret) async {
+    final asked = _epoch;
     final verdict = await ref.read(bridgeProvider).verifyAppLock(secret);
-    if (verdict.unlocked) {
+    if (verdict.unlocked && asked == _epoch) {
       state = state.copyWith(locked: false);
       _guardWindow();
       if (await _biometricsLapsed()) await _retireBiometrics(secret);
@@ -646,11 +684,13 @@ class LockController extends Notifier<LockState> {
   Future<bool> unlockWithBiometrics() async {
     if (!(state.lock?.biometric ?? false)) return false;
     if (ref.read(disguiseProvider).disguised) return false;
+    final asked = _epoch;
     final outcome = await ref
         .read(biometricGateProvider)
         .authenticate('Unlock Gerfaut');
     switch (outcome) {
       case BiometricOutcome.passed:
+        if (asked != _epoch) return false;
         state = state.copyWith(locked: false);
         _guardWindow();
         return true;
@@ -667,6 +707,7 @@ class LockController extends Notifier<LockState> {
 
   void lockNow() {
     if (state.lock == null) return;
+    _epoch++;
     state = state.copyWith(locked: true);
     _guardWindow();
   }
@@ -677,6 +718,7 @@ class LockController extends Notifier<LockState> {
   /// again a beat before the resume that reads it.
   void noteHidden() {
     if (_away) return;
+    ref.read(lockDeparturesProvider.notifier)._count();
     _away = true;
     _leftAt = clock();
     _leftAtUptime = uptime();
@@ -688,6 +730,8 @@ class LockController extends Notifier<LockState> {
   /// whatever the delay, even back from a trip Gerfaut sent the user on.
   void screenOff() {
     _forced = true;
+    _epoch++;
+    ref.read(lockDeparturesProvider.notifier)._count();
     if (!_away) lockNow();
   }
 
@@ -703,7 +747,10 @@ class LockController extends Notifier<LockState> {
   /// spent by the next real absence, which is the one that had to lock.
   /// It waits no longer than [excursionAllowance], which is also as
   /// long as any trip may last.
-  void expectExcursion() => _excursionAt = clock();
+  void expectExcursion() {
+    _excursionAt = clock();
+    _excursionAtUptime = uptime();
+  }
 
   /// The announced screen did not open: no app on the phone can show
   /// it, a save was already under way, the platform has none to give.
@@ -714,7 +761,10 @@ class LockController extends Notifier<LockState> {
   /// system hands the result back before Flutter says `resumed` — and
   /// forgetting the excursion there would put the lock in front of
   /// someone who never left.
-  void forgetExcursion() => _excursionAt = null;
+  void forgetExcursion() {
+    _excursionAt = null;
+    _excursionAtUptime = null;
+  }
 
   /// Opens a system screen of Gerfaut's own with [open] — a picker, a
   /// save dialog, a share sheet, a page of the system settings — as an
@@ -770,29 +820,35 @@ class LockController extends Notifier<LockState> {
     final leftAt = _leftAt;
     final leftAtUptime = _leftAtUptime;
     final now = clock();
+    final steadyNow = uptime();
     final at = _excursionAt;
-    final trip = at == null ? null : now.difference(at);
+    final atUptime = _excursionAtUptime;
+    // A trip is timed like an absence, on both clocks: a date set back
+    // during it does not make an hour away look like a minute.
     final excursion =
-        trip != null && !trip.isNegative && trip <= excursionAllowance;
+        at != null &&
+        atUptime != null &&
+        !spanSpent(
+          wall: now.difference(at),
+          steady: steadyNow - atUptime,
+          // A trip of exactly the allowance still counts as one.
+          limit: excursionAllowance + const Duration(microseconds: 1),
+        );
     _away = false;
     _forced = false;
     _leftAt = null;
     _leftAtUptime = null;
     _excursionAt = null;
+    _excursionAtUptime = null;
     if (state.locked) return;
     if (forced) return lockNow();
     if (!away || excursion || leftAt == null || leftAtUptime == null) return;
     final delay = ref.read(lockDelayProvider).duration;
-    final wall = now.difference(leftAt);
-    final steady = uptime() - leftAtUptime;
-    // Either clock reaching the delay is enough. A wall clock that went
-    // back, or that counts less than the one nobody can set, was moved
-    // to make the absence look short. One that went forward only locks
-    // sooner.
-    if (wall >= delay ||
-        steady >= delay ||
-        wall.isNegative ||
-        wall < steady - clockSlack) {
+    if (spanSpent(
+      wall: now.difference(leftAt),
+      steady: steadyNow - leftAtUptime,
+      limit: delay,
+    )) {
       lockNow();
     }
   }
