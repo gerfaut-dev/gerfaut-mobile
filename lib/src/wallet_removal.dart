@@ -18,7 +18,8 @@ import 'state.dart';
 /// - Histories and backups shared into the cache, which name the wallet
 ///   or hold it, whatever their age.
 /// - What the screens read of it: its snapshot, policy, coins, addresses
-///   and transactions, and where its sync stood.
+///   and transactions, where its sync stood, and the broadcasts the
+///   core dropped with it, which the Broadcast screen lists.
 /// - The home-screen widgets, which are written again from the wallets
 ///   the vault lists, so a removed name leaves them as the list is read.
 ///
@@ -39,6 +40,9 @@ Future<void> forgetRemovedWallet(
     // Keyed by more than the wallet: all of them are read again.
     ..invalidate(txDetailProvider)
     ..invalidate(receiveProvider)
+    // The core drops the broadcasts that touch the wallet: the list read
+    // before still shows them.
+    ..invalidate(recentBroadcastsProvider)
     // Last: its new value is what the widgets are written from.
     ..invalidate(walletsProvider);
   Future<void> quietly(Future<void> Function() step) async {

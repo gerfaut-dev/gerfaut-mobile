@@ -47,6 +47,26 @@ class _Screen implements NotificationService {
   Future<bool> requestPermission() async => true;
 }
 
+/// A vault that, like the core, drops the transactions sent that touch a
+/// wallet when it removes the wallet.
+class _Core extends FakeBridge {
+  _Core({super.wallets, super.snapshots, super.settings});
+
+  @override
+  Future<void> removeWallet(String id) async {
+    await super.removeWallet(id);
+    keptBroadcasts.clear();
+  }
+}
+
+const _sent = RecentBroadcast(
+  txid: 'aa',
+  network: Network.mainnet,
+  hex: '0200000001deadbeef',
+  backend: 'mempool.space',
+  at: 1755000000,
+);
+
 /// A cache that records the call to clear it, where the real one reads
 /// the disk.
 class _Cache extends SharedCopySweeper {
@@ -66,7 +86,7 @@ void main() {
 
     final cold = makeMeta(id: 'w1', name: 'Cold storage');
     final spending = makeMeta(id: 'w2', name: 'Spending');
-    final bridge = FakeBridge(
+    final bridge = _Core(
       wallets: [cold, spending],
       snapshots: {
         'w1': makeSnapshot(meta: cold),
@@ -78,7 +98,7 @@ void main() {
         backends: {},
         appPrefs: {'onboarding.seen': '1'},
       ),
-    );
+    )..keptBroadcasts.add(_sent);
     final screen = _Screen();
     final cache = _Cache();
     final board = FakeWidgetBoard(installed: {HomeWidgets.balance});
@@ -131,6 +151,10 @@ void main() {
     );
     await container.read(snapshotProvider('w1').future);
     await container.read(snapshotProvider('w2').future);
+    expect(
+      await container.read(recentBroadcastsProvider(Network.mainnet).future),
+      [_sent],
+    );
     container
         .read(syncProvider.notifier)
         .syncedElsewhere('w1', failure: 'unreachable');
@@ -158,6 +182,12 @@ void main() {
     expect((await container.read(snapshotProvider('w2').future)).meta.id, 'w2');
     expect(container.read(syncProvider).wallets.keys, ['w2']);
     expect(container.read(syncErrorsProvider), isEmpty);
+    // The broadcasts the vault dropped with it are not listed from the
+    // list read before.
+    expect(
+      await container.read(recentBroadcastsProvider(Network.mainnet).future),
+      isEmpty,
+    );
     // The widget is written again from the wallets that are left.
     expect(board.data[WidgetKeys.balanceRowName(1)], 'Spending');
     expect(board.data[WidgetKeys.balanceRowName(2)], isNull);
