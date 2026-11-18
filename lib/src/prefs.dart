@@ -20,6 +20,9 @@ abstract final class Pref {
   /// How long, in seconds, Gerfaut may stay away before it locks.
   static const lockDelay = 'lock.delay';
 
+  /// Whether the digits of the PIN pad change places.
+  static const lockShuffle = 'lock.shuffle';
+
   /// The launch at which the phone first said it had no strong
   /// biometric, while biometrics stood on; empty or absent when none.
   static const biometricLack = 'lock.biometric_lack';
@@ -92,6 +95,14 @@ abstract final class AppPref {
     Pref.lockDelay,
     decode: LockDelay.fromStored,
     encode: _delayStored,
+  );
+
+  /// On unless turned off: a lock set up before the switch existed has
+  /// none stored, and gets the digits moving.
+  static const lockShuffle = VaultPref<bool>(
+    Pref.lockShuffle,
+    decode: _onUnlessOff,
+    encode: _flag,
   );
 
   static String _flag(bool on) => on ? '1' : '0';

@@ -178,8 +178,9 @@ class _Hydrated extends ConsumerWidget {
         ref
             .read(onboardingSeenProvider.notifier)
             .hydrate(prefs[Pref.onboardingSeen]);
-        // Read by the lock at each return.
+        // Before the lock below: its pad and its delay read these.
         ref.read(lockDelayProvider.notifier).hydrate(prefs[Pref.lockDelay]);
+        ref.read(lockShuffleProvider.notifier).hydrate(prefs[Pref.lockShuffle]);
         ref
             .read(widgetBalancesProvider.notifier)
             .hydrate(prefs[Pref.widgetBalances]);

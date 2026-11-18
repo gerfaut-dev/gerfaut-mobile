@@ -245,6 +245,19 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
             onChanged: (delay) =>
                 ref.read(lockDelayProvider.notifier).set(delay),
           ),
+          // The password is typed on the phone's keyboard, whose keys
+          // do not move: only a PIN has a pad to shuffle.
+          if (pinLock) ...[
+            const SizedBox(height: GerfautSpacing.md),
+            SettingSwitch(
+              title: 'Shuffle the keypad',
+              hint:
+                  'The digits change places at every unlock, so no one '
+                  'learns your PIN from where your finger goes.',
+              value: ref.watch(lockShuffleProvider),
+              onChanged: (on) => ref.read(lockShuffleProvider.notifier).set(on),
+            ),
+          ],
           // Shown wherever a biometric is set up. A weak one can be
           // fooled, by a photograph for most face unlocks: it is never
           // offered, and the card says why rather than leave the user

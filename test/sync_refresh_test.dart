@@ -369,9 +369,7 @@ void main() {
           windowGuardProvider.overrideWithValue(FakeWindowGuard()),
         ],
       );
-      await tester.enterText(find.byType(TextField), '1234');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '1234');
       expect(open.syncs, 1);
       lockOnEveryTrip(open.container);
 

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +20,7 @@ import 'package:gerfaut/src/screen_off.dart';
 import 'package:gerfaut/src/updates.dart';
 import 'package:gerfaut/src/window.dart';
 import 'package:gerfaut/theme/tokens.dart';
+import 'package:gerfaut/widgets/pin_pad.dart';
 import 'package:gerfaut/widgets/setting_switch.dart';
 
 import 'fakes.dart';
@@ -50,6 +53,7 @@ List<Override> _overrides(
   FakeBiometrics? biometrics, {
   FakeWindowGuard? guard,
   FakeScreenOffWatch? screen,
+  Random? random,
 }) => [
   bridgeProvider.overrideWithValue(bridge),
   biometricGateProvider.overrideWithValue(
@@ -59,16 +63,25 @@ List<Override> _overrides(
   // Not disguised: these tests are about the plain lock screen.
   disguiseServiceProvider.overrideWithValue(FakeDisguise()),
   screenOffWatchProvider.overrideWithValue(screen ?? FakeScreenOffWatch()),
+  if (random != null) pinPadRandomProvider.overrideWithValue(random),
 ];
 
 Widget app(
   FakeBridge bridge, {
   FakeBiometrics? biometrics,
   FakeWindowGuard? guard,
+  FakeScreenOffWatch? screen,
+  Random? random,
 }) {
   return ProviderScope(
     retry: noRetry,
-    overrides: _overrides(bridge, biometrics, guard: guard),
+    overrides: _overrides(
+      bridge,
+      biometrics,
+      guard: guard,
+      screen: screen,
+      random: random,
+    ),
     child: const GerfautApp(),
   );
 }
@@ -122,11 +135,27 @@ Future<ProviderContainer> pumpUnlocked(
     UncontrolledProviderScope(container: container, child: const GerfautApp()),
   );
   await tester.pumpAndSettle();
-  await tester.enterText(find.byType(TextField), '1234');
-  await tester.tap(find.text('Unlock'));
-  await tester.pumpAndSettle();
+  await unlockWithPin(tester, '1234');
   return container;
 }
+
+/// The digits of the lock screen's pad, row by row as drawn.
+List<int> padOrder(WidgetTester tester) {
+  final keys =
+      [
+        for (var digit = 0; digit < 10; digit++)
+          (digit: digit, at: tester.getCenter(find.byKey(Key('pin.$digit')))),
+      ]..sort(
+        (a, b) => a.at.dy != b.at.dy
+            ? a.at.dy.compareTo(b.at.dy)
+            : a.at.dx.compareTo(b.at.dx),
+      );
+  return [for (final key in keys) key.digit];
+}
+
+/// What the row of dots says to a screen reader.
+String? dotsSaid(WidgetTester tester) =>
+    tester.getSemantics(find.byType(PinDots)).label;
 
 Widget settingsApp(
   FakeBridge bridge, {
@@ -169,13 +198,14 @@ void main() {
       final bridge = locked();
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
-      expectKeyboardKeepsNothing(tester);
+      // The PIN goes through the app's own pad: no field, so the
+      // phone's keyboard, maybe a third party's, never sees it.
+      expect(find.byType(TextField), findsNothing);
 
-      await tester.enterText(find.byType(TextField), '9999');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '9999');
 
       expect(find.text('Wrong PIN'), findsOneWidget);
+      expect(find.text('Enter your PIN'), findsOneWidget);
       expect(find.byType(LockScreen), findsOneWidget);
     });
 
@@ -183,9 +213,7 @@ void main() {
       await tester.pumpWidget(app(locked()));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), '1234');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '1234');
 
       expect(find.byType(LockScreen), findsNothing);
       expect(find.text('No wallets yet'), findsOneWidget);
@@ -197,14 +225,17 @@ void main() {
       await tester.pumpAndSettle();
 
       for (var attempt = 0; attempt < 3; attempt++) {
-        await tester.enterText(find.byType(TextField), '0000');
-        await tester.tap(find.text('Unlock'));
-        await tester.pumpAndSettle();
+        await unlockWithPin(tester, '0000');
       }
 
       expect(find.text('Too many attempts. Try again in 5 s'), findsOneWidget);
-      final button = tester.widget<TextField>(find.byType(TextField));
-      expect(button.enabled, isFalse);
+      // The keys answer nothing while the core makes the user wait.
+      expect(tester.widget<PinPad>(find.byType(PinPad)).enabled, isFalse);
+      for (final digit in ['1', '2']) {
+        await tester.tap(find.byKey(Key('pin.$digit')), warnIfMissed: false);
+      }
+      await tester.pump();
+      expect(find.text('Enter your PIN'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Too many attempts. Try again in 4 s'), findsOneWidget);
@@ -222,28 +253,53 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a PIN field takes digits only', (tester) async {
+    testWidgets('a PIN takes digits only, from a keyboard too', (tester) async {
       await tester.pumpWidget(app(locked()));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), '12ab34');
+      // A keyboard plugged in types on the pad: digits land, letters
+      // do not, and Enter sends.
+      for (final key in [
+        LogicalKeyboardKey.digit1,
+        LogicalKeyboardKey.keyA,
+        LogicalKeyboardKey.digit2,
+        LogicalKeyboardKey.numpad3,
+        LogicalKeyboardKey.keyB,
+        LogicalKeyboardKey.digit4,
+      ]) {
+        await tester.sendKeyEvent(key);
+      }
+      await tester.pump();
+      expect(find.text('Enter your PIN'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        '1234',
-      );
+      expect(find.byType(LockScreen), findsNothing);
     });
 
-    testWidgets('the field keeps its name once digits are typed', (
+    testWidgets('the pad says how many digits are in, and each key its own', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(app(locked()));
       await tester.pumpAndSettle();
+      expect(dotsSaid(tester), 'PIN, no digits entered');
 
-      await tester.enterText(find.byType(TextField), '12');
-      await tester.pumpAndSettle();
-      expect(tester.getSemantics(find.byType(TextField)).label, 'PIN');
+      await typePin(tester, '12');
+      expect(dotsSaid(tester), 'PIN, 2 digits entered');
+      // Each key is a button named by its digit, wherever it stands.
+      expect(
+        tester.getSemantics(find.byKey(const Key('pin.7'))),
+        isSemantics(label: '7', isButton: true, hasTapAction: true),
+      );
+      expect(
+        tester.getSemantics(find.byKey(const Key('pin.delete'))),
+        isSemantics(
+          label: 'Delete',
+          isButton: true,
+          hasTapAction: true,
+          hasLongPressAction: true,
+        ),
+      );
       handle.dispose();
     });
 
@@ -314,9 +370,7 @@ void main() {
       );
       expect(find.text('Use fingerprint or face'), findsNothing);
 
-      await tester.enterText(find.byType(TextField), '1234');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '1234');
       expect(find.byType(LockScreen), findsNothing);
       expect(bridge.lock?.biometric, isFalse);
     });
@@ -338,9 +392,7 @@ void main() {
                   .read(lockProvider.notifier)
                   .launch =
               launch;
-          await tester.enterText(find.byType(TextField), '1234');
-          await tester.tap(find.text('Unlock'));
-          await tester.pumpAndSettle();
+          await unlockWithPin(tester, '1234');
           expect(find.byType(LockScreen), findsNothing);
         }
 
@@ -367,9 +419,7 @@ void main() {
         app(bridge, biometrics: FakeBiometrics(passes: false)),
       );
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '1234');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '1234');
 
       expect(bridge.lock?.biometric, isTrue);
       expect(bridge.appPrefs[Pref.biometricLack], isEmpty);
@@ -392,9 +442,7 @@ void main() {
         );
         await tester.pumpWidget(app(bridge, biometrics: biometrics));
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField), '1234');
-        await tester.tap(find.text('Unlock'));
-        await tester.pumpAndSettle();
+        await unlockWithPin(tester, '1234');
 
         expect(find.byType(LockScreen), findsNothing);
         expect(bridge.lock?.biometric, isTrue);
@@ -418,9 +466,7 @@ void main() {
       // Nothing more to try by the sensor: the key it opened is gone.
       expect(find.text('Use fingerprint or face'), findsNothing);
 
-      await tester.enterText(find.byType(TextField), '1234');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '1234');
       expect(find.byType(LockScreen), findsNothing);
       // Off in the vault, for the user to turn on again with a new key.
       expect(bridge.lockCalls, contains('biometric:false'));
@@ -640,6 +686,45 @@ void main() {
       expect(find.text('Lock now'), findsOneWidget);
     });
 
+    testWidgets('a PIN lock can keep its keypad in order', (tester) async {
+      useTallSurface(tester);
+      final bridge = locked();
+      await tester.pumpWidget(settingsApp(bridge));
+      await tester.pumpAndSettle();
+
+      final row = find.ancestor(
+        of: find.text('Shuffle the keypad'),
+        matching: find.byType(SettingSwitch),
+      );
+      expect(tester.widget<SettingSwitch>(row).value, isTrue);
+      expect(
+        find.text(
+          'The digits change places at every unlock, so no one learns your '
+          'PIN from where your finger goes.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.descendant(of: row, matching: find.byType(Switch)));
+      await tester.pumpAndSettle();
+      expect(bridge.appPrefs[Pref.lockShuffle], '0');
+      expect(tester.widget<SettingSwitch>(row).value, isFalse);
+    });
+
+    testWidgets('a password lock has no keypad to shuffle', (tester) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(
+        settingsApp(
+          locked(
+            lock: const AppLock(kind: LockKind.password, biometric: false),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('LOCK WHEN AWAY'), findsOneWidget);
+      expect(find.text('Shuffle the keypad'), findsNothing);
+    });
+
     testWidgets('biometrics are offered only where the phone can answer', (
       tester,
     ) async {
@@ -791,9 +876,7 @@ void main() {
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), '1234');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '1234');
       expect(find.byType(LockScreen), findsNothing);
 
       await pickFromMenu(tester, 'Settings');
@@ -1551,9 +1634,7 @@ void main() {
         ..appPrefs[Pref.lockDelay] = '900';
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '1234');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '1234');
       await sendLifecycle(tester, AppLifecycleState.paused);
       await sendLifecycle(tester, AppLifecycleState.resumed);
       await tester.pumpAndSettle();
@@ -1615,6 +1696,153 @@ void main() {
         ..noteHidden()
         ..noteResumed();
       expect(app.container.read(lockProvider).locked, isFalse);
+    });
+  });
+
+  group('the PIN pad', () {
+    testWidgets('the digits change places from one opening to the next', (
+      tester,
+    ) async {
+      await tester.pumpWidget(app(locked(), random: Random(1)));
+      await tester.pumpAndSettle();
+      final first = padOrder(tester);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app(locked(), random: Random(2)));
+      await tester.pumpAndSettle();
+      expect(padOrder(tester), isNot(first));
+    });
+
+    testWidgets('a refused PIN draws the digits again', (tester) async {
+      await tester.pumpWidget(app(locked(), random: Random(3)));
+      await tester.pumpAndSettle();
+      final before = padOrder(tester);
+
+      await unlockWithPin(tester, '9999');
+      expect(find.text('Wrong PIN'), findsOneWidget);
+      expect(padOrder(tester), isNot(before));
+    });
+
+    testWidgets('the shuffle turned off keeps the phone order', (tester) async {
+      final bridge = locked()..appPrefs[Pref.lockShuffle] = '0';
+      await tester.pumpWidget(app(bridge, random: Random(1)));
+      await tester.pumpAndSettle();
+
+      expect(padOrder(tester), [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]);
+      // The 0 under the 8, the bottom left cell left empty.
+      expect(
+        tester.getCenter(find.byKey(const Key('pin.0'))).dx,
+        tester.getCenter(find.byKey(const Key('pin.8'))).dx,
+      );
+    });
+
+    testWidgets('a screen reader keeps the phone order', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(app(locked(), random: Random(1)));
+      await tester.pumpAndSettle();
+
+      expect(padOrder(tester), [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]);
+    });
+
+    testWidgets('digits go in, one comes out, a long press clears them', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(app(locked()));
+      await tester.pumpAndSettle();
+
+      await typePin(tester, '123');
+      expect(dotsSaid(tester), 'PIN, 3 digits entered');
+      expect(find.text('Enter your PIN'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('pin.delete')));
+      await tester.pump();
+      expect(dotsSaid(tester), 'PIN, 2 digits entered');
+
+      await tester.longPress(find.byKey(const Key('pin.delete')));
+      await tester.pump();
+      expect(dotsSaid(tester), 'PIN, no digits entered');
+      expect(find.text('Enter your PIN'), findsOneWidget);
+
+      // Then the right one, sent by Unlock.
+      await unlockWithPin(tester, '1234');
+      expect(find.byType(LockScreen), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('twelve digits at most', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(app(locked()));
+      await tester.pumpAndSettle();
+
+      await typePin(tester, '1234567890123');
+      expect(dotsSaid(tester), 'PIN, 12 digits entered');
+      handle.dispose();
+    });
+
+    testWidgets('keys as tall as the room allows, never under 48', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final (size, scale, height) in [
+        (const Size(400, 800), 1.0, 64.0),
+        (const Size(320, 568), 2.0, 48.0),
+        (const Size(640, 360), 1.0, 48.0),
+      ]) {
+        await tester.pumpWidget(const SizedBox());
+        tester.view.physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        await tester.pumpWidget(app(locked()));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '$size');
+        for (final key in ['pin.0', 'pin.5', 'pin.delete']) {
+          expect(
+            tester.getSize(find.byKey(Key(key))).height,
+            greaterThanOrEqualTo(height),
+            reason: '$key at $size',
+          );
+        }
+        expect(
+          tester.getSize(find.byKey(const Key('pin.5'))).height,
+          lessThanOrEqualTo(PinPad.keyHeight),
+        );
+        // Unlock stays within reach, under the pad.
+        await tester.ensureVisible(find.text('Unlock'));
+        await tester.pumpAndSettle();
+        expect(find.text('Unlock').hitTestable(), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text('Unlock')).dy,
+          greaterThan(tester.getBottomLeft(find.byKey(const Key('pin.0'))).dy),
+        );
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a password keeps its field and the phone keyboard', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        app(
+          locked(
+            lock: const AppLock(kind: LockKind.password, biometric: false),
+            secret: 'hunter22',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PinPad), findsNothing);
+      expectKeyboardKeepsNothing(tester);
+      await tester.enterText(find.byType(TextField), 'hunter22');
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreen), findsNothing);
     });
   });
 }

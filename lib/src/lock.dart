@@ -471,6 +471,17 @@ final lockDelayProvider = NotifierProvider<LockDelayNotifier, LockDelay>(
   LockDelayNotifier.new,
 );
 
+/// Whether the digits of the PIN pad change places, as the settings
+/// show it.
+class LockShuffleNotifier extends VaultPrefNotifier<bool> {
+  @override
+  VaultPref<bool> get pref => AppPref.lockShuffle;
+}
+
+final lockShuffleProvider = NotifierProvider<LockShuffleNotifier, bool>(
+  LockShuffleNotifier.new,
+);
+
 /// The time this process has run, on a clock nobody can set.
 final Stopwatch _uptime = Stopwatch()..start();
 

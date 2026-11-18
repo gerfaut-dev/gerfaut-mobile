@@ -133,6 +133,22 @@ class FakeUrlLauncher extends UrlLauncherPlatform {
   }
 }
 
+/// Types [pin] on the lock screen's pad, by the digits' names: the
+/// order of the keys changes at every opening, the names never do.
+Future<void> typePin(WidgetTester tester, String pin) async {
+  for (final digit in pin.split('')) {
+    await tester.tap(find.byKey(Key('pin.$digit')));
+  }
+  await tester.pump();
+}
+
+/// Types [pin] on the lock screen's pad, then presses Unlock.
+Future<void> unlockWithPin(WidgetTester tester, String pin) async {
+  await typePin(tester, pin);
+  await tester.tap(find.text('Unlock'));
+  await tester.pumpAndSettle();
+}
+
 /// Has the lock come back after any trip away, however short: for the
 /// tests about which trips count as leaving, not about how long one
 /// may last. "Immediately" is the delay these were written against.
