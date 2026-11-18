@@ -171,6 +171,8 @@ void main() {
       await tester.pumpWidget(_app(bridge));
       await tester.pumpAndSettle();
       expect(bridge.syncChangesListened, greaterThan(0));
+      // Above the list as on the card, before the wallet is opened.
+      expect(find.text('Sync failed'), findsNWidgets(2));
 
       await tester.tap(find.text('Cold storage'));
       await tester.pumpAndSettle();

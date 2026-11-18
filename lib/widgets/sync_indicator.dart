@@ -7,10 +7,11 @@ import '../src/models.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
 
-/// How old a sync may get before the line that dates it says so. Past
-/// a day, a figure is yesterday's: the line turns amber behind a clock
-/// rather than pass for fresh.
-const Duration syncStaleAfter = Duration(hours: 24);
+/// How old a sync may get before the line that dates it says so. An
+/// open app syncs every ten minutes: past thirty, three of those syncs
+/// were missed, and the line turns amber behind a clock rather than
+/// pass for fresh.
+const Duration syncStaleAfter = Duration(minutes: 30);
 
 /// Whether [stamp] is older than [syncStaleAfter].
 bool syncIsStale(SyncStamp stamp, {DateTime? now}) {

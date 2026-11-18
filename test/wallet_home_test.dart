@@ -169,6 +169,51 @@ void main() {
     );
   });
 
+  for (final (age, said) in [
+    (const Duration(minutes: 2), '2 min ago'),
+    (const Duration(hours: 3), '3 h ago'),
+  ]) {
+    testWidgets('a failed sync is said in amber at once, last sync $said', (
+      tester,
+    ) async {
+      final meta = makeMeta(
+        totalSats: 123456,
+        lastSync: SyncStamp(
+          at: DateTime.now().millisecondsSinceEpoch ~/ 1000 - age.inSeconds,
+          tipHeight: 100,
+          backend: 'mempool.space',
+        ),
+      );
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta, totalSats: 123456)},
+      );
+      bridge.onSyncWallet = (_) =>
+          throw const BridgeException('sync', 'mempool.space: timed out');
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: noRetry,
+          overrides: [bridgeProvider.overrideWithValue(bridge)],
+          child: MaterialApp(
+            theme: themeFrom(GerfautTokens.light, Brightness.light),
+            home: const WalletHomeScreen(walletId: 'w1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Sync'));
+      await tester.pumpAndSettle();
+
+      final line = tester.widget<Text>(
+        find.text('Sync failed · last sync $said'),
+      );
+      expect(line.style?.color, GerfautTokens.light.pending);
+      // The failure's triangle, never the clock of an old sync.
+      expect(find.byIcon(LucideIcons.triangleAlert), findsOneWidget);
+      expect(find.byIcon(LucideIcons.clockAlert), findsNothing);
+    });
+  }
+
   testWidgets('a false proof is said in words, not as the core logs it', (
     tester,
   ) async {
