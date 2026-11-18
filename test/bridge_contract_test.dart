@@ -353,6 +353,11 @@ final Map<String, _Entry> _contract = {
   // last event is out.
   'LiveEvent': _reads(LiveEvent.fromJson),
   'LiveTx': _reads(LiveTx.fromJson, encode: (tx) => (tx as LiveTx).toJson()),
+  'LoopbackOwner': _enum(
+    LoopbackOwner.values,
+    (v) => v.id,
+    LoopbackOwner.fromId,
+  ),
   'LockKind': _enum(LockKind.values, (v) => v.id, LockKind.fromId),
   'LockState': _reads(LockState.fromJson),
   'LockVerdict': _reads(LockVerdict.fromJson),
