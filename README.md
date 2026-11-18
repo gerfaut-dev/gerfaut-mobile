@@ -123,6 +123,6 @@ Do not report a vulnerability in a public issue. Use [private vulnerability repo
 
 ## License
 
-Gerfaut is free software under the [GNU Affero General Public License v3.0 only](LICENSE). For a commercial license, write to info@pandul.fr.
+Gerfaut is free software under the [GNU Affero General Public License v3.0 only](LICENSE), with an [additional permission](APP_STORE_EXCEPTION.md) to distribute it through app stores such as Apple's App Store. For a commercial license, write to info@pandul.fr.
 
 The Gerfaut name and logo are not covered by the code license. See [TRADEMARK.md](TRADEMARK.md).
