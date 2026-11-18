@@ -422,6 +422,18 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     if (leave && mounted) _leavePage();
   }
 
+  /// The name of the server chosen on [network] that the core no longer
+  /// offers, while that choice is the one in the form: picking another
+  /// server, or Automatic, takes the note away before it is saved.
+  String? _retiredServer(Settings settings, Network network) {
+    final name = settings.retiredServers[network];
+    final config = settings.backendFor(network);
+    if (name == null || config is! PublicEsplora) return null;
+    return _backendKind == 'public_esplora' && _publicServer == config.server
+        ? name
+        : null;
+  }
+
   /// The server in the catalogue behind an identifier, or null when the
   /// list is not in yet or no longer carries it.
   PublicServer? _publicServerById(Network network, String? id) {
@@ -788,6 +800,18 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
             ],
           ],
         ),
+        if (_retiredServer(settings, network) case final name?)
+          // Apart from the card it is about, as every notice is.
+          Padding(
+            padding: const EdgeInsets.only(bottom: GerfautSpacing.gutter),
+            child: GerfautNotice(
+              tone: NoticeTone.info,
+              message:
+                  'The server you chose, $name, is no longer offered. '
+                  'Gerfaut spreads its requests across the public servers '
+                  'until you choose another.',
+            ),
+          ),
         const TorSection(),
         if (settings.electrumCerts.isNotEmpty)
           SectionCard(

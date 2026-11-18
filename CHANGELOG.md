@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- In Settings > Network, a note under the Backend card says when the public server you chose is no longer offered: "The server you chose, example.org, is no longer offered. Gerfaut spreads its requests across the public servers until you choose another." It goes away once you pick another server.
 - A Privacy policy button in Settings › About opens the policy on gerfaut-wallet.com, which lists every request Gerfaut sends and who receives it.
 - In "Add a wallet", a line under "Import a file" says which files it reads: a descriptor, extended public key or address in a .txt or .desc file, a wallet export in .json, or a BSMS record in .bsms.
 - A wallet can wear the shape of a signing device: the icon sheet has a Devices section with 25 drawings, from sticks and small screens to cards, keypads and self-built boards, beside the seven symbols. The sheet scrolls when the icons do not fit.

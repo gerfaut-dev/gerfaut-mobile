@@ -1173,6 +1173,67 @@ void main() {
       expect(saved.server, isNull);
     });
 
+    testWidgets('a server the core no longer offers is named, until another '
+        'is chosen', (tester) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge(
+        settings: const Settings(
+          preferences: kPreferences,
+          activeNetwork: Network.mainnet,
+          backends: {
+            Network.mainnet: PublicEsplora(
+              server: 'electrum:retired.example.org',
+            ),
+          },
+          appPrefs: {},
+        ),
+      );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+
+      const said =
+          'The server you chose, retired.example.org, is no longer offered. '
+          'Gerfaut spreads its requests across the public servers until you '
+          'choose another.';
+      expect(find.text(said), findsOneWidget);
+      // The field falls back to Automatic, as the core does.
+      expect(serverField(tester).value, isNull);
+
+      await tester.tap(find.byType(GerfautSelect<String?>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('blockstream.info').last);
+      await tester.pumpAndSettle();
+      expect(find.text(said), findsNothing);
+
+      await tester.tap(find.text('Save backend'));
+      await tester.pumpAndSettle();
+      expect(find.text(said), findsNothing);
+      expect(find.textContaining('is no longer offered'), findsNothing);
+    });
+
+    testWidgets('a server still offered says nothing of the kind', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge(
+        settings: const Settings(
+          preferences: kPreferences,
+          activeNetwork: Network.mainnet,
+          backends: {
+            Network.mainnet: PublicEsplora(server: 'blockstream.info'),
+          },
+          appPrefs: {},
+        ),
+      );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('is no longer offered'), findsNothing);
+    });
+
     testWidgets('every server of the network is offered, protocol included', (
       tester,
     ) async {
