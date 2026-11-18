@@ -126,18 +126,23 @@ echo "==> flutter $(flutter --version | head -1)"
 echo "==> rust $(rustup run stable rustc --version)"
 echo "==> $PHASE phase, version $VERSION, SOURCE_DATE_EPOCH $SOURCE_DATE_EPOCH"
 
+NO_PUB=()
 if [ "$PHASE" = fetch ]; then
     flutter pub get --enforce-lockfile
 else
-    # Cargo, and the pub of cargokit's build tool, from the cache alone;
-    # pub refuses a package missing from it.
-    export CARGO_NET_OFFLINE=true
+    # Cargo, pub and the pub of cargokit's build tool from the cache
+    # alone, each refusing a package missing from it. Without --offline,
+    # pub also asks pub.dev for the security advisories of each package,
+    # and fails. `flutter build` runs no pub of its own: the one here
+    # already wrote the package configuration it reads.
+    export CARGO_NET_OFFLINE=true CARGOKIT_PUB_OFFLINE=1
     flutter pub get --enforce-lockfile --offline
+    NO_PUB=(--no-pub)
 fi
 # Unsigned: the release key never comes near the container. The APKs
 # are signed on the release machine by scripts/sign-release.ps1.
 build() {
-    flutter build apk --release --split-per-abi --android-project-arg=gerfaut.unsigned=true
+    flutter build apk --release --split-per-abi --android-project-arg=gerfaut.unsigned=true "${NO_PUB[@]}"
 }
 build
 
