@@ -374,7 +374,15 @@ class _WalletListState extends ConsumerState<_WalletList> {
           ),
           child: SyncIndicator.brief(
             stamp: _leastFresh(shown),
-            syncing: syncs.syncingAnyOf(shown.map((wallet) => wallet.id)),
+            // A first sync runs until its figure is read back, as on
+            // the card: the line never calls a wallet just synced
+            // "Never synced".
+            syncing:
+                syncs.syncingAnyOf(shown.map((wallet) => wallet.id)) ||
+                shown.any(
+                  (wallet) =>
+                      syncs.isFirstSync(wallet, refreshing: widget.refreshing),
+                ),
             failed: shown.any((wallet) => syncs.failureOf(wallet.id) != null),
           ),
         ),
@@ -384,8 +392,9 @@ class _WalletListState extends ConsumerState<_WalletList> {
   }
 
   /// The oldest sync among the wallets that have one: the date of the
-  /// least fresh figure on screen. A wallet that never synced says so
-  /// on its own card, with a dash or a failure.
+  /// least fresh figure on screen. A wallet that never synced has no
+  /// date to give: its card shows a dash while its first sync runs, and
+  /// says so when that sync failed.
   static SyncStamp? _leastFresh(List<WalletMeta> wallets) {
     SyncStamp? oldest;
     for (final wallet in wallets) {

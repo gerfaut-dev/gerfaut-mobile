@@ -924,6 +924,36 @@ void main() {
       expect(find.byIcon(LucideIcons.clockAlert), findsNothing);
     });
 
+    testWidgets('says syncing until a first sync is read back', (tester) async {
+      final bridge = returning(wallets: [makeMeta()]);
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      expect(find.text('Never synced'), findsOneWidget);
+
+      bridge.syncAllGate = Completer<void>();
+      await tester.tap(find.byTooltip('Sync'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Syncing…'), findsOneWidget);
+
+      // The sync ends; the list it fetched is still being read. The
+      // wallet has synced by now: the line must not say it never did.
+      bridge.wallets = [makeMeta(totalSats: 123456)];
+      bridge.syncedIds.add('w1');
+      final reading = Completer<void>();
+      bridge.walletsGate = reading;
+      bridge.syncAllGate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Never synced'), findsNothing);
+      expect(find.text('Syncing…'), findsOneWidget);
+
+      reading.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Syncing…'), findsNothing);
+      expect(find.textContaining('Synced'), findsOneWidget);
+    });
+
     testWidgets('dates the least fresh of them', (tester) async {
       final bridge = FakeBridge(
         wallets: [
