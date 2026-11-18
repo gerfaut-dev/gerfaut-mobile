@@ -113,9 +113,8 @@ Future<String> removeWallet({required String id}) =>
 Future<String> renameWallet({required String id, required String name}) =>
     RustLib.instance.api.crateApiRenameWallet(id: id, name: name);
 
-/// Changes the glyph a wallet shows next to its name. `icon` is one of
-/// the serde names: `wallet`, `key`, `shield`, `map_pin`, `snowflake`,
-/// `landmark`, `piggy_bank`.
+/// Changes the glyph a wallet shows next to its name. `icon` is the
+/// serde name of one of the core's [`WalletIcon`] values.
 Future<String> setWalletIcon({required String id, required String icon}) =>
     RustLib.instance.api.crateApiSetWalletIcon(id: id, icon: icon);
 

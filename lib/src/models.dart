@@ -345,8 +345,9 @@ class SyncStamp {
 }
 
 /// The glyph a wallet shows next to its name, chosen by the user. The
-/// names are Lucide's, the set is the core's: both apps draw the same
-/// icon for the same value. Listed in the order the picker shows them.
+/// set and the identifiers are the core's, so both apps draw the same
+/// icon for the same value: seven symbols first, then the signing
+/// devices, listed in the order the picker shows them.
 enum WalletIcon {
   wallet('wallet', 'Wallet'),
   key('key', 'Key'),
@@ -354,7 +355,32 @@ enum WalletIcon {
   mapPin('map_pin', 'Pin'),
   snowflake('snowflake', 'Snowflake'),
   landmark('landmark', 'Landmark'),
-  piggyBank('piggy_bank', 'Piggy bank');
+  piggyBank('piggy_bank', 'Piggy bank'),
+  swivelKey('swivel_key', 'Swivel key'),
+  slimStick('slim_stick', 'Slim stick'),
+  usbStick('usb_stick', 'USB stick'),
+  twoButtonDevice('two_button_device', 'Two-button device'),
+  squareTouchscreen('square_touchscreen', 'Square touchscreen'),
+  wheelDevice('wheel_device', 'Scroll wheel device'),
+  pocketScreen('pocket_screen', 'Pocket screen'),
+  wideScreenBar('wide_screen_bar', 'Wide screen bar'),
+  curvedSlate('curved_slate', 'Curved slate'),
+  framedSlate('framed_slate', 'Framed slate'),
+  keypadBar('keypad_bar', 'Keypad bar'),
+  calculator('calculator', 'Calculator'),
+  keyboardDevice('keyboard_device', 'Keyboard device'),
+  touchPhone('touch_phone', 'Touch phone'),
+  airGappedPhone('air_gapped_phone', 'Air-gapped phone'),
+  screenCard('screen_card', 'Screen card'),
+  nfcCard('nfc_card', 'NFC card'),
+  chipCard('chip_card', 'Chip card'),
+  cardSet('card_set', 'Card set'),
+  deviceWithCards('device_with_cards', 'Device and cards'),
+  nfcPaddle('nfc_paddle', 'NFC paddle'),
+  fingerprintPebble('fingerprint_pebble', 'Fingerprint pebble'),
+  cameraStick('camera_stick', 'Camera stick'),
+  joystickBoard('joystick_board', 'Joystick board'),
+  scannerBoard('scanner_board', 'Scanner board');
 
   const WalletIcon(this.id, this.label);
 

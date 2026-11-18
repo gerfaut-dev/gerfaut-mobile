@@ -355,18 +355,21 @@ void main() {
         tester.widget<BottomSheet>(find.byType(BottomSheet)).shape,
         isNull,
       );
-      // Its content stands on the bar, not under it.
-      final padding = tester.widget<Padding>(
-        find
-            .descendant(
-              of: find.byType(WalletIconPicker),
-              matching: find.byType(Padding),
-            )
-            .first,
+      // Scrolled to its end, the last tile stands on the bar, not
+      // under it.
+      final last = find.bySemanticsLabel(WalletIcon.values.last.label);
+      await tester.drag(
+        find.descendant(
+          of: find.byType(WalletIconPicker),
+          matching: find.byType(Scrollable),
+        ),
+        const Offset(0, -2000),
       );
+      await tester.pumpAndSettle();
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
       expect(
-        padding.padding.resolve(TextDirection.ltr).bottom,
-        48 + GerfautSpacing.md,
+        tester.getRect(last).bottom,
+        lessThanOrEqualTo(screen.height - 48 - GerfautSpacing.md),
       );
     });
 

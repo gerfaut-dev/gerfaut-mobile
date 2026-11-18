@@ -317,9 +317,8 @@ pub async fn rename_wallet(id: String, name: String) -> String {
     }
 }
 
-/// Changes the glyph a wallet shows next to its name. `icon` is one of
-/// the serde names: `wallet`, `key`, `shield`, `map_pin`, `snowflake`,
-/// `landmark`, `piggy_bank`.
+/// Changes the glyph a wallet shows next to its name. `icon` is the
+/// serde name of one of the core's [`WalletIcon`] values.
 pub async fn set_wallet_icon(id: String, icon: String) -> String {
     let manager = try_json!(manager());
     let icon: WalletIcon = try_json!(parse_variant(&icon, "wallet icon"));

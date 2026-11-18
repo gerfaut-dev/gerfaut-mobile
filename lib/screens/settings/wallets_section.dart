@@ -614,8 +614,8 @@ class _WalletRow extends StatelessWidget {
                 padding: EdgeInsets.only(
                   top: renaming ? (GerfautTouch.target - IconChip.side) / 2 : 2,
                 ),
-                child: IconChip(
-                  icon: walletGlyph(wallet.icon),
+                child: IconChip.glyph(
+                  glyph: WalletGlyph(wallet.icon),
                   ink: tokens.textMuted,
                   fill: tokens.surfaceSunken,
                 ),

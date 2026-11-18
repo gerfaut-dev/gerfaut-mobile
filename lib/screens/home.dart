@@ -542,8 +542,8 @@ class _WalletCard extends StatelessWidget {
                       // app opens with: what tells two cards apart
                       // before their names are read. Its ink stays
                       // neutral, the accent is for what can be acted on.
-                      IconChip(
-                        icon: walletGlyph(wallet.icon),
+                      IconChip.glyph(
+                        glyph: WalletGlyph(wallet.icon),
                         ink: tokens.textMuted,
                         fill: tokens.surfaceSunken,
                       ),
