@@ -5,7 +5,10 @@
 # Manual runs, even from a tag, build the same APKs and upload them as
 # workflow artifacts only, and so does the weekly run on main: a build
 # broken between two tags shows within the week rather than on release
-# day.
+# day. So does a pull request that changes what Gradle or pub resolve, or
+# the build itself: a new plugin brings Gradle modules that
+# reproducible/verification-metadata.xml must list, and this is the only
+# build that checks them.
 #
 # The APKs come out of the pinned container of `reproducible/`. The
 # signing key never comes near CI: a runner executes code this repository
@@ -20,6 +23,16 @@ name: Release
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'android/**'
+      - 'rust/**'
+      - 'rust_builder/**'
+      - 'reproducible/**'
+      - '.github/core-on-main.sh'
+      - '.github/workflows/release.yml'
   # Mondays at 04:17 UTC, on main.
   schedule:
     - cron: '17 4 * * 1'
@@ -27,6 +40,12 @@ on:
 
 permissions:
   contents: read
+
+# A newer push to a pull request replaces its build; a tag, the weekly
+# run and a manual run are never cut short.
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   apk:

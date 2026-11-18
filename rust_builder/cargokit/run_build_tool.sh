@@ -85,9 +85,17 @@ if [ -f "$PACKAGE_HASH_FILE" ]; then
     fi
 fi
 
+# A build with no network sets CARGOKIT_PUB_OFFLINE=1: pub then takes the
+# packages from its cache, and does not try to reach pub.dev for their
+# security advisories, which fails without a network.
+PUB_GET=("$DART" pub get --enforce-lockfile --no-precompile)
+if [ "${CARGOKIT_PUB_OFFLINE:-}" = 1 ]; then
+  PUB_GET+=(--offline)
+fi
+
 # Run pub get if needed.
 if [ ! -f "$PACKAGE_HASH_FILE" ]; then
-    "$DART" pub get --enforce-lockfile --no-precompile
+    "${PUB_GET[@]}"
     "$DART" compile kernel bin/build_tool_runner.dart
     echo "$PACKAGE_HASH" > "$PACKAGE_HASH_FILE"
 fi
@@ -105,7 +113,7 @@ exit_code=$?
 
 # 253 means invalid snapshot version.
 if [ $exit_code == 253 ]; then
-  "$DART" pub get --enforce-lockfile --no-precompile
+  "${PUB_GET[@]}"
   "$DART" compile kernel bin/build_tool_runner.dart
   "$DART" bin/build_tool_runner.dill "$@"
   exit_code=$?
