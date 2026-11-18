@@ -42,8 +42,12 @@ class StrokeGlyph extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = IconTheme.of(context);
     final side = size ?? theme.size ?? box;
-    final tint =
+    final base =
         color ?? theme.color ?? DefaultTextStyle.of(context).style.color;
+    // Dimmed with the theme's opacity, as [Icon] is: a drawn glyph in a
+    // faded row fades with its Lucide neighbours.
+    final opacity = theme.opacity ?? 1;
+    final tint = base?.withValues(alpha: base.a * opacity);
     // Sized and centred the way [Icon] is, so a parent that forces a
     // larger box gets a glyph of the asked size in its middle rather
     // than one stretched to fill it.

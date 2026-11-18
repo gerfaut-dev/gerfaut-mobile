@@ -17,9 +17,11 @@ Widget framed(Widget child) {
 /// curves: what a bounds check has to hold to.
 Iterable<Offset> pointsOn(Path path) sync* {
   for (final metric in path.computeMetrics()) {
-    for (var at = 0.0; at <= metric.length; at += 0.1) {
+    for (var at = 0.0; at < metric.length; at += 0.1) {
       yield metric.getTangentForOffset(at)!.position;
     }
+    // The end of the stroke, which the steps may fall short of.
+    yield metric.getTangentForOffset(metric.length)!.position;
   }
 }
 
@@ -63,6 +65,52 @@ void main() {
     expect(
       tester.renderObject(find.byType(CustomPaint).last),
       paints..path(color: ink, strokeWidth: 1.5, style: PaintingStyle.stroke),
+    );
+  });
+
+  testWidgets('on a small phone, the sheet opens on the current icon', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 560);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      framed(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () =>
+                WalletIconPicker.show(context, current: WalletIcon.values.last),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final tile = tester.getRect(
+      find.bySemanticsLabel(WalletIcon.values.last.label),
+    );
+    expect(tile.top, greaterThanOrEqualTo(0));
+    expect(tile.bottom, lessThanOrEqualTo(560));
+  });
+
+  testWidgets('a drawn glyph fades with the icon theme, as Icon does', (
+    tester,
+  ) async {
+    const ink = Color(0xFF0E7490);
+    await tester.pumpWidget(
+      framed(
+        const IconTheme(
+          data: IconThemeData(color: ink, opacity: 0.5),
+          child: WalletGlyph(WalletIcon.nfcCard, size: 16),
+        ),
+      ),
+    );
+
+    expect(
+      tester.renderObject(find.byType(CustomPaint).last),
+      paints..path(color: ink.withValues(alpha: 0.5)),
     );
   });
 

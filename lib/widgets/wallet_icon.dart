@@ -279,16 +279,50 @@ class _IconSection extends StatelessWidget {
           runSpacing: GerfautSpacing.sm,
           children: [
             for (final icon in icons)
-              _IconTile(
-                icon: icon,
-                selected: icon == current,
-                onTap: () => onPick(icon),
-              ),
+              if (icon == current)
+                _InView(
+                  child: _IconTile(
+                    icon: icon,
+                    selected: true,
+                    onTap: () => onPick(icon),
+                  ),
+                )
+              else
+                _IconTile(
+                  icon: icon,
+                  selected: false,
+                  onTap: () => onPick(icon),
+                ),
           ],
         ),
       ],
     );
   }
+}
+
+/// Scrolls its child into view once the sheet has opened: the current
+/// icon may sit past the fold on a small phone, and the sheet opens at
+/// its top.
+class _InView extends StatefulWidget {
+  const _InView({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_InView> createState() => _InViewState();
+}
+
+class _InViewState extends State<_InView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context, alignment: 0.5);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// One choice of the grid. The outline says which one is on, and so
