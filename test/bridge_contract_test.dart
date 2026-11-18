@@ -8,7 +8,9 @@
 //
 // The list of types is this test's, not the folder's: a type the core
 // starts to write fails here until it is given a decoder or a reason
-// to stay out, and a type it stops writing fails too.
+// to stay out, and a type it stops writing fails too. Taking a key the
+// core always sends out of a case must fail the decode, but for the keys
+// `_lenient` lists.
 
 import 'dart:collection';
 import 'dart:convert';
@@ -30,6 +32,10 @@ import 'fakes.dart' show kPreferences, kPriceTable;
 class _Reads {
   final Set<String> held = {};
   final Set<String> absent = {};
+
+  /// The objects a decoder walked key by key, rather than asked for the
+  /// keys it knows: their keys are data, not part of the shape.
+  final Set<String> walked = {};
 }
 
 String _join(String path, String key) => path.isEmpty ? key : '$path.$key';
@@ -61,7 +67,10 @@ class _TrackedMap extends MapBase<String, dynamic> {
   }
 
   @override
-  Iterable<String> get keys => _map.keys;
+  Iterable<String> get keys {
+    _reads.walked.add(_path);
+    return _map.keys;
+  }
 
   @override
   void operator []=(String key, dynamic value) =>
@@ -485,6 +494,48 @@ const Map<String, String> _ignored = {
   'WalletMeta.labels': 'no screen of this app shows the labels of a wallet',
 };
 
+/// The keys the core sends in every reference case, and that a decoder of
+/// this app reads as a default or as nothing when they are missing, as
+/// `Type: key key`. Each is a silent failure waiting for a core that stops
+/// sending it: the key it is read from still exists, so nothing above
+/// fails, and the screen shows the default. This is a ledger, not a
+/// permission: the check below fails when a key joins it, and when one
+/// leaves it, so a decoder made strict takes its line out.
+const Map<String, String> _lenient = {
+  'AddressList': 'truncated',
+  'AppLock': 'biometric',
+  'BackupPreview': 'backends electrum_hosts',
+  'LeftOut': 'reason limits own_node',
+  'LiveEvent': 'stage message kind state transport server watched_scripts pushed_scripts left_out_scripts left_out_wallets wallets server_software left_out',
+  'LiveTx': 'stage',
+  'Notice': 'kind',
+  'ParsedInput': 'script_options derivation_editable',
+  'PolicyKey': 'fingerprint',
+  'PublicServer': 'self_signed',
+  'QrProgress': 'warnings',
+  'Remedy': 'limits settings',
+  'Settings': 'backends gap_limit app_prefs electrum_certs tor',
+  'SyncFailure': 'kind',
+  'SyncReport': 'new_txs confirmed_txs',
+  'TorRoute': 'via',
+  'TorSettings': 'mode',
+  'TorStatus': 'mode socks_proxy running bootstrapped bootstrap_percent embedded_available system_socks_trusted',
+  'TxExtras': 'size_bytes vsize weight_wu version locktime rbf_signaled segwit taproot is_coinbase sigops raw_hex',
+  'TxInputPreview': 'value_sats address',
+  'TxIo': 'change',
+  'TxOutputPreview': 'change',
+  'TxPreview': 'fee_sats fee_rate_sat_vb warnings',
+  'TxWarning': 'severity blocking',
+  'UtxoInfo': 'address',
+  'WalletCoverage': 'coverage watched_scripts left_out_scripts refused_scripts',
+  'WalletMeta': 'icon scan_gap',
+  'WalletSnapshot': 'truncated',
+  'WalletSync': 'kind',
+  'WatchLimits': 'per_wallet total',
+  'WatchLimitsChoice': 'any own_node',
+  'WatchStatus': 'state watched_scripts pushed_scripts left_out_scripts left_out_wallets wallets',
+};
+
 // --- the checks ----------------------------------------------------------
 
 /// The key sets of the cases of [type]: what an object of it looks like.
@@ -711,6 +762,129 @@ class _Check {
   }
 }
 
+// --- a key the core sends and a decoder cannot do without ---------------------
+
+/// Where one key sits in a reference case: the steps from the root to
+/// the object that holds it (a key, or an index into a list), the path
+/// of that object as [_Reads] spells it, and the key.
+typedef _Slot = ({List<Object> steps, String parent, String key});
+
+/// Calls [visit] on every key of every object in [value].
+void _eachSlot(
+  dynamic value,
+  List<Object> steps,
+  String path,
+  void Function(_Slot slot, Map<String, dynamic> object) visit,
+) {
+  if (value is Map<String, dynamic>) {
+    for (final entry in value.entries) {
+      visit((steps: steps, parent: path, key: entry.key), value);
+      _eachSlot(
+        entry.value,
+        [...steps, entry.key],
+        _join(path, entry.key),
+        visit,
+      );
+    }
+  } else if (value is List) {
+    for (var i = 0; i < value.length; i++) {
+      _eachSlot(value[i], [...steps, i], '$path[]', visit);
+    }
+  }
+}
+
+/// A copy of [value] without the key at [slot].
+dynamic _without(dynamic value, _Slot slot) {
+  final copy = jsonDecode(jsonEncode(value));
+  dynamic at = copy;
+  for (final step in slot.steps) {
+    at = at[step];
+  }
+  (at as Map<String, dynamic>).remove(slot.key);
+  return copy;
+}
+
+/// The keys of a tagged object that say which variant it is.
+const List<String> _tags = ['type', 'state', 'kind', 'stage', 'mode'];
+
+/// What the core says, in the file of [type], of the keys it may leave
+/// empty: a key it writes as null somewhere, or leaves out of an object
+/// of the same place and the same variant, is one a decoder has to do
+/// without.
+class _Emptiness {
+  _Emptiness(String type) {
+    for (final value in coreCases(type).values) {
+      _eachSlot(value, [], '', (slot, object) {
+        final place = _place(slot.parent, object);
+        keysAt.putIfAbsent(place, () => {}).add(_shape(object));
+        if (object[slot.key] == null) nulls.add(_join(slot.parent, slot.key));
+      });
+    }
+  }
+
+  /// Where an object sits, and which variant it is: the path of its
+  /// parent, then the value of the first tag it carries.
+  static String _place(String path, Map<String, dynamic> object) {
+    for (final tag in _tags) {
+      if (object[tag] is String) return '$path|$tag=${object[tag]}';
+    }
+    return path;
+  }
+
+  final Map<String, Set<String>> keysAt = {};
+  final Set<String> nulls = {};
+
+  bool mayBeMissing(_Slot slot, Map<String, dynamic> object) {
+    if (nulls.contains(_join(slot.parent, slot.key))) return true;
+    final shapes = keysAt[_place(slot.parent, object)] ?? const {};
+    return shapes.any((shape) => !shape.split(',').contains(slot.key));
+  }
+}
+
+/// The keys a decoder takes the absence of without a word, though the
+/// core always sends them: `Type.path` of each, `[]` standing for every
+/// item of a list. A key the core sends null somewhere, or leaves out of
+/// an object of the same shape, is not one: the core itself says it may
+/// be missing.
+({Map<String, String> silent, int tried}) _silentAbsences() {
+  final found = <String, String>{};
+  var tried = 0;
+  for (final MapEntry(key: type, value: entry) in _contract.entries) {
+    if (entry is! _Decoded) continue;
+    _Emptiness? empty;
+    coreCases(type).forEach((label, value) {
+      if (value is! Map<String, dynamic>) return;
+      final reads = _Reads();
+      try {
+        entry.decode(_TrackedMap(value, '', reads), jsonEncode(value));
+      } catch (_) {
+        return;
+      }
+      empty ??= _Emptiness(type);
+      _eachSlot(value, [], '', (slot, object) {
+        if (slot.steps.isNotEmpty ||
+            object[slot.key] == null ||
+            reads.walked.contains(slot.parent) ||
+            !reads.held.contains(_join(slot.parent, slot.key))) {
+          return;
+        }
+        if (empty!.mayBeMissing(slot, object)) return;
+        tried++;
+        try {
+          // A null is the decoder saying it knows no such thing.
+          if (entry.decode(_without(value, slot), jsonEncode(value)) == null) {
+            return;
+          }
+        } catch (_) {
+          return;
+        }
+        found.putIfAbsent('$type.${_join(slot.parent, slot.key)}', () => label);
+      });
+    });
+  }
+  return (silent: found, tried: tried);
+}
+
 // --- the failures this app tells apart ------------------------------------
 
 /// The failure codes the code of this app compares, by file: every
@@ -887,6 +1061,29 @@ void main() {
       _ignored.keys.where((id) => !check.ignoredUsed.contains(id)).toList(),
       isEmpty,
       reason: '_ignored names keys the core no longer sends',
+    );
+  });
+
+  test('a decoder does not read a key the core always sends as a default', () {
+    final (:silent, :tried) = _silentAbsences();
+    // A scan that tried nothing would pass.
+    expect(tried, greaterThan(300), reason: 'keys taken out one by one');
+    final known = {
+      for (final MapEntry(key: type, value: keys) in _lenient.entries)
+        for (final key in keys.split(' ')) '$type.$key',
+    };
+    expect(
+      silent.keys.toSet().difference(known).toList()..sort(),
+      isEmpty,
+      reason:
+          'decoders that read a missing key as a default or as nothing, '
+          'though the core always sends it: make them throw, or say why '
+          'the key may be missing',
+    );
+    expect(
+      known.difference(silent.keys.toSet()).toList()..sort(),
+      isEmpty,
+      reason: 'keys of _lenient that no decoder reads as a default any more',
     );
   });
 }
