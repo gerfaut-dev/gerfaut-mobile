@@ -647,13 +647,22 @@ final class WalletSyncFailed extends WalletSyncState {
 /// Where the sync of every wallet stands, and the sync of every wallet
 /// this app runs, when one runs.
 class WalletSyncs {
-  const WalletSyncs({this.wallets = const {}, this.syncingAll});
+  const WalletSyncs({
+    this.wallets = const {},
+    this.syncingAll,
+    this.syncedAllAt = const {},
+  });
 
   /// By wallet id; a wallet not in it is idle.
   final Map<String, WalletSyncState> wallets;
 
   /// The ticket of the sync of every wallet this app runs, or null.
   final int? syncingAll;
+
+  /// When the last sync of every wallet of each network ended, whoever
+  /// asked for it and whatever came of it; a network not in it had
+  /// none since the app started.
+  final Map<Network, DateTime> syncedAllAt;
 
   WalletSyncState of(String walletId) =>
       wallets[walletId] ?? const WalletSyncIdle();
@@ -694,9 +703,11 @@ class WalletSyncs {
   WalletSyncs _with(
     Map<String, WalletSyncState> changed, {
     int? Function()? syncingAll,
+    Map<Network, DateTime>? syncedAllAt,
   }) => WalletSyncs(
     wallets: {...wallets, ...changed},
     syncingAll: syncingAll == null ? this.syncingAll : syncingAll(),
+    syncedAllAt: syncedAllAt ?? this.syncedAllAt,
   );
 }
 
@@ -731,13 +742,16 @@ final class SyncAllStarted extends SyncChange {
   final int ticket;
 }
 
-/// The answer of the sync of every wallet started under [ticket]: for
-/// each wallet it synced, its failure in the screens' words, or null.
+/// The answer of the sync of every wallet of [network] started under
+/// [ticket], heard [at]: for each wallet it synced, its failure in the
+/// screens' words, or null.
 final class SyncAllEnded extends SyncChange {
-  const SyncAllEnded(this.ticket, this.outcomes);
+  const SyncAllEnded(this.ticket, this.outcomes, this.network, this.at);
 
   final int ticket;
   final Map<String, String?> outcomes;
+  final Network network;
+  final DateTime at;
 }
 
 /// The core says a sync of the wallet runs.
@@ -803,12 +817,21 @@ WalletSyncs nextSyncs(WalletSyncs syncs, SyncChange change) {
     case SyncAllStarted(:final ticket):
       if (syncs.syncingAll != null) return syncs;
       return syncs._with(const {}, syncingAll: () => ticket);
-    case SyncAllEnded(:final ticket, :final outcomes):
+    case SyncAllEnded(
+      :final ticket,
+      :final outcomes,
+      :final network,
+      :final at,
+    ):
       if (syncs.syncingAll != ticket) return syncs;
-      return syncs._with({
-        for (final MapEntry(key: id, value: failure) in outcomes.entries)
-          if (syncs.of(id) is! WalletSyncing) id: settled(failure),
-      }, syncingAll: () => null);
+      return syncs._with(
+        {
+          for (final MapEntry(key: id, value: failure) in outcomes.entries)
+            if (syncs.of(id) is! WalletSyncing) id: settled(failure),
+        },
+        syncingAll: () => null,
+        syncedAllAt: {...syncs.syncedAllAt, network: at},
+      );
     case CoreSyncStarted(:final walletId):
       return syncs._with({
         walletId: WalletSyncing(previousFailure: syncs.failureOf(walletId)),
@@ -843,19 +866,14 @@ SyncChange _toldBy(WalletSync told) => switch (told.state) {
 class SyncController extends Notifier<WalletSyncs> {
   SyncController({this.clock = DateTime.now});
 
-  /// What the syncs of every wallet are timed with. Tests move it.
+  /// What the end of a sync of every wallet is timed with. Tests move
+  /// it.
   final DateTime Function() clock;
 
   StreamSubscription<WalletSync>? _changes;
 
   /// The ticket of the last sync this app started.
   int _tickets = 0;
-
-  /// When the last sync of every wallet began, whoever asked for it
-  /// and whatever came of it; null before the first. A sync of every
-  /// wallet refused because one already runs is not one.
-  DateTime? get lastSyncAllStarted => _lastSyncAllStarted;
-  DateTime? _lastSyncAllStarted;
 
   @override
   WalletSyncs build() {
@@ -982,7 +1000,6 @@ class SyncController extends Notifier<WalletSyncs> {
   /// runs.
   Future<SyncAllReport?> syncAll(Network network) async {
     if (state.syncingAll != null) return null;
-    _lastSyncAllStarted = clock();
     final ticket = ++_tickets;
     _apply(SyncAllStarted(ticket));
     var outcomes = const <String, String?>{};
@@ -996,7 +1013,7 @@ class SyncController extends Notifier<WalletSyncs> {
       await ref.read(syncAnnouncerProvider).announce(report.reports);
       return report;
     } finally {
-      _apply(SyncAllEnded(ticket, outcomes));
+      _apply(SyncAllEnded(ticket, outcomes, network, clock()));
       _invalidateWallet(null);
     }
   }

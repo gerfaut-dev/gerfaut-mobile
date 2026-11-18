@@ -14,10 +14,8 @@ import '../theme/tokens.dart';
 const Duration syncStaleAfter = Duration(minutes: 30);
 
 /// Whether [stamp] is older than [syncStaleAfter].
-bool syncIsStale(SyncStamp stamp, {DateTime? now}) {
-  final seconds = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
-  return seconds - stamp.at >= syncStaleAfter.inSeconds;
-}
+bool syncIsStale(SyncStamp stamp, {DateTime? now}) =>
+    stamp.olderThan(syncStaleAfter, now: now ?? DateTime.now());
 
 /// Data freshness, always visible. While syncing, the last known sync
 /// stays on screen, never a spinner alone, never a shimmer. A failed

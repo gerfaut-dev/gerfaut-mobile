@@ -336,6 +336,12 @@ class SyncStamp {
   final int at;
   final int tipHeight;
   final String backend;
+
+  /// Whether this sync is [span] old or more at [now]. A stamp ahead of
+  /// [now] counts by how far ahead it is: a device clock set back since
+  /// must not keep a sync young for as long as it was set back.
+  bool olderThan(Duration span, {required DateTime now}) =>
+      (now.millisecondsSinceEpoch ~/ 1000 - at).abs() >= span.inSeconds;
 }
 
 /// The glyph a wallet shows next to its name, chosen by the user. The
