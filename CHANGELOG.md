@@ -8,11 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The home screen says when its wallets last synced, on a line above the list, such as "Synced 2 min ago · mempool.space". With several wallets, it dates the one synced longest ago. After 24 hours the line turns amber behind a clock, and after a failed sync it reads "Sync failed · last sync 2 min ago". On a wallet's page, the line turns amber after 24 hours too.
 - Gerfaut now runs on iPhone. Live watch, the calculator disguise, home-screen widgets and Broadcast stay on Android. On iOS, background checks run when the system allows it, never more often than the cadence you choose, and stop once you swipe Gerfaut away. The app doesn't ask GitHub for new versions there either: TestFlight and the App Store deliver them.
 - On a wallet's page, the wallet's icon sits next to its name. Tap the icon to choose another one, without going through the Wallets settings.
 
 ### Changed
 
+- On the Policy page, the pill of a path under a relative lock keeps to the count, such as "1 of 3 coins unlocked". How long the next coin waits stays on the "Next coin" line, which reads "known after the first sync" until the wallet has synced once. Coins one block away from unlocking get a line of their own, such as "1 waiting for a block". The pill used to say all of it at once, often on 2 lines.
 - On a wide window, like a tablet or the inner display of a foldable, each screen keeps its content 640 points wide and centred. Rows and buttons no longer run from one edge to the other. Phones held upright lay out as before.
 - The iPhone app is built with the iOS 27.1 SDK, so it fills the whole display of an iPhone Duo instead of a phone-sized window in the middle.
 - When you move through the app with a keyboard, buttons, choice lists, menus, switches and the address chip show a 2 px focus ring. Tooltips now use the app's own colours.
@@ -61,8 +63,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A status pill whose text takes 2 lines, such as a coin count on the Policy page, keeps the rounded corners of a one-line pill, and its icon sits by the first line. It used to swell into an oval.
 - In Add a wallet, what Gerfaut refuses, such as a private key, is written in the colour of the text beside a warning icon, as on the Broadcast screen. It used to look like the grey hint under the field.
 - While a wallet syncs for the first time, its page shows a dash in place of the balance, as on the desktop app. Its lists say "Syncing…" where they used to say the wallet had no history, and the card no longer says "Not synced yet." above "Syncing…".
+- On the home screen, the card of a wallet that syncs for the first time shows the same dash in place of its balance, where it used to show 0. A screen reader says "Syncing…". If that sync failed, the dash comes back while Gerfaut tries again, and the card keeps its "Sync failed" line.
+- On the balance widget, a wallet that syncs for the first time shows the dash too, and the total adds up the other wallets. When every wallet is in its first sync, the total is a dash as well, and the balance and network widgets say "Syncing…" where they said "Not synced yet".
 - On a transaction's page and in the Broadcast preview, an OP_RETURN message too long for its row is cut in the middle, so both of its ends show. It used to lose its end behind "…".
 - An OP_RETURN message cut on an emoji keeps the emoji whole. It used to show a broken character.
+- In the dark theme, the square behind the icon of an OP_RETURN output, on a transaction's page and in the Broadcast preview, has a faint amber tint, as on the desktop app. It used to take the colour of the card and disappear into it.
 - In the dark theme, a confirmation such as "Copied" shows in a dark box with light text and a thin edge, as on the desktop app. It used to be a light box.
 
 ### Security

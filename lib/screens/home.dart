@@ -21,6 +21,7 @@ import '../widgets/reorder.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/sync_button.dart';
 import '../widgets/update_notice.dart';
+import '../widgets/sync_indicator.dart';
 import '../widgets/wallet_icon.dart';
 import 'add_wallet.dart';
 import 'broadcast.dart';
@@ -195,6 +196,7 @@ class HomeScreen extends ConsumerWidget {
                     ),
                   (_, AsyncValue(:final value?)) => _WalletList(
                     wallets: value,
+                    refreshing: wallets.isLoading,
                     onRefresh: () async {
                       if (network == null) return;
                       final report = await sync.syncAll(network);
@@ -250,10 +252,18 @@ class HomeScreen extends ConsumerWidget {
 /// way; only this network's wallets are sent, so another network's keep
 /// their slots.
 class _WalletList extends ConsumerStatefulWidget {
-  const _WalletList({required this.wallets, required this.onRefresh});
+  const _WalletList({
+    required this.wallets,
+    required this.onRefresh,
+    this.refreshing = false,
+  });
 
   final List<WalletMeta> wallets;
   final Future<void> Function() onRefresh;
+
+  /// The list is being read again: after a sync, the one shown still
+  /// knows of none until the new one lands.
+  final bool refreshing;
 
   @override
   ConsumerState<_WalletList> createState() => _WalletListState();
@@ -349,6 +359,60 @@ class _WalletListState extends ConsumerState<_WalletList> {
     // the way out alone: a "Try again" with nothing left to try would
     // do nothing, and a note that simply vanished would say less.
     final stale = refused != null && !_covers(refused.ids);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // When the figures below were last read, said once for the list
+        // and always: a balance with no date passes for today's. It
+        // dates the least fresh of them, since one line speaks for all.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            GerfautSpacing.md,
+            GerfautSpacing.sm,
+            GerfautSpacing.md,
+            0,
+          ),
+          child: SyncIndicator.brief(
+            stamp: _leastFresh(shown),
+            // A first sync runs until its figure is read back, as on
+            // the card: the line never calls a wallet just synced
+            // "Never synced".
+            syncing:
+                syncs.syncingAnyOf(shown.map((wallet) => wallet.id)) ||
+                shown.any(
+                  (wallet) =>
+                      syncs.isFirstSync(wallet, refreshing: widget.refreshing),
+                ),
+            failed: shown.any((wallet) => syncs.failureOf(wallet.id) != null),
+          ),
+        ),
+        Expanded(child: _list(context, shown, syncs, refused, stale)),
+      ],
+    );
+  }
+
+  /// The oldest sync among the wallets that have one: the date of the
+  /// least fresh figure on screen. A wallet that never synced has no
+  /// date to give: its card shows a dash while its first sync runs, and
+  /// says so when that sync failed.
+  static SyncStamp? _leastFresh(List<WalletMeta> wallets) {
+    SyncStamp? oldest;
+    for (final wallet in wallets) {
+      final stamp = wallet.lastSync;
+      if (stamp != null && (oldest == null || stamp.at < oldest.at)) {
+        oldest = stamp;
+      }
+    }
+    return oldest;
+  }
+
+  Widget _list(
+    BuildContext context,
+    List<WalletMeta> shown,
+    WalletSyncs syncs,
+    ({List<String> ids, String reason})? refused,
+    bool stale,
+  ) {
     return RefreshIndicator(
       onRefresh: widget.onRefresh,
       child: ReorderableListView.builder(
@@ -398,6 +462,7 @@ class _WalletListState extends ConsumerState<_WalletList> {
             child: _WalletCard(
               wallet: wallet,
               error: syncs.failureOf(wallet.id),
+              unknown: syncs.isFirstSync(wallet, refreshing: widget.refreshing),
               // How much of it Live follows, only while Live runs and
               // cannot follow everything.
               coverage: ref.watch(walletCoverageProvider(wallet.id)),
@@ -431,10 +496,15 @@ class _WalletCard extends StatelessWidget {
     required this.onTap,
     this.error,
     this.coverage,
+    this.unknown = false,
   });
 
   final WalletMeta wallet;
   final VoidCallback onTap;
+
+  /// The wallet's first sync is under way: its zero is no answer, and a
+  /// dash stands in its place, saying "Syncing…" to a screen reader.
+  final bool unknown;
 
   /// How much of the wallet Live follows, while Live cannot follow
   /// every wallet whole; null otherwise, and then nothing is said.
@@ -498,6 +568,7 @@ class _WalletCard extends StatelessWidget {
                   BalanceAmount(
                     sats: wallet.cachedBalance.total,
                     network: wallet.network,
+                    unknown: unknown,
                   ),
                   if (coverage != null) ...[
                     const SizedBox(height: GerfautSpacing.sm),

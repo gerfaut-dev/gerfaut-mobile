@@ -16,10 +16,12 @@ import 'package:gerfaut/src/live.dart';
 import 'package:gerfaut/src/notifications.dart';
 import 'package:gerfaut/src/vault_key.dart';
 import 'package:gerfaut/theme/tokens.dart';
+import 'package:gerfaut/widgets/amounts.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout, kPressTimeout;
 import 'package:gerfaut/widgets/brand.dart';
 import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/notice.dart';
+import 'package:gerfaut/widgets/sync_indicator.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'fakes.dart';
@@ -477,10 +479,21 @@ void main() {
       find.textContaining('0.00123456', findRichText: true),
       findsOneWidget,
     );
-    // The freshness line lives on the wallet's own page: a whole row per
-    // card for an answer nobody looks for while scanning the list.
-    expect(find.textContaining('Synced'), findsNothing);
-    expect(find.textContaining('mempool.space'), findsNothing);
+    // The date of the figures is said once, above the list: a whole row
+    // per card for it would crowd the one thing the list is scanned for.
+    final card = find.ancestor(
+      of: find.text('Cold storage'),
+      matching: find.byType(InkWell),
+    );
+    expect(
+      find.descendant(of: card, matching: find.textContaining('Synced')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: card, matching: find.textContaining('mempool')),
+      findsNothing,
+    );
+    expect(find.textContaining('Synced'), findsOneWidget);
     expect(find.text('Never synced'), findsNothing);
   });
 
@@ -709,9 +722,10 @@ void main() {
 
     // The one thing that contradicts the figure above it: a stale
     // balance stated as fact is a lie. Amber, one line, reason on tap.
-    expect(find.text('Sync failed'), findsOneWidget);
-    expect(find.byIcon(LucideIcons.triangleAlert), findsOneWidget);
-    final warning = tester.widget<Text>(find.text('Sync failed'));
+    // Twice: once for the list, above it, and on the card it is true of.
+    expect(find.text('Sync failed'), findsNWidgets(2));
+    expect(find.byIcon(LucideIcons.triangleAlert), findsNWidgets(2));
+    final warning = tester.widget<Text>(find.text('Sync failed').last);
     expect(warning.style?.color, GerfautTokens.light.pending);
     expect(
       find.textContaining('0.00123456', findRichText: true),
@@ -720,10 +734,144 @@ void main() {
 
     // A tap on the line shows the reason and leaves the card where it
     // is: a hold is the card's own gesture, the one that lifts it.
-    await tester.tap(find.text('Sync failed'));
+    await tester.tap(find.text('Sync failed').last);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('mempool.space: timed out'), findsOneWidget);
     expect(find.byType(WalletHomeScreen), findsNothing);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a card in its first sync shows a dash until the sync is '
+      'read back', (tester) async {
+    final semantics = tester.ensureSemantics();
+    const stamp = SyncStamp(
+      at: 1755000000,
+      tipHeight: 100,
+      backend: 'mempool.space',
+    );
+    final spending = makeMeta(
+      id: 'w2',
+      name: 'Spending',
+      totalSats: 5000,
+      lastSync: stamp,
+    );
+    final bridge = returning(wallets: [makeMeta(), spending]);
+    await tester.pumpWidget(app(bridge));
+    await tester.pumpAndSettle();
+    final zero = find.textContaining('0.00000000', findRichText: true);
+    // Never synced, and nothing runs: the zero stands, as before.
+    expect(zero, findsOneWidget);
+    expect(find.text('—'), findsNothing);
+
+    bridge.syncAllGate = Completer<void>();
+    await tester.tap(find.byTooltip('Sync'));
+    await tester.pump();
+    await tester.pump();
+
+    // As on the wallet's page and the desktop rail: a dash, no zero.
+    expect(find.text('—'), findsOneWidget);
+    expect(zero, findsNothing);
+    // A wallet that has synced before keeps its figure.
+    expect(
+      find.textContaining('0.00005000', findRichText: true),
+      findsOneWidget,
+    );
+    // Nothing beside the dash says why: it says it itself.
+    final said = tester.getSemantics(find.text('—')).label;
+    expect(said, contains('Syncing…'));
+    expect(said, isNot(contains('—')));
+
+    // Hidden balances stay hidden, dash or not.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(Scaffold).first),
+    );
+    container.read(maskedProvider.notifier).toggle();
+    await tester.pump();
+    expect(find.text('—'), findsNothing);
+    expect(findMasked(), findsNWidgets(2));
+    container.read(maskedProvider.notifier).toggle();
+    await tester.pump();
+
+    // The sync ends; the list it fetched is still being read.
+    bridge.wallets = [makeMeta(totalSats: 123456), spending];
+    bridge.syncedIds.add('w1');
+    final reading = Completer<void>();
+    bridge.walletsGate = reading;
+    bridge.syncAllGate!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('—'), findsOneWidget);
+    expect(zero, findsNothing);
+
+    reading.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('—'), findsNothing);
+    expect(
+      find.textContaining('0.00123456', findRichText: true),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('with fiat values on, the dash keeps the height of the figure', (
+    tester,
+  ) async {
+    final bridge = returning(wallets: [makeMeta()]);
+    await tester.pumpWidget(app(bridge));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(Scaffold).first),
+    );
+    container.read(fiatEnabledProvider.notifier).set(true);
+    await tester.pumpAndSettle();
+    expect(await container.read(priceProvider.future), isNotNull);
+    await tester.pumpAndSettle();
+    final known = tester.getSize(find.byType(BalanceAmount)).height;
+
+    // The card must not grow by a line when the figure lands: what is
+    // under it would move, perhaps under a finger.
+    bridge.syncAllGate = Completer<void>();
+    await tester.tap(find.byTooltip('Sync'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('—'), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(BalanceAmount)).height,
+      closeTo(known, 0.01),
+    );
+
+    bridge.syncAllGate!.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a failed first sync tried again shows the dash on the card, '
+      'and still says it failed', (tester) async {
+    final bridge = returning(wallets: [makeMeta()]);
+    bridge.onSyncAll = (_) => const SyncAllReport(
+      reports: [],
+      failures: [
+        SyncFailure(walletId: 'w1', message: 'mempool.space: timed out'),
+      ],
+    );
+    await tester.pumpWidget(app(bridge));
+    await tester.pumpAndSettle();
+    final zero = find.textContaining('0.00000000', findRichText: true);
+    expect(find.text('Sync failed'), findsNWidgets(2));
+    expect(zero, findsOneWidget);
+
+    // Nothing has been fetched yet: the zero goes while the sync runs
+    // again, and the line that says the last one failed stays.
+    bridge.syncAllGate = Completer<void>();
+    await tester.tap(find.byTooltip('Sync'));
+    await tester.pump();
+    await tester.pump();
+    // On the card only: above the list, the line says the sync runs.
+    expect(find.text('Sync failed'), findsOneWidget);
+    expect(find.text('Syncing…'), findsOneWidget);
+    expect(zero, findsNothing);
+    expect(find.text('—'), findsOneWidget);
+
+    bridge.syncAllGate!.complete();
     await tester.pumpAndSettle();
   });
 
@@ -746,11 +894,142 @@ void main() {
     await tester.pumpWidget(app(bridge));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Sync failed'));
+    await tester.tap(find.text('Sync failed').last);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text(falseProofMessage), findsOneWidget);
     expect(find.textContaining('electrum.example.org'), findsNothing);
     await tester.pumpAndSettle();
+  });
+
+  group('the date of the figures, above the list', () {
+    SyncStamp ago(Duration age) => SyncStamp(
+      at: DateTime.now().millisecondsSinceEpoch ~/ 1000 - age.inSeconds,
+      tipHeight: 100,
+      backend: 'mempool.space',
+    );
+
+    testWidgets('says when the wallets last synced', (tester) async {
+      final bridge = FakeBridge(
+        wallets: [
+          makeMeta(totalSats: 1, lastSync: ago(const Duration(minutes: 2))),
+        ],
+      );
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+
+      final line = tester.widget<Text>(
+        find.text('Synced 2 min ago · mempool.space'),
+      );
+      expect(line.style?.color, GerfautTokens.light.textMuted);
+      expect(find.byIcon(LucideIcons.clockAlert), findsNothing);
+    });
+
+    testWidgets('says syncing until a first sync is read back', (tester) async {
+      final bridge = returning(wallets: [makeMeta()]);
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      expect(find.text('Never synced'), findsOneWidget);
+
+      bridge.syncAllGate = Completer<void>();
+      await tester.tap(find.byTooltip('Sync'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Syncing…'), findsOneWidget);
+
+      // The sync ends; the list it fetched is still being read. The
+      // wallet has synced by now: the line must not say it never did.
+      bridge.wallets = [makeMeta(totalSats: 123456)];
+      bridge.syncedIds.add('w1');
+      final reading = Completer<void>();
+      bridge.walletsGate = reading;
+      bridge.syncAllGate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Never synced'), findsNothing);
+      expect(find.text('Syncing…'), findsOneWidget);
+
+      reading.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Syncing…'), findsNothing);
+      expect(find.textContaining('Synced'), findsOneWidget);
+    });
+
+    testWidgets('dates the least fresh of them', (tester) async {
+      final bridge = FakeBridge(
+        wallets: [
+          makeMeta(totalSats: 1, lastSync: ago(const Duration(minutes: 2))),
+          makeMeta(
+            id: 'w2',
+            name: 'Spending',
+            totalSats: 2,
+            lastSync: ago(const Duration(hours: 3)),
+          ),
+        ],
+      );
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+
+      // One line speaks for every card: it cannot be fresher than the
+      // oldest figure under it.
+      expect(find.text('Synced 3 h ago · mempool.space'), findsOneWidget);
+      expect(find.textContaining('2 min ago'), findsNothing);
+    });
+
+    testWidgets('says in amber, behind a clock, that the sync is old', (
+      tester,
+    ) async {
+      final bridge = FakeBridge(
+        wallets: [
+          makeMeta(totalSats: 1, lastSync: ago(const Duration(days: 3))),
+        ],
+      );
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+
+      final line = tester.widget<Text>(
+        find.text('Synced 3 d ago · mempool.space'),
+      );
+      expect(line.style?.color, GerfautTokens.light.pending);
+      // The colour never says it alone.
+      expect(find.byIcon(LucideIcons.clockAlert), findsOneWidget);
+    });
+
+    testWidgets('says a sync failed, and when the last one went well', (
+      tester,
+    ) async {
+      final bridge = FakeBridge(
+        wallets: [
+          makeMeta(totalSats: 1, lastSync: ago(const Duration(minutes: 2))),
+        ],
+      );
+      bridge.onSyncAll = (_) => const SyncAllReport(
+        reports: [],
+        failures: [
+          SyncFailure(walletId: 'w1', message: 'mempool.space: timed out'),
+        ],
+      );
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+
+      final line = tester.widget<Text>(
+        find.text('Sync failed · last sync 2 min ago'),
+      );
+      expect(line.style?.color, GerfautTokens.light.pending);
+      // The reason stays on the card of the wallet it is true of.
+      expect(find.text('Sync failed'), findsOneWidget);
+      expect(find.text('mempool.space: timed out'), findsNothing);
+    });
+
+    test('a sync is old from a day on', () {
+      final now = DateTime.utc(2026, 11, 18, 12);
+      SyncStamp at(Duration age) => SyncStamp(
+        at: now.millisecondsSinceEpoch ~/ 1000 - age.inSeconds,
+        tipHeight: 100,
+        backend: 'mempool.space',
+      );
+      expect(syncIsStale(at(const Duration(hours: 23)), now: now), isFalse);
+      expect(syncIsStale(at(syncStaleAfter), now: now), isTrue);
+    });
   });
 
   testWidgets('the home header keeps the sync and menus the rest', (

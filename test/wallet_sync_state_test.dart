@@ -351,4 +351,44 @@ void main() {
     syncs = nextSyncs(syncs, const LiveSyncHeard('w1', 'refused'));
     expect(syncs.failureOf('w1'), 'refused');
   });
+
+  test('a first sync is a sync of a wallet none has answered for', () {
+    final fresh = makeMeta();
+    final synced = makeMeta(
+      lastSync: const SyncStamp(
+        at: 1755000000,
+        tipHeight: 100,
+        backend: 'mempool.space',
+      ),
+    );
+    const idle = WalletSyncs();
+    final own = nextSyncs(idle, const SyncStarted('w1', 1));
+    final everyWallet = nextSyncs(idle, const SyncAllStarted(1));
+    final told = nextSyncs(idle, const CoreSyncStarted('w1'));
+
+    // Never synced and nothing runs: the zero is said as not synced yet.
+    expect(idle.isFirstSync(fresh), isFalse);
+    // Any sync that covers it, whoever started it.
+    for (final syncs in [own, everyWallet, told]) {
+      expect(syncs.isFirstSync(fresh), isTrue);
+      expect(syncs.isFirstSync(synced), isFalse);
+    }
+    // The sync is over, and what it fetched is still being read.
+    expect(idle.isFirstSync(fresh, refreshing: true), isTrue);
+    expect(idle.isFirstSync(synced, refreshing: true), isFalse);
+
+    // A failed first sync left alone says its zero, with the failure.
+    final failed = nextSyncs(idle, const CoreSyncSettled('w1', 'timed out'));
+    expect(failed.failureOf('w1'), 'timed out');
+    expect(failed.isFirstSync(fresh), isFalse);
+    // Read again for another reason, a rename say, it still says it.
+    expect(failed.isFirstSync(fresh, refreshing: true), isFalse);
+    // Tried again, it is a first sync still, and the failure stays said.
+    final retried = nextSyncs(
+      nextSyncs(own, const SyncEnded('w1', 1, 'timed out')),
+      const SyncStarted('w1', 2),
+    );
+    expect(retried.isFirstSync(fresh), isTrue);
+    expect(retried.failureOf('w1'), 'timed out');
+  });
 }

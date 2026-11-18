@@ -20,6 +20,7 @@ import 'package:gerfaut/src/tx_file.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/amounts.dart';
 import 'package:gerfaut/widgets/buttons.dart';
+import 'package:gerfaut/widgets/icon_chip.dart';
 import 'package:gerfaut/widgets/notice.dart';
 import 'package:gerfaut/widgets/op_return_preview.dart';
 import 'package:gerfaut/widgets/tx_diagram.dart';
@@ -447,6 +448,42 @@ void main() {
       tester.renderObject<RenderParagraph>(line).didExceedMaxLines,
       isFalse,
     );
+  });
+
+  testWidgets('the square of a data output stands out in both themes', (
+    tester,
+  ) async {
+    // Tall enough for every row to be built.
+    tester.view.physicalSize = const Size(800, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final brightness in Brightness.values) {
+      final bridge = FakeBridge()
+        ..onPreview = (_, _) => makePreview(
+          outputs: const [
+            TxOutputPreview(
+              index: 0,
+              valueSats: 0,
+              opReturn: OpReturnData(hex: '00', text: 'hello'),
+            ),
+          ],
+        );
+      await tester.pumpWidget(broadcastApp(bridge, brightness: brightness));
+      await tester.pumpAndSettle();
+      await preview(tester);
+      final tokens = tokensOf(brightness);
+      final chip = tester.widget<IconChip>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is IconChip && widget.icon == LucideIcons.scrollText,
+        ),
+      );
+      expect(chip.fill, tokens.pendingChip, reason: '$brightness');
+      expect(chip.fill, isNot(tokens.surface), reason: '$brightness');
+      expect(chip.ink, tokens.pending, reason: '$brightness');
+      // A tree of its own for the next theme, the screen started anew.
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('outputs worth more than the inputs will be refused', (

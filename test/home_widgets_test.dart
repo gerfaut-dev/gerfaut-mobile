@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -306,6 +308,137 @@ void main() {
       expect(two[WidgetKeys.balanceRowFigure(4)], isNull);
     });
 
+    test('a wallet in its first sync shows a dash, and the total counts '
+        'the others', () {
+      // "Cold storage" has never synced, and its first sync runs.
+      final syncing = nextSyncs(
+        const WalletSyncs(),
+        const CoreSyncStarted('a'),
+      );
+      final payload = BalancePayload.of(
+        wallets,
+        unit: AmountUnit.btc,
+        masked: false,
+        syncs: syncing,
+        now: _now,
+      );
+      expect(payload.rows, [
+        (name: 'Cold storage', figure: '—'),
+        (name: 'Spending', figure: '0.00050000 BTC'),
+      ]);
+      expect(payload.total, '0.00050000 BTC');
+      // Another wallet has synced: its time is still the freshest.
+      expect(payload.synced, 'Synced 2 h ago');
+
+      // Read again after the sync ended, the dash holds until it lands.
+      final reading = BalancePayload.of(
+        wallets,
+        unit: AmountUnit.btc,
+        masked: false,
+        refreshing: true,
+        now: _now,
+      );
+      expect(reading.rows.first.figure, '—');
+
+      // A first sync that failed says the vault's figure once it is over.
+      final settled = nextSyncs(
+        const WalletSyncs(),
+        const CoreSyncSettled('a', 'refused'),
+      );
+      final failed = BalancePayload.of(
+        wallets,
+        unit: AmountUnit.btc,
+        masked: false,
+        syncs: settled,
+        now: _now,
+      );
+      expect(failed.rows.first.figure, '1.00000000 BTC');
+      expect(failed.total, '1.00050000 BTC');
+
+      // Tried again, it has no figure yet: the dash is back.
+      final retried = BalancePayload.of(
+        wallets,
+        unit: AmountUnit.btc,
+        masked: false,
+        syncs: nextSyncs(settled, const CoreSyncStarted('a')),
+        now: _now,
+      );
+      expect(retried.rows.first.figure, '—');
+      expect(retried.total, '0.00050000 BTC');
+
+      // The mask and the lock go first too.
+      final masked = BalancePayload.of(
+        wallets,
+        unit: AmountUnit.btc,
+        masked: true,
+        syncs: syncing,
+        now: _now,
+      );
+      expect(masked.rows.first.figure, maskedValue);
+      expect(masked.total, maskedValue);
+      final locked = BalancePayload.of(
+        wallets,
+        unit: AmountUnit.btc,
+        masked: false,
+        locked: true,
+        syncs: syncing,
+        now: _now,
+      );
+      expect(locked.rows, isEmpty);
+      expect(locked.total, maskedValue);
+    });
+
+    test('with every wallet in its first sync, the total is a dash and '
+        'the line says the sync runs', () {
+      final fresh = [
+        makeMeta(id: 'a', name: 'Cold storage'),
+        makeMeta(id: 'b', name: 'Spending'),
+      ];
+      final everyWallet = nextSyncs(
+        const WalletSyncs(),
+        const SyncAllStarted(1),
+      );
+      final payload = BalancePayload.of(
+        fresh,
+        unit: AmountUnit.sats,
+        masked: false,
+        syncs: everyWallet,
+        now: _now,
+      );
+      expect(payload.total, '—');
+      expect(payload.rows.map((row) => row.figure), ['—', '—']);
+      expect(payload.synced, 'Syncing…');
+      expect(
+        NetworkPayload.of(
+          fresh,
+          network: Network.signet,
+          syncs: everyWallet,
+          now: _now,
+        ).footer,
+        'Signet · syncing…',
+      );
+
+      // Nothing runs: the zeros are the vault's, said as not synced yet.
+      final idle = BalancePayload.of(
+        fresh,
+        unit: AmountUnit.sats,
+        masked: false,
+        now: _now,
+      );
+      expect(idle.total, formatSats(0));
+      expect(idle.synced, 'Not synced yet');
+      // No wallet at all is a known zero.
+      expect(
+        BalancePayload.of(
+          const [],
+          unit: AmountUnit.sats,
+          masked: false,
+          syncs: everyWallet,
+        ).total,
+        formatSats(0),
+      );
+    });
+
     test('says how old the figures are, from the most recent sync', () {
       expect(syncedLine(wallets, now: _now), 'Synced 2 h ago');
       expect(
@@ -405,6 +538,88 @@ void main() {
       container.read(unitProvider.notifier).set(AmountUnit.sats);
       await feed.publish();
       expect(board.data[WidgetKeys.balanceTotal], formatSats(100050000));
+    });
+
+    test('a first sync in the open app writes a dash until its wallet is '
+        'read back', () async {
+      final spending = makeMeta(
+        id: 'b',
+        name: 'Spending',
+        totalSats: 50000,
+        lastSync: _stamp(_syncedAt),
+      );
+      final bridge = _bridge(
+        wallets: [
+          makeMeta(id: 'a', name: 'Cold storage'),
+          spending,
+        ],
+      );
+      final board = FakeWidgetBoard(installed: {HomeWidgets.balance});
+      final (:container, :feed) = await _running(bridge, board);
+      container.read(widgetBalancesProvider.notifier).set(true);
+      await feed.publish();
+      expect(board.data[WidgetKeys.balanceRowFigure(1)], '0.00000000 BTC');
+
+      final gate = Completer<void>();
+      bridge.syncGate = gate;
+      final sync = container.read(syncProvider.notifier).syncWallet('a');
+      await feed.publish();
+      expect(board.data[WidgetKeys.balanceRowFigure(1)], '—');
+      expect(board.data[WidgetKeys.balanceTotal], '0.00050000 BTC');
+
+      // The sync ends; the list it fetched is still being read.
+      bridge.wallets = [
+        makeMeta(id: 'a', name: 'Cold storage', totalSats: 100000000),
+        spending,
+      ];
+      final reading = Completer<void>();
+      bridge.walletsGate = reading;
+      gate.complete();
+      await sync;
+      await feed.publish();
+      expect(board.data[WidgetKeys.balanceRowFigure(1)], '—');
+
+      reading.complete();
+      await container.read(walletsProvider.future);
+      await feed.publish();
+      expect(board.data[WidgetKeys.balanceRowFigure(1)], '1.00000000 BTC');
+      expect(board.data[WidgetKeys.balanceTotal], '1.00050000 BTC');
+    });
+
+    test('only a first sync that starts is worth a write of its own', () async {
+      final bridge = _bridge(
+        wallets: [
+          makeMeta(id: 'a', name: 'Cold storage'),
+          makeMeta(
+            id: 'b',
+            name: 'Spending',
+            totalSats: 50000,
+            lastSync: _stamp(_syncedAt),
+          ),
+        ],
+      );
+      final board = FakeWidgetBoard(installed: {HomeWidgets.balance});
+      final (:container, feed: _) = await _running(bridge, board);
+      await pumpEventQueue();
+      final quiet = board.updates.length;
+
+      // A wallet that has synced before keeps its figure while it syncs
+      // again: nothing the widgets say moves.
+      final gate = Completer<void>();
+      bridge.syncGate = gate;
+      final again = container.read(syncProvider.notifier).syncWallet('b');
+      await pumpEventQueue();
+      expect(board.updates.length, quiet);
+
+      // A first sync that starts trades a zero for a dash.
+      final first = container.read(syncProvider.notifier).syncWallet('a');
+      await pumpEventQueue();
+      expect(board.updates.length, greaterThan(quiet));
+
+      gate.complete();
+      await again;
+      await first;
+      await pumpEventQueue();
     });
 
     test(

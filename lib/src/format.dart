@@ -15,6 +15,15 @@ const String groupSeparator = '\u00A0';
 /// Masked replacement for any amount.
 const String maskedValue = '•••••';
 
+/// What stands where a figure goes while nobody has it yet: during the
+/// first sync of a wallet, its balance.
+const String unknownValue = '—';
+
+/// The words that say a sync runs: on a freshness line, and for a
+/// screen reader in place of [unknownValue] where nothing beside the
+/// dash says why it is there.
+const String syncingWords = 'Syncing…';
+
 /// A txid as a screen reader says it: its first eight characters, which
 /// tell one transaction from another by ear. All sixty-four, read one
 /// by one, tell nothing.

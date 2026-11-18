@@ -7,70 +7,101 @@ import '../src/models.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
 
+/// How old a sync may get before the line that dates it says so. Past
+/// a day, a figure is yesterday's: the line turns amber behind a clock
+/// rather than pass for fresh.
+const Duration syncStaleAfter = Duration(hours: 24);
+
+/// Whether [stamp] is older than [syncStaleAfter].
+bool syncIsStale(SyncStamp stamp, {DateTime? now}) {
+  final seconds = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
+  return seconds - stamp.at >= syncStaleAfter.inSeconds;
+}
+
 /// Data freshness, always visible. While syncing, the last known sync
 /// stays on screen, never a spinner alone, never a shimmer. A failed
-/// sync is stated with its reason: silence would look like health.
+/// sync is stated with its reason: silence would look like health. A
+/// sync that is old says so in amber, behind a clock: a date alone
+/// would leave the reader to do the sum.
 class SyncIndicator extends ConsumerWidget {
+  /// The line of one wallet: a failure is said with its reason, [error].
   const SyncIndicator({
     super.key,
     required this.stamp,
     required this.syncing,
-    this.error,
-  });
+    String? error,
+  }) : failed = error != null,
+       reason = error;
+
+  /// The line of a list of wallets, each with a card of its own: a
+  /// failure is said, and its reason stays on the card of its wallet.
+  const SyncIndicator.brief({
+    super.key,
+    required this.stamp,
+    required this.syncing,
+    required this.failed,
+  }) : reason = null;
 
   final SyncStamp? stamp;
   final bool syncing;
 
-  /// Last sync failure. The reason shows under the line, on three lines
-  /// at most: Gerfaut's own sentences fit, such as the one for a false
-  /// proof, and a server's long words are cut. Long-press shows it in
-  /// full.
-  final String? error;
+  /// The last sync failed.
+  final bool failed;
+
+  /// Why it failed. It shows under the line, on three lines at most:
+  /// Gerfaut's own sentences fit, such as the one for a false proof,
+  /// and a server's long words are cut. Long-press shows it in full.
+  final String? reason;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // "5 min ago" moves on its own, while the page stays open.
     ref.watch(relativeClockProvider);
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final stamp = this.stamp;
     if (syncing) {
       return Text(
         stamp == null
-            ? 'Syncing…'
-            : 'Syncing… last sync ${relativeTime(stamp!.at)}',
+            ? syncingWords
+            : '$syncingWords last sync ${relativeTime(stamp.at)}',
         style: tokens.label.copyWith(color: tokens.textMuted),
         overflow: TextOverflow.ellipsis,
       );
     }
-    if (error != null) {
+    // Amber behind a glyph: the colour never says it alone.
+    Widget warned(IconData icon, String words) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: tokens.pending),
+        const SizedBox(width: GerfautSpacing.xs),
+        Flexible(
+          child: Text(
+            words,
+            style: tokens.label.copyWith(color: tokens.pending),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+    if (failed) {
+      final line = warned(
+        LucideIcons.triangleAlert,
+        stamp == null
+            ? 'Sync failed'
+            : 'Sync failed · last sync ${relativeTime(stamp.at)}',
+      );
+      final reason = this.reason;
+      if (reason == null) return line;
       return Tooltip(
-        message: error!,
+        message: reason,
         triggerMode: TooltipTriggerMode.longPress,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  LucideIcons.triangleAlert,
-                  size: 12,
-                  color: tokens.pending,
-                ),
-                const SizedBox(width: GerfautSpacing.xs),
-                Flexible(
-                  child: Text(
-                    stamp == null
-                        ? 'Sync failed'
-                        : 'Sync failed · last sync ${relativeTime(stamp!.at)}',
-                    style: tokens.label.copyWith(color: tokens.pending),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
+            line,
             Text(
-              error!,
+              reason,
               style: tokens.label.copyWith(color: tokens.textMuted),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
@@ -79,10 +110,17 @@ class SyncIndicator extends ConsumerWidget {
         ),
       );
     }
+    if (stamp == null) {
+      return Text(
+        'Never synced',
+        style: tokens.label.copyWith(color: tokens.textMuted),
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+    final words = 'Synced ${relativeTime(stamp.at)} · ${stamp.backend}';
+    if (syncIsStale(stamp)) return warned(LucideIcons.clockAlert, words);
     return Text(
-      stamp == null
-          ? 'Never synced'
-          : 'Synced ${relativeTime(stamp!.at)} · ${stamp!.backend}',
+      words,
       style: tokens.label.copyWith(color: tokens.textMuted),
       overflow: TextOverflow.ellipsis,
     );

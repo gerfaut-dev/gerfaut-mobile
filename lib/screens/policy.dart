@@ -228,6 +228,7 @@ class _BranchCard extends StatelessWidget {
     final date = status.date;
     final progress = status.progress;
     final nextCoin = status.nextCoin;
+    final waiting = status.waiting;
 
     return Container(
       width: double.infinity,
@@ -286,10 +287,18 @@ class _BranchCard extends StatelessWidget {
           ],
           const SizedBox(height: GerfautSpacing.sm + GerfautSpacing.xs),
           _StatePill(status: status),
+          if (waiting != null) ...[
+            const SizedBox(height: GerfautSpacing.sm),
+            // Counted as locked by the pill, and a block from open.
+            Text(
+              waiting,
+              style: tokens.label.copyWith(color: tokens.textMuted),
+            ),
+          ],
           if (nextCoin != null) ...[
             const SizedBox(height: GerfautSpacing.sm),
-            // What the pill says in time, in blocks too: the coin that
-            // opens first.
+            // What the pill leaves out: how long the coin that opens
+            // first still waits, in blocks and in time.
             Wrap(
               spacing: GerfautSpacing.sm,
               crossAxisAlignment: WrapCrossAlignment.center,

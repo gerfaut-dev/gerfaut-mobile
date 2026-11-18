@@ -225,15 +225,11 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
     required bool refreshing,
   }) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    final syncError = ref.watch(syncProvider).failureOf(widget.walletId);
-    // The first sync of a wallet, still running: nothing was fetched
-    // yet, so the zero the vault holds for it is not an answer, and no
-    // figure stands in for one. A failure is still said first, in the
-    // note; a hidden balance stays hidden. The sync ends a moment before
-    // the snapshot it fetched is read: until that one lands, the one on
-    // screen still knows of no sync, and its zero is still no answer.
-    final firstSync = (syncing || refreshing) && snapshot.meta.lastSync == null;
-    final masked = ref.watch(maskedProvider);
+    final syncs = ref.watch(syncProvider);
+    final syncError = syncs.failureOf(widget.walletId);
+    // No figure stands in for the zero of a first sync. A failure is
+    // still said first, in the note; a hidden balance stays hidden.
+    final firstSync = syncs.isFirstSync(snapshot.meta, refreshing: refreshing);
     final note = _balanceNote(snapshot, syncError, firstSync: firstSync);
     final coverage = ref.watch(walletCoverageProvider(widget.walletId));
     // A note about the sync outranks the pending line: a figure whose
@@ -299,13 +295,14 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
                                 ),
                               ),
                               const SizedBox(height: GerfautSpacing.sm),
-                              if (firstSync && !masked)
-                                const _UnknownBalance()
-                              else
-                                BalanceAmount(
-                                  sats: snapshot.balance.total,
-                                  network: snapshot.meta.network,
-                                ),
+                              // The line under the hairline says why
+                              // the figure is a dash.
+                              BalanceAmount(
+                                sats: snapshot.balance.total,
+                                network: snapshot.meta.network,
+                                unknown: firstSync,
+                                unknownSaid: true,
+                              ),
                               if (note != null) ...[
                                 const SizedBox(height: GerfautSpacing.sm),
                                 Text(
@@ -478,21 +475,6 @@ class _TabPane extends StatelessWidget {
   }
 }
 
-/// The balance of a wallet whose first sync is running: a dash where
-/// the figure goes, at its size, so the card keeps its lines. The line
-/// under the hairline says why; a screen reader hears that instead.
-class _UnknownBalance extends StatelessWidget {
-  const _UnknownBalance();
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    return ExcludeSemantics(
-      child: Text('—', style: tokens.amount.copyWith(color: tokens.textMuted)),
-    );
-  }
-}
-
 /// The list of a wallet whose first sync is running: neither rows nor
 /// the empty state, which would say the wallet has no history.
 class _FirstSyncList extends StatelessWidget {
@@ -503,7 +485,7 @@ class _FirstSyncList extends StatelessWidget {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     return Center(
       child: Text(
-        'Syncing…',
+        syncingWords,
         style: tokens.bodySmall.copyWith(color: tokens.textMuted),
       ),
     );

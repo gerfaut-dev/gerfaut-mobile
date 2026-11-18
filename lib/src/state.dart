@@ -490,7 +490,7 @@ final appInFrontProvider = NotifierProvider<Slot<bool>, bool>(() => Slot(true));
 /// say how long ago something was, "Synced 5 min ago", are worked out
 /// when they are drawn: watching this draws them again, so a page left
 /// open does not say "just now" three hours later. Back on screen it
-/// ticks at once.
+/// ticks at once. It stops when no line is left to draw again.
 class RelativeClock extends Notifier<int> {
   Timer? _timer;
 
@@ -514,7 +514,7 @@ class RelativeClock extends Notifier<int> {
   }
 }
 
-final relativeClockProvider = NotifierProvider<RelativeClock, int>(
+final relativeClockProvider = NotifierProvider.autoDispose<RelativeClock, int>(
   RelativeClock.new,
 );
 
@@ -667,6 +667,21 @@ class WalletSyncs {
   /// the core also says the syncs of other networks' wallets.
   bool syncingAnyOf(Iterable<String> walletIds) =>
       syncingAll != null || walletIds.any(isSyncing);
+
+  /// Whether the first sync of [wallet] is under way: a sync covers it
+  /// and none has ever answered, so the zero the vault holds for it is
+  /// not an answer, and no screen prints it as one. A sync tried again
+  /// after a failure counts: the failure stays said beside the dash.
+  /// The mask goes first, and is the caller's to apply.
+  ///
+  /// [refreshing], the wallet in hand is being read again. A sync ends a
+  /// moment before what it fetched is read back: until then the wallet
+  /// in hand still knows of no sync, and its zero is still no answer.
+  /// Not so after a failure: nothing was fetched, the zero is said with
+  /// the failure, and a wallet read again for a new name keeps it.
+  bool isFirstSync(WalletMeta wallet, {bool refreshing = false}) =>
+      wallet.lastSync == null &&
+      (isSyncing(wallet.id) || (refreshing && failureOf(wallet.id) == null));
 
   /// The failure the wallet shows: its last sync's, still shown while a
   /// new one runs. Null when the last one did not fail.

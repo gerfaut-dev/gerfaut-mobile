@@ -129,6 +129,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     required this.confirmedChip,
     required this.pending,
     required this.pendingSurface,
+    required this.pendingChip,
     required this.shadowOverlay,
     required this.display,
     required this.h1,
@@ -201,6 +202,12 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
 
   /// Tinted surface behind [pending] content.
   final Color pendingSurface;
+
+  /// The fill of a chip in the [pending] tone, the square of a data
+  /// output. The tinted surface in the light theme; in the dark one
+  /// that surface is the card's own and a chip on it would vanish, so
+  /// it takes the ink at 10 %, as on the desktop.
+  final Color pendingChip;
 
   /// The one shadow: surfaces that really float, a menu or a modal. A
   /// card never has one.
@@ -279,6 +286,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     confirmedChip: const Color(0xFFDCF5E6),
     pending: const Color(0xFF745400),
     pendingSurface: const Color(0xFFFDF0CF),
+    pendingChip: const Color(0xFFFDF0CF),
     shadowOverlay: const BoxShadow(
       color: Color(0x240D1317),
       offset: Offset(0, 8),
@@ -316,6 +324,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     confirmedChip: const Color(0xFF1F2933),
     pending: const Color(0xFFC1983A),
     pendingSurface: const Color(0xFF161E27),
+    pendingChip: const Color(0xFFC1983A).withValues(alpha: 0.10),
     shadowOverlay: const BoxShadow(
       color: Color(0x80000000),
       offset: Offset(0, 8),
@@ -482,6 +491,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     Color? confirmedChip,
     Color? pending,
     Color? pendingSurface,
+    Color? pendingChip,
     BoxShadow? shadowOverlay,
     TextStyle? display,
     TextStyle? h1,
@@ -512,6 +522,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
       confirmedChip: confirmedChip ?? this.confirmedChip,
       pending: pending ?? this.pending,
       pendingSurface: pendingSurface ?? this.pendingSurface,
+      pendingChip: pendingChip ?? this.pendingChip,
       shadowOverlay: shadowOverlay ?? this.shadowOverlay,
       display: display ?? this.display,
       h1: h1 ?? this.h1,
@@ -551,6 +562,7 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
       confirmedChip: Color.lerp(confirmedChip, other.confirmedChip, t)!,
       pending: Color.lerp(pending, other.pending, t)!,
       pendingSurface: Color.lerp(pendingSurface, other.pendingSurface, t)!,
+      pendingChip: Color.lerp(pendingChip, other.pendingChip, t)!,
       shadowOverlay: BoxShadow.lerp(shadowOverlay, other.shadowOverlay, t)!,
       display: TextStyle.lerp(display, other.display, t)!,
       h1: TextStyle.lerp(h1, other.h1, t)!,

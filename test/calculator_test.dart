@@ -423,6 +423,11 @@ void main() {
 
       expect(find.byType(CalculatorScreen), findsNothing);
       expect(find.text('Cold storage'), findsOneWidget);
+
+      // The home screen dates its figures on a clock that ticks while a
+      // line watches it: it stops with the app, here with its container.
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
     });
 
     testWidgets('the calculator returns after a trip to the background', (

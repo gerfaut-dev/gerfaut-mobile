@@ -925,7 +925,7 @@ class _RoleChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final (Color ink, Color fill) = switch (tone) {
       _Tone.accent => (tokens.primary, tokens.primary.withValues(alpha: 0.10)),
-      _Tone.pending => (tokens.pending, tokens.pendingSurface),
+      _Tone.pending => (tokens.pending, tokens.pendingChip),
       _Tone.alert => (tokens.alert, tokens.alertSurface),
       _Tone.confirmed => (tokens.confirmed, tokens.confirmedSurface),
       _Tone.neutral => (tokens.textMuted, tokens.surfaceSunken),
