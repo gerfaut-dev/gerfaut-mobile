@@ -1052,7 +1052,7 @@ pub async fn live_notices(txs_json: String, context_json: String) -> String {
     let txs: Vec<LiveTx> = try_json!(from_json(&txs_json, "announced transactions"));
     let context: notice::Context = try_json!(from_json(&context_json, "notice context"));
     let manager = try_json!(manager());
-    to_json(&manager.notices_of(txs, &context))
+    to_json(&manager.notices_of(txs, &context).await)
 }
 
 /// Whether anything this app sends has to go through Tor.
