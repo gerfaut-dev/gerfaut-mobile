@@ -28,9 +28,17 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'android/**'
+      - 'rust/**'
       - 'rust_builder/**'
       - 'reproducible/**'
+      - '.github/core-on-main.sh'
       - '.github/workflows/release.yml'
+
+# A newer push to a pull request replaces its build; a tag, the weekly
+# run and a manual run are never cut short.
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
   # Mondays at 04:17 UTC, on main.
   schedule:
     - cron: '17 4 * * 1'
