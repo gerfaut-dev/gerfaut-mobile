@@ -466,17 +466,22 @@ class BranchStatus {
     this.date,
     this.progress,
     this.nextCoin,
+    this.waiting,
   });
 
   final StateTone tone;
 
   /// "Spendable now", "In 1 432 blocks ≈ 10 days", "3 of 5 coins
-  /// unlocked · next in 12 days", "No coins yet".
+  /// unlocked", "No coins yet".
   final String label;
 
   /// What the coin that opens first has left, under a relative lock:
-  /// "1 432 blocks ≈ 10 days".
+  /// "1 432 blocks ≈ 10 days", or that it is not known yet.
   final String? nextCoin;
+
+  /// The coins whose lock has run out and that the next block opens:
+  /// "2 waiting for a block". Null when there is none.
+  final String? waiting;
 
   /// The estimated day the countdown ends, when there is one.
   final String? date;
@@ -512,30 +517,33 @@ BranchStatus describeBranchState(PolicyBranch branch) {
       :final total,
     ):
       // Counted the same way whatever the number of coins, one
-      // included, as the desktop app counts them. Before the first sync
-      // there is no tip to count the next coin from: that it waits is
-      // known, for how long is not yet, and the pill says when it will
-      // be, with no figure under it.
+      // included, as the desktop app counts them. The pill keeps to the
+      // count: how long the next coin waits is the "Next coin" line's
+      // to say, and the coins a block away have a line of their own.
+      // Before the first sync there is no tip to count the next coin
+      // from: that it waits is known, for how long is not yet, and the
+      // line says when it will be.
       final counted = next != null && _known(next);
-      final parts = <String>[
-        '${groupThousands('$unlocked')} of ${groupThousands('$total')} '
-            '${total == 1 ? 'coin' : 'coins'} unlocked',
-        if (next != null)
-          counted ? 'next in ${_remainingTime(next)}' : nextUnknownWords,
-        if (waiting > 0) '${groupThousands('$waiting')} waiting for a block',
-      ];
       return BranchStatus(
         tone,
-        parts.join(' · '),
+        '${groupThousands('$unlocked')} of ${groupThousands('$total')} '
+        '${total == 1 ? 'coin' : 'coins'} unlocked',
         date: next == null ? null : _dateOf(next),
         progress: next == null ? null : _progress(branch, next),
-        nextCoin: counted ? remainingWords(next) : null,
+        nextCoin: next == null
+            ? null
+            : counted
+            ? remainingWords(next)
+            : nextCoinUnknownWords,
+        waiting: waiting > 0
+            ? '${groupThousands('$waiting')} waiting for a block'
+            : null,
       );
   }
 }
 
-/// The tail of a per-coin pill whose next coin has no count yet.
-const String nextUnknownWords = 'next known after the first sync';
+/// What the "Next coin" line says of a coin that has no count yet.
+const String nextCoinUnknownWords = 'known after the first sync';
 
 /// Whether any figure of a countdown is known.
 bool _known(Remaining remaining) =>
@@ -556,15 +564,6 @@ String remainingWords(Remaining remaining) {
         : '${formatBlocks(blocks)} ≈ $time';
   }
   return time ?? 'an unknown time';
-}
-
-/// The time alone, for a clause: "10 days".
-String _remainingTime(Remaining remaining) {
-  final seconds = remaining.remainingSeconds;
-  if (seconds != null) return formatDuration(seconds, hedge: false);
-  final blocks = remaining.remainingBlocks;
-  if (blocks != null) return formatBlocks(blocks);
-  return 'an unknown time';
 }
 
 String? _dateOf(Remaining remaining) {
