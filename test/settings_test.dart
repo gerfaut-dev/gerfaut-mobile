@@ -1742,6 +1742,8 @@ void main() {
       final bridge = ownElectrum();
       bridge.onInspectCertificate = (_) =>
           const UnreachableCertificate(detail: 'connection refused');
+      bridge.onCheckBackend = (_) =>
+          backendCheckCase('refused', {'host': 'node.local:50002'});
       await tester.pumpWidget(
         settingsApp(bridge, section: SettingsSection.network),
       );
@@ -1750,14 +1752,13 @@ void main() {
 
       expect(find.byType(AlertDialog), findsNothing);
       expect(bridge.savedBackends[Network.mainnet], isA<CustomElectrum>());
+      // The test that follows the save says why, in place of a note on
+      // the certificate.
       expect(
-        find.text(
-          'Saved. The server did not answer, so its certificate is '
-          'unchecked. If it signs its own, syncs fail until you press Save '
-          'backend again and accept it.',
-        ),
+        find.text('Could not connect to node.local:50002'),
         findsOneWidget,
       );
+      expect(find.textContaining('certificate is unchecked'), findsNothing);
     });
 
     testWidgets('a changed certificate is refused, and never by default', (
