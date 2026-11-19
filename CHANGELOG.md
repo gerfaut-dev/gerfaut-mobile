@@ -95,6 +95,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Removing a wallet takes its notifications off the screen. The ones already posted used to stay on the lock screen, naming the wallet and its amounts. The notifications of your other wallets stay.
 - Removing a wallet also deletes the history and backup files left in the cache for sharing, which could still hold its name or its transactions for up to an hour, and it forgets where its sync stood.
 - Removing a wallet takes the transactions you broadcast that touch it off the Broadcast screen. They used to stay in its list until Gerfaut was closed.
+- The built-in Tor client is arti 2.8.0, with its security fixes.
 
 ## [0.1.0] - 2026-10-21
 
