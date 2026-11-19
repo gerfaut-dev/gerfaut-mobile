@@ -24,7 +24,9 @@ abstract class NotificationService {
   Future<bool> requestPermission();
 
   /// Posts a notification, replacing the one already up under [id].
-  Future<void> show(int id, String title, String body);
+  /// [walletId] marks the wallet it is about, so [cancelForWallet] can
+  /// find it again; a line that names no wallet carries none.
+  Future<void> show(int id, String title, String body, {String? walletId});
 
   /// Whether what is posted reaches the user right now: the app's
   /// notifications allowed, and its transactions channel not silenced.
@@ -33,6 +35,10 @@ abstract class NotificationService {
 
   /// Takes every notification the app has posted off the screen.
   Future<void> cancelAll();
+
+  /// Takes off the screen the notifications posted for [walletId], and
+  /// only those: a removed wallet must not stay named on the lock screen.
+  Future<void> cancelForWallet(String walletId);
 }
 
 /// The one channel Gerfaut posts on; the user tunes or silences it
@@ -131,17 +137,26 @@ class LocalNotificationService implements NotificationService {
   }
 
   @override
-  Future<void> show(int id, String title, String body) async {
+  Future<void> show(
+    int id,
+    String title,
+    String body, {
+    String? walletId,
+  }) async {
     await init();
     await _plugin.show(
       id: id,
       title: title,
       body: body,
-      notificationDetails: const NotificationDetails(
+      // iOS hands the payload back with the notifications on screen,
+      // and Android only the tag: the wallet is set on both.
+      payload: walletId,
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           transactionsChannelId,
           _transactionsChannelName,
           importance: Importance.defaultImportance,
+          tag: walletId,
           // Private: on a phone set to hide sensitive content on its
           // lock screen, only the app's name shows there. On one set to
           // show everything, the text shows as written, which is why
@@ -161,6 +176,19 @@ class LocalNotificationService implements NotificationService {
   /// until the service stops.
   @override
   Future<void> cancelAll() => _plugin.cancelAll();
+
+  /// The notifications on screen that [show] marked with the wallet, by
+  /// the tag on Android and the payload on iOS. Each is taken off under
+  /// its own id and tag: a notification is known to the system by both.
+  /// One posted by a build from before the mark carries none, and stays.
+  @override
+  Future<void> cancelForWallet(String walletId) async {
+    for (final active in await _plugin.getActiveNotifications()) {
+      final id = active.id;
+      if (id == null || (active.tag ?? active.payload) != walletId) continue;
+      await _plugin.cancel(id: id, tag: active.tag);
+    }
+  }
 }
 
 final notificationServiceProvider = Provider<NotificationService>(
@@ -266,7 +294,12 @@ class NewTxAnnouncer {
       notices = fallbackNotices(txs);
     }
     for (final notice in notices) {
-      await service.show(postedId(notice), notice.title, notice.body);
+      await service.show(
+        postedId(notice),
+        notice.title,
+        notice.body,
+        walletId: notice.payment?.walletId ?? notice.walletId,
+      );
     }
   }
 }

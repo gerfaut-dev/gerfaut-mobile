@@ -166,8 +166,8 @@ class _TorSectionState extends ConsumerState<TorSection> {
             'Only the Tor on this device, at '
                 '${tor.socksProxy ?? status?.socksProxy ?? '127.0.0.1:9050'}. '
                 'On a phone any app can answer on that port and pose as '
-                'Tor, which is why Automatic never falls back to it on '
-                'Android.',
+                'Tor, which is why Automatic never falls back to it on a '
+                'phone.',
           (TorMode.embedded, _) =>
             'Only the built-in Tor. The first connection takes a little '
                 'longer while it starts.',

@@ -789,6 +789,13 @@ final class CoreSyncSettled extends SyncChange {
   final String? failure;
 }
 
+/// The wallet was removed from the vault: nothing of it is kept.
+final class WalletRemoved extends SyncChange {
+  const WalletRemoved(this.walletId);
+
+  final String walletId;
+}
+
 /// The one way the sync of a wallet moves.
 ///
 /// The core sees every sync, the app's own included, so what it tells
@@ -847,6 +854,12 @@ WalletSyncs nextSyncs(WalletSyncs syncs, SyncChange change) {
     case LiveSyncHeard(:final walletId, :final failure):
       if (syncs.of(walletId) is WalletSyncing) return syncs;
       return syncs._with({walletId: settled(failure)});
+    case WalletRemoved(:final walletId):
+      return WalletSyncs(
+        wallets: {...syncs.wallets}..remove(walletId),
+        syncingAll: syncs.syncingAll,
+        syncedAllAt: syncs.syncedAllAt,
+      );
   }
 }
 
@@ -931,6 +944,10 @@ class SyncController extends Notifier<WalletSyncs> {
           onDone: lost,
         );
   }
+
+  /// The wallet is gone from the vault: where its sync stood, and the
+  /// failure it showed, go with it.
+  void forget(String walletId) => _apply(WalletRemoved(walletId));
 
   /// A sync that did not start here changed this wallet: the live
   /// watch saw it move and synced it in the core.

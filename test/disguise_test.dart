@@ -32,8 +32,14 @@ class _RecordingNotifications implements NotificationService {
   @override
   Future<bool> requestPermission() async => true;
   @override
-  Future<void> show(int id, String title, String body) async =>
-      posted.add(body);
+  Future<void> show(
+    int id,
+    String title,
+    String body, {
+    String? walletId,
+  }) async => posted.add(body);
+  @override
+  Future<void> cancelForWallet(String walletId) async {}
   @override
   Future<void> cancelAll() async {
     if (refuseClear) throw MissingPluginException();

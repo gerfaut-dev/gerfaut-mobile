@@ -674,6 +674,14 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('every time it comes back'), findsNothing);
+      // The one trip that does not count, with the time it is good for.
+      expect(
+        find.textContaining(
+          'A file picker or share sheet Gerfaut opens does not count as '
+          'away if you are back within 10 minutes.',
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('5 min'));
       await tester.pumpAndSettle();
@@ -711,6 +719,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Turning the screen off'), findsNothing);
+      // No picker leaves the app there, so no trip to excuse.
+      expect(find.textContaining('file picker'), findsNothing);
     });
 
     testWidgets('a PIN lock can keep its keypad in order', (tester) async {

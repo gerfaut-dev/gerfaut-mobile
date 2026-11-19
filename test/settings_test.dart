@@ -15,6 +15,7 @@ import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
+import 'package:gerfaut/src/platform_features.dart';
 import 'package:gerfaut/src/notifications.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/updates.dart' show isBetaVersion;
@@ -32,12 +33,18 @@ import 'fakes.dart';
 import 'menu.dart';
 
 /// The settings opened on [section], or on the root list of sections.
-Widget settingsApp(FakeBridge bridge, {SettingsSection? section}) {
+Widget settingsApp(
+  FakeBridge bridge, {
+  SettingsSection? section,
+  PlatformFeatures? platform,
+}) {
   return ProviderScope(
     retry: noRetry,
     overrides: [
       bridgeProvider.overrideWithValue(bridge),
       disguiseServiceProvider.overrideWithValue(FakeDisguise()),
+      if (platform != null)
+        platformFeaturesProvider.overrideWithValue(platform),
     ],
     child: creditedApp(
       theme: themeFrom(GerfautTokens.light, Brightness.light),
@@ -1171,6 +1178,67 @@ void main() {
       await tester.pumpAndSettle();
       final saved = bridge.savedBackends[Network.mainnet]! as PublicEsplora;
       expect(saved.server, isNull);
+    });
+
+    testWidgets('a server the core no longer offers is named, until another '
+        'is chosen', (tester) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge(
+        settings: const Settings(
+          preferences: kPreferences,
+          activeNetwork: Network.mainnet,
+          backends: {
+            Network.mainnet: PublicEsplora(
+              server: 'electrum:retired.example.org',
+            ),
+          },
+          appPrefs: {},
+        ),
+      );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+
+      const said =
+          'The server you chose, retired.example.org, is no longer offered. '
+          'Gerfaut tries the public servers in turn until you choose '
+          'another.';
+      expect(find.text(said), findsOneWidget);
+      // The field falls back to Automatic, as the core does.
+      expect(serverField(tester).value, isNull);
+
+      await tester.tap(find.byType(GerfautSelect<String?>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('blockstream.info').last);
+      await tester.pumpAndSettle();
+      expect(find.text(said), findsNothing);
+
+      await tester.tap(find.text('Save backend'));
+      await tester.pumpAndSettle();
+      expect(find.text(said), findsNothing);
+      expect(find.textContaining('is no longer offered'), findsNothing);
+    });
+
+    testWidgets('a server still offered says nothing of the kind', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge(
+        settings: const Settings(
+          preferences: kPreferences,
+          activeNetwork: Network.mainnet,
+          backends: {
+            Network.mainnet: PublicEsplora(server: 'blockstream.info'),
+          },
+          appPrefs: {},
+        ),
+      );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('is no longer offered'), findsNothing);
     });
 
     testWidgets('every server of the network is offered, protocol included', (
@@ -2477,7 +2545,7 @@ void main() {
         find.text(
           'Only the Tor on this device, at 127.0.0.1:9050. On a phone any '
           'app can answer on that port and pose as Tor, which is why '
-          'Automatic never falls back to it on Android.',
+          'Automatic never falls back to it on a phone.',
         ),
         findsOneWidget,
       );
@@ -2533,6 +2601,57 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('pose as Tor'), findsNothing);
+    });
+
+    testWidgets('the hint of Automatic follows the core, not the platform', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      const builtIn =
+          'The built-in Tor. A Tor app on this device is used only when you '
+          'choose it below.';
+      const ifItAnswers =
+          'The Tor on this device if it answers, the built-in one otherwise.';
+      TorStatus status(TorSettings tor, {required bool trusted}) => TorStatus(
+        mode: tor.mode,
+        socksProxy: '127.0.0.1:9050',
+        via: null,
+        socks: null,
+        running: false,
+        bootstrapped: false,
+        bootstrapPercent: 0,
+        error: null,
+        embeddedAvailable: true,
+        systemSocksTrusted: trusted,
+      );
+
+      // An iPhone whose core trusts no local port says what Android says.
+      final phone = withTor(TorMode.auto)
+        ..onTorStatus = (tor) => status(tor, trusted: false);
+      await tester.pumpWidget(
+        settingsApp(
+          phone,
+          section: SettingsSection.network,
+          platform: PlatformFeatures.ios,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(builtIn), findsOneWidget);
+      expect(find.text(ifItAnswers), findsNothing);
+
+      // And an Android whose core did trust it would say the other.
+      final trusting = withTor(TorMode.auto)
+        ..onTorStatus = (tor) => status(tor, trusted: true);
+      await tester.pumpWidget(
+        settingsApp(
+          trusting,
+          section: SettingsSection.network,
+          platform: PlatformFeatures.android,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(ifItAnswers), findsOneWidget);
+      expect(find.text(builtIn), findsNothing);
     });
 
     testWidgets('a test of the connection shows Tor starting, as on the '

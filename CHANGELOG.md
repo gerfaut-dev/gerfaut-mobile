@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- In Settings › Network, a note under the Backend card says when the public server you chose is no longer offered: "The server you chose, example.org, is no longer offered. Gerfaut tries the public servers in turn until you choose another." It goes away once you pick another server.
 - A Privacy policy button in Settings › About opens the policy on gerfaut-wallet.com, which lists every request Gerfaut sends and who receives it.
 - In "Add a wallet", a line under "Import a file" says which files it reads: a descriptor, extended public key or address in a .txt or .desc file, a wallet export in .json, or a BSMS record in .bsms.
 - A wallet can wear the shape of a signing device: the icon sheet has a Devices section with 25 drawings, from sticks and small screens to cards, keypads and self-built boards, beside the seven symbols. The sheet scrolls when the icons do not fit.
@@ -21,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The App lock hint now says that a file picker or share sheet Gerfaut opens does not count as being away, as long as you are back within 10 minutes. It is left out on iPhone, where these screens are drawn over the app.
 - On the Policy page, the pill of a path under a relative lock keeps to the count, such as "1 of 3 coins unlocked". How long the next coin waits stays on the "Next coin" line, which reads "known after the first sync" until the wallet has synced once. Coins one block away from unlocking get a line of their own, such as "1 waiting for a block". The pill used to say all of it at once, often on 2 lines.
 - The balance widget dates the wallet synced longest ago, as the home screen does. It used to date the most recent sync, so with several wallets an older balance could sit under a fresh date. The block height widget still dates the sync its height comes from.
 - On a wide window, like a tablet or the inner display of a foldable, each screen keeps its content 640 points wide and centred. Rows and buttons no longer run from one edge to the other. Phones held upright lay out as before.
@@ -89,6 +91,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A wallet that a server fooled with heights too high is repaired by the next server whose latest block is recent. A server that is far behind, with an old latest block, is refused and changes nothing in the wallet.
 - An Electrum certificate that has expired, is not valid yet or was issued for another host is refused with that reason. It used to read as a certificate nobody vouches for.
 - The build compiles only a revision of gerfaut-core that its main branch has reached. GitHub serves any commit of a fork by its hash, so a pinned hash alone could point at code that was never merged.
+- Removing a wallet takes its notifications off the screen. The ones already posted used to stay on the lock screen, naming the wallet and its amounts. The notifications of your other wallets stay.
+- Removing a wallet also deletes the history and backup files left in the cache for sharing, which could still hold its name or its transactions for up to an hour, and it forgets where its sync stood.
+- Removing a wallet takes the transactions you broadcast that touch it off the Broadcast screen. They used to stay in its list until Gerfaut was closed.
 
 ## [0.1.0] - 2026-10-21
 

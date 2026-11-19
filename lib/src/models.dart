@@ -1910,6 +1910,7 @@ class Settings {
     this.electrumCerts = const {},
     this.appLock,
     this.tor = TorSettings.automatic,
+    this.retiredServers = const {},
   });
 
   factory Settings.fromJson(Map<String, dynamic> json) {
@@ -1937,6 +1938,11 @@ class Settings {
       tor: json['tor'] == null
           ? TorSettings.automatic
           : TorSettings.fromJson(json['tor'] as Map<String, dynamic>),
+      retiredServers: {
+        for (final entry
+            in (json['retired_servers'] as Map<String, dynamic>? ?? {}).entries)
+          Network.fromId(entry.key): entry.value as String,
+      },
     );
   }
 
@@ -1962,6 +1968,12 @@ class Settings {
 
   /// How `.onion` backends reach Tor.
   final TorSettings tor;
+
+  /// The public server chosen on a network that the core no longer
+  /// offers, by the name it was shown under. The core answers with the
+  /// rotation over the public servers until another is chosen; absent
+  /// for a network whose choice stands.
+  final Map<Network, String> retiredServers;
 
   /// Backend for a network, falling back to the public default.
   BackendConfig backendFor(Network network) =>
@@ -3323,6 +3335,32 @@ enum TorVia {
   }
 }
 
+/// Who holds the socket a Tor proxy on loopback answers from, as the
+/// core finds it. Only a proxy of this account or of the system is taken
+/// without being chosen by name.
+enum LoopbackOwner {
+  thisAccount('this_account'),
+  system('system'),
+  otherAccount('other_account'),
+
+  /// Nobody the core can name, and what a value a newer core may add
+  /// reads as: the least promised.
+  unknown('unknown');
+
+  const LoopbackOwner(this.id);
+
+  final String id;
+
+  /// Null for none: no proxy answered, or the platform has no answer.
+  static LoopbackOwner? fromId(String? id) {
+    if (id == null) return null;
+    for (final owner in LoopbackOwner.values) {
+      if (owner.id == id) return owner;
+    }
+    return LoopbackOwner.unknown;
+  }
+}
+
 class TorRoute {
   const TorRoute({required this.socks, required this.via});
 
@@ -3350,6 +3388,7 @@ class TorStatus {
     required this.error,
     required this.embeddedAvailable,
     this.systemSocksTrusted = false,
+    this.systemSocksOwner,
   });
 
   factory TorStatus.fromJson(Map<String, dynamic> json) {
@@ -3364,6 +3403,9 @@ class TorStatus {
       error: json['error'] as String?,
       embeddedAvailable: json['embedded_available'] as bool? ?? false,
       systemSocksTrusted: json['system_socks_trusted'] as bool? ?? false,
+      systemSocksOwner: LoopbackOwner.fromId(
+        json['system_socks_owner'] as String?,
+      ),
     );
   }
 
@@ -3387,6 +3429,12 @@ class TorStatus {
   /// as the core decides it: not on a phone, where any app can answer
   /// there and pose as Tor.
   final bool systemSocksTrusted;
+
+  /// Who holds the proxy at [socksProxy] the last time one answered on
+  /// loopback; null when none did, and always on Android, where the
+  /// core never probes it. Read for parity with the desktop app, which
+  /// says it on its Tor card: no screen of this app does.
+  final LoopbackOwner? systemSocksOwner;
 }
 
 // --- policy --------------------------------------------------------------

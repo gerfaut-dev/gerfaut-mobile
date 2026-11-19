@@ -1213,7 +1213,25 @@ class FakeBridge implements GerfautBridge {
       electrumCerts: settings.electrumCerts,
       appLock: lock,
       tor: settings.tor,
+      retiredServers: await _retiredServers(),
     );
+  }
+
+  /// What the core says of a chosen public server it no longer offers,
+  /// worked out from the backends the way it does: the identifier, the
+  /// protocol it was told by left out.
+  Future<Map<Network, String>> _retiredServers() async {
+    final retired = <Network, String>{};
+    for (final MapEntry(key: network, value: config)
+        in settings.backends.entries) {
+      if (config case PublicEsplora(server: final id?)) {
+        final offered = await publicServers(network);
+        if (offered.every((server) => server.id != id)) {
+          retired[network] = id.replaceFirst('electrum:', '');
+        }
+      }
+    }
+    return retired;
   }
 
   /// Rewrites the stored settings one field at a time, the way the
