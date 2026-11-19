@@ -587,6 +587,20 @@ pub async fn set_backend_trusting(
     }
 }
 
+/// Tests the backend stored for a network the way a sync reaches it:
+/// the certificates accepted, the Tor route for an onion. Returns a
+/// serialized `BackendCheck`; a server that cannot be reached is one of
+/// its answers, not an error. Reads only. Through Tor it can take a
+/// couple of minutes.
+pub async fn check_backend(network: String) -> String {
+    let manager = try_json!(manager());
+    let network = try_json!(parse_network(&network));
+    match manager.check_backend(network).await {
+        Ok(check) => to_json(&check),
+        Err(e) => core_error_json(&e),
+    }
+}
+
 /// The public servers offered for a network, in settings order.
 /// Returns a serialized `Vec<PublicServer>`, empty on regtest, which
 /// has no public server by definition.

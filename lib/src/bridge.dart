@@ -281,6 +281,12 @@ abstract class GerfautBridge {
     String fingerprint,
   );
 
+  /// Tests the backend stored for [network] the way a sync reaches it,
+  /// accepted certificates and Tor route included. A server out of reach
+  /// is an answer, not a failure. Through Tor it can take a couple of
+  /// minutes.
+  Future<BackendCheck> checkBackend(Network network);
+
   /// Public servers offered for a network, in settings order. Empty on
   /// regtest, which has no public server.
   Future<List<PublicServer>> publicServers(Network network);
@@ -652,6 +658,12 @@ class RustBridge implements GerfautBridge {
         configJson: jsonEncode(config.toJson()),
       ),
     );
+  }
+
+  @override
+  Future<BackendCheck> checkBackend(Network network) async {
+    final raw = await rust.checkBackend(network: network.id);
+    return BackendCheck.fromJson(_object(raw));
   }
 
   @override

@@ -1295,6 +1295,28 @@ class FakeBridge implements GerfautBridge {
   /// backend. Nothing is saved then.
   void Function(Network network, BackendConfig config)? onSetBackend;
 
+  /// Test hook; the default answers what the core sends for an
+  /// Electrum server reached (`BackendCheck.json#reached_electrum`).
+  /// Throw a [BridgeException] for a command that fails.
+  BackendCheck Function(Network network)? onCheckBackend;
+
+  /// Holds every test until completed: a server that takes its time,
+  /// or an onion behind Tor.
+  Completer<void>? checkBackendGate;
+
+  /// Every network whose backend was tested, in order.
+  final List<Network> checkedBackends = [];
+
+  @override
+  Future<BackendCheck> checkBackend(Network network) async {
+    checkedBackends.add(network);
+    final gate = checkBackendGate;
+    if (gate != null) await gate.future;
+    final check = onCheckBackend;
+    if (check != null) return check(network);
+    return backendCheckCase('reached_electrum');
+  }
+
   /// Catalogue hook; throw a [BridgeException] to simulate a bridge
   /// that cannot answer. The default serves [defaultPublicServers].
   List<PublicServer> Function(Network network)? onPublicServers;

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../src/backend_check.dart';
 import '../../src/bridge.dart';
 import '../../src/electrum.dart';
 import '../../src/format.dart';
@@ -21,14 +24,6 @@ import 'fields.dart';
 import 'tor_section.dart';
 import '../../widgets/toast.dart';
 import '../../widgets/dialog.dart';
-
-/// Said when the certificate check did not get through: the backend is
-/// saved all the same. Nothing asks about the certificate later: a sync
-/// it refuses fails, and Save backend is where it is accepted.
-const String _uncheckedNote =
-    'Saved. The server did not answer, so its certificate is unchecked. '
-    'If it signs its own, syncs fail until you press Save backend again '
-    'and accept it.';
 
 /// Said once a server without TLS is saved: an Electrum server over
 /// plain TCP, or an Esplora one over plain HTTP outside Tor. Both read
@@ -107,8 +102,8 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
   /// once it is, and stays if the vault refuses it, with the reason.
   bool _popWhenWritten = false;
 
-  /// What the last save had to say about the server's certificate, when
-  /// it is worth saying at all. Cleared at the start of the next save.
+  /// What the last save had to say about the server being reached in
+  /// the clear, when it is. Cleared at the start of the next save.
   String? _certificateNote;
 
   /// Why the core refused the last scanned code, in its own words. Shown
@@ -207,6 +202,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
   /// certificate belongs to that backend, so it goes with it, and so
   /// does a refused scan.
   void _pickBackendKind(String kind) {
+    _clearTest();
     setState(() {
       _backendKind = kind;
       _certificateNote = null;
@@ -216,10 +212,19 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     });
   }
 
+  /// The form of this network changed: what the last test found is no
+  /// longer about what it holds. A test under way runs on, and its
+  /// answer is dropped.
+  void _clearTest() {
+    final network = _seededFor;
+    if (network != null) ref.read(backendTestsProvider.notifier).clear(network);
+  }
+
   /// A backend field was typed in: the Save button follows what it now
   /// holds, and neither a refused scan nor an onion fact describes it
   /// any more.
   void _onBackendFieldChanged() {
+    _clearTest();
     setState(() {
       _scanError = null;
       _saveError = null;
@@ -268,6 +273,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     if (!mounted) return;
     final settings = ref.read(settingsProvider).value;
     final stored = settings?.backendFor(settings.activeNetwork);
+    _clearTest();
     setState(() {
       _scanError = null;
       _certificateNote = null;
@@ -300,10 +306,14 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
   }
 
   Future<void> _saveBackend(Network network) async {
-    if (_saving != _BackendSave.idle) return;
+    // Read from the provider, not this build: a test started a moment
+    // ago holds the button before it is drawn busy.
+    final tests = ref.read(backendTestsProvider.notifier);
+    if (_saving != _BackendSave.idle || tests.testing(network)) return;
+    tests.clear(network);
     // Held before the first await: the page can be gone by the time the
     // vault answers, and `ref` goes with it. The toast is the app's, so
-    // it still shows on the page that comes back.
+    // it still shows on the page that comes back, and so is the test.
     final container = ProviderScope.containerOf(context, listen: false);
     final bridge = ref.read(bridgeProvider);
     final messenger = ScaffoldMessenger.of(context);
@@ -350,6 +360,17 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
       }
       container.invalidate(settingsProvider);
       messenger.showSnackBar(Toast('Setting saved'));
+      // Stored: whether it answers is the test's to say, wherever the
+      // person is by then.
+      unawaited(
+        tests.test(
+          network,
+          TestedBackend.of(
+            config,
+            container.read(publicServersProvider(network)).value,
+          ),
+        ),
+      );
       if (_popWhenWritten && mounted) _leavePage();
     } on BridgeException catch (error) {
       // Nothing was saved. A note about a certificate the check could
@@ -478,8 +499,8 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
       report = await bridge.inspectCertificate(url);
     } catch (_) {
       // The check itself could not run. A server can be down, and the
-      // choice of backend is still the user's.
-      _certificateNote = _uncheckedNote;
+      // choice of backend is still the user's: the test that follows the
+      // save says what stands in the way.
       return go;
     }
     if (await _leftMeanwhile() || !mounted) return stop;
@@ -492,7 +513,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
         _certificateNote = _inTheClearNote;
         return go;
       case UnreachableCertificate():
-        _certificateNote = _uncheckedNote;
+        // The test that follows the save says why it was not reached.
         return go;
       case UnknownCertificate(:final fingerprint) && final status:
         setState(() => _saving = _BackendSave.asking);
@@ -534,11 +555,12 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     }
     _seedBackendForm(settings);
     final network = settings.activeNetwork;
+    final test = ref.watch(backendTestsProvider.select((t) => t[network]));
 
     return PopScope(
       canPop: _saving == _BackendSave.idle,
       onPopInvokedWithResult: (didPop, _) => _onBlockedBack(didPop),
-      child: _sections(context, tokens, settings, network),
+      child: _sections(context, tokens, settings, network, test),
     );
   }
 
@@ -547,6 +569,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     GerfautTokens tokens,
     Settings settings,
     Network network,
+    BackendTest? test,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -633,7 +656,10 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
               _PublicServerField(
                 network: network,
                 selected: _publicServer,
-                onChanged: (id) => setState(() => _publicServer = id),
+                onChanged: (id) {
+                  _clearTest();
+                  setState(() => _publicServer = id);
+                },
               ),
             ],
             if (_backendKind == 'custom_esplora') ...[
@@ -733,7 +759,10 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
                         children: [
                           GerfautSwitch(
                             value: _tls,
-                            onChanged: (value) => setState(() => _tls = value),
+                            onChanged: (value) {
+                              _clearTest();
+                              setState(() => _tls = value);
+                            },
                           ),
                           const SizedBox(width: GerfautSpacing.xs),
                           Text('TLS', style: tokens.bodySmall),
@@ -756,10 +785,13 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
                 title: 'This is my node',
                 hint: _ownNodeHint(ref.watch(liveLimitsProvider).value),
                 value: _ownNode,
-                onChanged: (on) => setState(() {
-                  _ownNode = on;
-                  _saveError = null;
-                }),
+                onChanged: (on) {
+                  _clearTest();
+                  setState(() {
+                    _ownNode = on;
+                    _saveError = null;
+                  });
+                },
               ),
               const SizedBox(height: GerfautSpacing.md),
               // The card below is the one that knows which Tor is used
@@ -783,7 +815,8 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
                 },
                 busy:
                     _saving == _BackendSave.checking ||
-                    _saving == _BackendSave.writing,
+                    _saving == _BackendSave.writing ||
+                    test is BackendTesting,
                 onPressed: _backendValid ? () => _saveBackend(network) : null,
               ),
             ),
@@ -791,6 +824,19 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
               const SizedBox(height: GerfautSpacing.sm),
               _ScanRefusal(reason: _saveError!, tokens: tokens),
             ],
+            _BackendTestStatus(
+              network: network,
+              test: test,
+              onTestAgain: () => ref
+                  .read(backendTestsProvider.notifier)
+                  .test(
+                    network,
+                    TestedBackend.of(
+                      settings.backendFor(network),
+                      ref.read(publicServersProvider(network)).value,
+                    ),
+                  ),
+            ),
             if (_certificateNote != null) ...[
               const SizedBox(height: GerfautSpacing.sm),
               Text(
@@ -889,6 +935,179 @@ String _ownNodeHint(WatchLimitsChoice? limits) {
   if (limits == null) return leaveOff;
   return 'Live then follows up to ${groupThousands('${limits.ownNode.total}')} '
       'addresses instead of ${groupThousands('${limits.any.total}')}. $leaveOff';
+}
+
+/// Under Save backend, what the test of the stored backend found: the
+/// wait, the block the server is at, or what stands in the way and what
+/// to do. A setting that does not work loses no funds and tells no one
+/// anything, so a failure reads in the amber of things worth reading,
+/// never in red. Always in the tree, so a screen reader hears it change.
+class _BackendTestStatus extends StatelessWidget {
+  const _BackendTestStatus({
+    required this.network,
+    required this.test,
+    required this.onTestAgain,
+  });
+
+  final Network network;
+  final BackendTest? test;
+  final VoidCallback onTestAgain;
+
+  @override
+  Widget build(BuildContext context) {
+    final test = this.test;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: test == null
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(top: GerfautSpacing.sm),
+              child: _outcome(context, test),
+            ),
+    );
+  }
+
+  Widget _outcome(BuildContext context, BackendTest test) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final again = SecondaryButton(label: 'Test again', onPressed: onTestAgain);
+    switch (test) {
+      case BackendTesting(:final backend):
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FirstLine(style: tokens.bodySmall, child: const _Spinner()),
+            const SizedBox(width: GerfautSpacing.sm),
+            Expanded(
+              child: Text(
+                backend.onion
+                    ? 'Testing the connection through Tor. This can take a '
+                          'minute or two.'
+                    : 'Testing the connection…',
+                style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+              ),
+            ),
+          ],
+        );
+      case BackendTested(check: final BackendReached check):
+        final title = tokens.bodySmall.copyWith(
+          fontWeight: FontWeight.w500,
+          fontVariations: const [FontVariation('wght', 500)],
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FirstLine(
+                  style: title,
+                  child: Icon(
+                    LucideIcons.circleCheck,
+                    size: 16,
+                    color: tokens.confirmed,
+                  ),
+                ),
+                const SizedBox(width: GerfautSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          text: 'Connected to ',
+                          style: title,
+                          children: [_host(check.host, title, tokens)],
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        backendReachedLine(check),
+                        style: tokens.bodySmall.copyWith(
+                          color: tokens.textMuted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: GerfautSpacing.sm),
+            again,
+          ],
+        );
+      case BackendTested(check: final BackendFailed check):
+        return GerfautNotice(
+          tone: NoticeTone.info,
+          message: check.host.isEmpty
+              ? 'Could not connect'
+              : 'Could not connect to ${check.host}',
+          hint: backendFailureWords(
+            check,
+            electrum: test.backend.electrum,
+            network: network,
+          ),
+          action: again,
+          actionsBelow: true,
+        );
+    }
+  }
+
+  /// The host as an identifier, the way the screens print one: mono,
+  /// at the size of the words around it.
+  static TextSpan _host(String host, TextStyle around, GerfautTokens tokens) {
+    return TextSpan(
+      text: host,
+      style: tokens.data.copyWith(
+        fontSize: around.fontSize,
+        height: around.height,
+        color: around.color,
+      ),
+    );
+  }
+}
+
+/// The loader of a busy button, beside a line that says what is under
+/// way: one turn a second, still when the phone turns animations off.
+class _Spinner extends StatefulWidget {
+  const _Spinner();
+
+  @override
+  State<_Spinner> createState() => _SpinnerState();
+}
+
+class _SpinnerState extends State<_Spinner>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _turn = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 1),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _turn.stop();
+    } else if (!_turn.isAnimating) {
+      _turn.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    return RotationTransition(
+      turns: _turn,
+      child: Icon(LucideIcons.loaderCircle, size: 16, color: tokens.textMuted),
+    );
+  }
 }
 
 class _NetworkCard extends StatelessWidget {

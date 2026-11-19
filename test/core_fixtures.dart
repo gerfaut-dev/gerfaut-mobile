@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:gerfaut/src/bridge.dart';
+import 'package:gerfaut/src/models.dart' show BackendCheck;
 
 /// Where the files are read from, relative to this package, where
 /// `flutter test` runs.
@@ -79,4 +80,20 @@ BridgeException coreFailure(String kind, [String? message]) {
     return failure;
   }
   throw StateError('CoreError.json#$kind is not read as a failure');
+}
+
+/// A case of `BackendCheck.json`, as the bridge decodes it, with
+/// [change] laid over the core's keys: a failure of each problem keeps
+/// the shape the core sends.
+BackendCheck backendCheckCase(
+  String name, [
+  Map<String, dynamic> change = const {},
+]) {
+  final sent = jsonDecode(coreCaseJson('BackendCheck', name));
+  for (final key in change.keys) {
+    if (!(sent as Map<String, dynamic>).containsKey(key)) {
+      throw StateError('BackendCheck.json#$name has no key $key');
+    }
+  }
+  return BackendCheck.fromJson({...sent as Map<String, dynamic>, ...change});
 }
