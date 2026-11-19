@@ -2146,6 +2146,118 @@ class UnreachableCertificate extends CertificateStatus {
   final String detail;
 }
 
+/// What stands between a saved backend and a working one, mirroring
+/// `BackendProblem` in gerfaut-core: named for what the person has to
+/// change.
+enum BackendProblem {
+  hostNotFound('host_not_found'),
+  refused('refused'),
+  noAnswer('no_answer'),
+  tor('tor'),
+  notTls('not_tls'),
+  needsTls('needs_tls'),
+  certificate('certificate'),
+  notElectrum('not_electrum'),
+  notEsplora('not_esplora'),
+  anotherNetwork('another_network'),
+  badChain('bad_chain'),
+  serverRefused('server_refused'),
+  failed('failed');
+
+  const BackendProblem(this.id);
+
+  final String id;
+
+  static BackendProblem? fromId(String? id) {
+    for (final problem in BackendProblem.values) {
+      if (problem.id == id) return problem;
+    }
+    return null;
+  }
+}
+
+/// What testing the stored backend of a network found, mirroring
+/// `BackendCheck` in gerfaut-core.
+sealed class BackendCheck {
+  const BackendCheck({required this.host, required this.tor});
+
+  factory BackendCheck.fromJson(Map<String, dynamic> json) {
+    final host = json['host'] as String;
+    final tor = json['tor'] as bool;
+    return switch (json['outcome'] as String) {
+      'reached' => BackendReached(
+        host: host,
+        tor: tor,
+        height: json['height'] as int,
+        software: json['software'] as String?,
+        millis: json['millis'] as int,
+      ),
+      'failed' => BackendFailed(
+        host: host,
+        tor: tor,
+        // A problem a later core names and this build does not know is
+        // said with the core's words, as any other failure.
+        problem:
+            BackendProblem.fromId(json['problem'] as String?) ??
+            BackendProblem.failed,
+        detail: json['detail'] as String,
+        serverNetwork: switch (json['server_network'] as String?) {
+          final id? => Network.values.where((n) => n.id == id).firstOrNull,
+          null => null,
+        },
+      ),
+      final other => throw FormatException('unknown outcome: $other'),
+    };
+  }
+
+  /// The server that answered, or the last one tried: `host:port`, or a
+  /// host alone. Empty when the test never got as far as one.
+  final String host;
+
+  /// Reached, or tried, through Tor.
+  final bool tor;
+}
+
+/// The server answered as a backend of this network.
+class BackendReached extends BackendCheck {
+  const BackendReached({
+    required super.host,
+    required super.tor,
+    required this.height,
+    required this.software,
+    required this.millis,
+  });
+
+  /// The height of its chain's tip.
+  final int height;
+
+  /// What an Electrum server says it runs; null for Esplora.
+  final String? software;
+
+  /// How long the test took, connection included.
+  final int millis;
+}
+
+/// It did not: what stands in the way, and the core's words on it.
+class BackendFailed extends BackendCheck {
+  const BackendFailed({
+    required super.host,
+    required super.tor,
+    required this.problem,
+    required this.detail,
+    this.serverNetwork,
+  });
+
+  final BackendProblem problem;
+
+  /// The core's words on it.
+  final String detail;
+
+  /// The network the server follows, with
+  /// [BackendProblem.anotherNetwork] when the core knows it.
+  final Network? serverNetwork;
+}
+
 /// Where a fiat quote comes from. All endpoints are public and keyless.
 /// Which currencies each quotes, and its name, are the core's: see
 /// [PriceTable].

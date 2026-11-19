@@ -235,7 +235,6 @@ class _Away extends _Entry {
 const String _savings = '3f1c2a64-8b7e-4d21-9c5a-6e0f7b2d9a13';
 const int _now = 1750000000;
 const String _noChart = 'this app draws no price chart';
-const String _noBackendCheck = 'this app has no test of a saved backend yet';
 
 /// Every type the core writes a reference file for, by its name in the
 /// core, and how this app takes it.
@@ -249,8 +248,12 @@ final Map<String, _Entry> _contract = {
     BackendConfig.fromJson,
     encode: (config) => (config as BackendConfig).toJson(),
   ),
-  'BackendCheck': const _Away(_noBackendCheck),
-  'BackendProblem': const _Away(_noBackendCheck),
+  'BackendCheck': _reads(BackendCheck.fromJson),
+  'BackendProblem': _enum(
+    BackendProblem.values,
+    (v) => v.id,
+    BackendProblem.fromId,
+  ),
   'BackupBackendPreview': _reads(BackupBackend.fromJson),
   'BackupBundle': _reads(BackupBundle.fromJson),
   'BackupOptions': _Sent({

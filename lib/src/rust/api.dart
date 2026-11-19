@@ -232,6 +232,14 @@ Future<String> setBackendTrusting({
   fingerprint: fingerprint,
 );
 
+/// Tests the backend stored for a network the way a sync reaches it:
+/// the certificates accepted, the Tor route for an onion. Returns a
+/// serialized `BackendCheck`; a server that cannot be reached is one of
+/// its answers, not an error. Reads only. Through Tor it can take a
+/// couple of minutes.
+Future<String> checkBackend({required String network}) =>
+    RustLib.instance.api.crateApiCheckBackend(network: network);
+
 /// The public servers offered for a network, in settings order.
 /// Returns a serialized `Vec<PublicServer>`, empty on regtest, which
 /// has no public server by definition.
