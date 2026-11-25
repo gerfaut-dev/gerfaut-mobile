@@ -22,9 +22,11 @@ permissions:
 
 # A pull request pushed again stops its previous run: the macOS runners
 # of the iOS jobs are few, and a run on a commit nobody will merge only
-# holds the next one in the queue. Runs on main always finish.
+# holds the next one in the queue. Every other run has a group of its
+# own, so that a run on main always finishes: GitHub would otherwise
+# drop a pending one when a newer one arrives.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
