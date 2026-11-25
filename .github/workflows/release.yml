@@ -3,12 +3,11 @@
 # machine by scripts/sign-release.ps1, which swaps the signed files into
 # the draft and adds the signed SHA256SUMS; then publish.
 # Manual runs, even from a tag, build the same APKs and upload them as
-# workflow artifacts only, and so does the weekly run on main: a build
-# broken between two tags shows within the week rather than on release
-# day. So does a pull request that changes what Gradle or pub resolve, or
-# the build itself: a new plugin brings Gradle modules that
-# reproducible/verification-metadata.xml must list, and this is the only
-# build that checks them.
+# workflow artifacts only. So does a pull request that changes what
+# Gradle, pub or Cargo resolve, or the build itself: a new plugin brings
+# Gradle modules that reproducible/verification-metadata.xml must list,
+# and this is the only build that checks them. A change to the Rust code
+# alone is compiled for Android by the manual run before a release.
 #
 # The APKs come out of the pinned container of `reproducible/`. The
 # signing key never comes near CI: a runner executes code this repository
@@ -28,21 +27,20 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'android/**'
-      - 'rust/**'
+      - 'rust/Cargo.lock'
+      - 'rust/Cargo.toml'
+      - 'rust/rust-toolchain.toml'
       - 'rust_builder/**'
       - 'reproducible/**'
       - '.github/core-on-main.sh'
       - '.github/workflows/release.yml'
-  # Mondays at 04:17 UTC, on main.
-  schedule:
-    - cron: '17 4 * * 1'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to a pull request replaces its build; a tag, the weekly
-# run and a manual run are never cut short.
+# A newer push to a pull request replaces its build; a tag and a manual
+# run are never cut short.
 concurrency:
   group: release-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -50,6 +48,7 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       # No credentials left in .git/config: nothing after a checkout talks
       # to GitHub.
@@ -102,15 +101,17 @@ jobs:
           path: |
             unsigned/*-unsigned.apk
             unsigned/SHA256SUMS
+          retention-days: 14
 
   # The only job that can write to the repository. It runs `gh` on what
   # the build handed over, plus a checkout narrowed to the release notes.
-  # Only on a pushed tag: a manual run, even from a tag, and the weekly
-  # run stop at the artifact.
+  # Only on a pushed tag: a manual run, even from a tag, and a pull
+  # request stop at the artifact.
   draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: apk
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

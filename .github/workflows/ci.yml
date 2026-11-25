@@ -6,7 +6,7 @@ name: CI
 # simulator, and the checks of the signing script, on every push to
 # main, every pull request, and on demand (Actions, CI, Run workflow);
 # a pull request of documentation alone skips the Flutter, Rust, bridge
-# and iOS jobs (the `changes` job). All four need the sibling gerfaut-core
+# and iOS jobs (the `changes` job), and the push to main skips iOS. All four need the sibling gerfaut-core
 # checkout, at the revision reproducible/gerfaut-core.rev pins: the
 # crate and the generator build against it, the widget tests read its
 # reference JSON (test/core_fixtures.dart). It is public: no key reads
@@ -35,6 +35,7 @@ jobs:
   # them: if this job fails or is cancelled, they still run.
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       code: ${{ steps.paths.outputs.code }}
     steps:
@@ -69,6 +70,7 @@ jobs:
 
   flutter:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     steps:
@@ -126,6 +128,7 @@ jobs:
 
   rust:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     steps:
@@ -191,6 +194,7 @@ jobs:
   # writes them again, and fails on any difference.
   bridge:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     steps:
@@ -260,17 +264,19 @@ jobs:
   # ios/, such as the Xcode project CocoaPods rewrites: what is committed
   # is what builds.
   # `duo` runs the app on the iPhone Duo simulator and keeps a picture
-  # of its main screens; main does not require it, and ios-unchanged
-  # has no stand-in for it.
+  # of its main screens, on a manual run only; main does not require it,
+  # and ios-unchanged has no stand-in for it.
+  # macOS runners are the scarcest: these run on the pull request and on
+  # demand, never again on the push to main that merges what they checked.
   ios:
     runs-on: xcode-27
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.changes.outputs.code != 'false' }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        target: [simulator, device, duo]
+        target: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["simulator", "device", "duo"]') || fromJSON('["simulator", "device"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -381,6 +387,7 @@ jobs:
           name: iphone-duo-screens
           path: ${{ runner.temp }}/iphone-duo
           if-no-files-found: ignore
+          retention-days: 7
 
       - name: Build for an iPhone, unsigned
         if: matrix.target == 'device'
@@ -416,6 +423,7 @@ jobs:
           name: ios-diff-${{ matrix.target }}
           path: ${{ runner.temp }}/ios.diff
           if-no-files-found: ignore
+          retention-days: 7
 
   # The two iOS checks main requires, when there is nothing to build:
   # GitHub reports a skipped matrix job under its bare name, `ios`, so
@@ -425,6 +433,7 @@ jobs:
   ios-unchanged:
     name: ios (${{ matrix.target }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code == 'false' }}
     strategy:
@@ -438,6 +447,7 @@ jobs:
   # the runner image.
   signing-checks:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
