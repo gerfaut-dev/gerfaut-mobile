@@ -27,7 +27,7 @@
 
 param([Parameter(Mandatory)][string]$Tag)
 $ErrorActionPreference = "Stop"
-$slug = "gerfaut-wallet/gerfaut-mobile"
+$slug = "gerfaut-dev/gerfaut-mobile"
 . (Join-Path $PSScriptRoot "release-checks.ps1")
 
 # SHA-256 of the release signing certificate, as `apksigner verify

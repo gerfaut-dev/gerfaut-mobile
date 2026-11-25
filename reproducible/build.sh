@@ -71,7 +71,7 @@ docker() { MSYS_NO_PATHCONV=1 command docker "$@"; }
 pinned="$(tr -d ' \t\r\n' < "$here/gerfaut-core.rev")"
 [ -d "$core/.git" ] || [ -f "$core/.git" ] || {
     echo "not a gerfaut-core checkout: $core" >&2
-    echo "clone https://github.com/gerfaut-wallet/gerfaut-core at $pinned" >&2
+    echo "clone https://github.com/gerfaut-dev/gerfaut-core at $pinned" >&2
     exit 1
 }
 core_rev="$(git -C "$core" rev-parse HEAD)"

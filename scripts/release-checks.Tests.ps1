@@ -34,42 +34,43 @@ BeforeAll {
 
 Describe "Assert-OriginUrl" {
     It "accepts the repository on github.com: <url>" -ForEach @(
-        @{ url = "https://github.com/gerfaut-wallet/gerfaut-mobile.git" }
-        @{ url = "https://github.com/gerfaut-wallet/gerfaut-mobile" }
-        @{ url = "git@github.com:gerfaut-wallet/gerfaut-mobile.git" }
-        @{ url = "ssh://git@github.com/gerfaut-wallet/gerfaut-mobile.git" }
+        @{ url = "https://github.com/gerfaut-dev/gerfaut-mobile.git" }
+        @{ url = "https://github.com/gerfaut-dev/gerfaut-mobile" }
+        @{ url = "git@github.com:gerfaut-dev/gerfaut-mobile.git" }
+        @{ url = "ssh://git@github.com/gerfaut-dev/gerfaut-mobile.git" }
     ) {
-        { Assert-OriginUrl -Url $url -Slug "gerfaut-wallet/gerfaut-mobile" } | Should -Not -Throw
+        { Assert-OriginUrl -Url $url -Slug "gerfaut-dev/gerfaut-mobile" } | Should -Not -Throw
     }
 
     It "refuses anything else: <url>" -ForEach @(
-        @{ url = "https://github.com/gerfaut-wallet/gerfaut-desktop.git" }
+        @{ url = "https://github.com/gerfaut-dev/gerfaut-desktop.git" }
         @{ url = "https://github.com/someone/gerfaut-mobile.git" }
-        @{ url = "https://github.com/gerfaut-wallet/gerfaut-mobile-fork.git" }
-        @{ url = "https://gitlab.com/gerfaut-wallet/gerfaut-mobile.git" }
-        @{ url = "https://github.com.example.org/gerfaut-wallet/gerfaut-mobile.git" }
-        @{ url = "https://mirror.example.org/github.com/gerfaut-wallet/gerfaut-mobile.git" }
-        @{ url = "https://GitHub.com/gerfaut-wallet/gerfaut-mobile.git" }
-        @{ url = "http://github.com/gerfaut-wallet/gerfaut-mobile.git" }
-        @{ url = "git@mirror.example.org:gerfaut-wallet/gerfaut-mobile.git" }
-        @{ url = "file:///srv/git/gerfaut-wallet/gerfaut-mobile.git" }
-        @{ url = "/srv/git/gerfaut-wallet/gerfaut-mobile.git" }
+        @{ url = "https://github.com/gerfaut-wallet/gerfaut-mobile.git" }
+        @{ url = "https://github.com/gerfaut-dev/gerfaut-mobile-fork.git" }
+        @{ url = "https://gitlab.com/gerfaut-dev/gerfaut-mobile.git" }
+        @{ url = "https://github.com.example.org/gerfaut-dev/gerfaut-mobile.git" }
+        @{ url = "https://mirror.example.org/github.com/gerfaut-dev/gerfaut-mobile.git" }
+        @{ url = "https://GitHub.com/gerfaut-dev/gerfaut-mobile.git" }
+        @{ url = "http://github.com/gerfaut-dev/gerfaut-mobile.git" }
+        @{ url = "git@mirror.example.org:gerfaut-dev/gerfaut-mobile.git" }
+        @{ url = "file:///srv/git/gerfaut-dev/gerfaut-mobile.git" }
+        @{ url = "/srv/git/gerfaut-dev/gerfaut-mobile.git" }
         @{ url = "" }
     ) {
-        { Assert-OriginUrl -Url $url -Slug "gerfaut-wallet/gerfaut-mobile" } | Should -Throw "origin is *, not github.com/gerfaut-wallet/gerfaut-mobile"
+        { Assert-OriginUrl -Url $url -Slug "gerfaut-dev/gerfaut-mobile" } | Should -Throw "origin is *, not github.com/gerfaut-dev/gerfaut-mobile"
     }
 
     It "accepts the test origin it is given, and only that one" {
-        { Assert-OriginUrl -Url "file:///tmp/a/gerfaut-wallet/gerfaut-mobile.git" -Slug "gerfaut-wallet/gerfaut-mobile" -TestOrigin "file:///tmp/a/gerfaut-wallet/gerfaut-mobile.git" 3>$null } | Should -Not -Throw
-        { Assert-OriginUrl -Url "file:///tmp/b/gerfaut-wallet/gerfaut-mobile.git" -Slug "gerfaut-wallet/gerfaut-mobile" -TestOrigin "file:///tmp/a/gerfaut-wallet/gerfaut-mobile.git" } | Should -Throw "*not the test origin*"
+        { Assert-OriginUrl -Url "file:///tmp/a/gerfaut-dev/gerfaut-mobile.git" -Slug "gerfaut-dev/gerfaut-mobile" -TestOrigin "file:///tmp/a/gerfaut-dev/gerfaut-mobile.git" 3>$null } | Should -Not -Throw
+        { Assert-OriginUrl -Url "file:///tmp/b/gerfaut-dev/gerfaut-mobile.git" -Slug "gerfaut-dev/gerfaut-mobile" -TestOrigin "file:///tmp/a/gerfaut-dev/gerfaut-mobile.git" } | Should -Throw "*not the test origin*"
     }
 
     It "refuses a test origin set on a clone of GitHub" {
-        { Assert-OriginUrl -Url "https://github.com/gerfaut-wallet/gerfaut-mobile.git" -Slug "gerfaut-wallet/gerfaut-mobile" -TestOrigin "file:///tmp/a/gerfaut-wallet/gerfaut-mobile.git" } | Should -Throw "*not the test origin*"
+        { Assert-OriginUrl -Url "https://github.com/gerfaut-dev/gerfaut-mobile.git" -Slug "gerfaut-dev/gerfaut-mobile" -TestOrigin "file:///tmp/a/gerfaut-dev/gerfaut-mobile.git" } | Should -Throw "*not the test origin*"
     }
 
     It "refuses a test origin that is not a file:// URL" {
-        { Assert-OriginUrl -Url "https://mirror.example.org/gerfaut-wallet/gerfaut-mobile.git" -Slug "gerfaut-wallet/gerfaut-mobile" -TestOrigin "https://mirror.example.org/gerfaut-wallet/gerfaut-mobile.git" } | Should -Throw "*must be a file:// URL*"
+        { Assert-OriginUrl -Url "https://mirror.example.org/gerfaut-dev/gerfaut-mobile.git" -Slug "gerfaut-dev/gerfaut-mobile" -TestOrigin "https://mirror.example.org/gerfaut-dev/gerfaut-mobile.git" } | Should -Throw "*must be a file:// URL*"
     }
 }
 
@@ -81,7 +82,7 @@ Describe "Get-ReleaseCommit" {
         $env:GIT_CONFIG_GLOBAL = Join-Path $TestDrive "gitconfig"
         $env:GIT_CONFIG_NOSYSTEM = "1"
         Set-Content -LiteralPath $env:GIT_CONFIG_GLOBAL -Value "[user]`n`tname = Test`n`temail = test@example.invalid"
-        $slug = "gerfaut-wallet/gerfaut-mobile"
+        $slug = "gerfaut-dev/gerfaut-mobile"
     }
     AfterAll {
         $env:GIT_CONFIG_GLOBAL = $savedGlobal
@@ -197,12 +198,12 @@ Describe "Find-ReleaseRun" {
             $global:LASTEXITCODE = 0
             "[{`"databaseId`":11,`"headSha`":`"$other`"},{`"databaseId`":12,`"headSha`":`"$commit`"}]"
         }
-        Find-ReleaseRun -Slug gerfaut-wallet/gerfaut-mobile -Tag v0.1.0 -Commit $commit | Should -Be 12
+        Find-ReleaseRun -Slug gerfaut-dev/gerfaut-mobile -Tag v0.1.0 -Commit $commit | Should -Be 12
         # A list such as databaseId,headSha reaches the mock as an array
         # and gh as one argument.
         Should -Invoke gh -Times 1 -Exactly -ParameterFilter {
             ($args | ForEach-Object { $_ -join "," }) -join " " -eq
-                "run list --repo gerfaut-wallet/gerfaut-mobile --workflow release.yml --event push --branch v0.1.0 --status success --json databaseId,headSha"
+                "run list --repo gerfaut-dev/gerfaut-mobile --workflow release.yml --event push --branch v0.1.0 --status success --json databaseId,headSha"
         }
     }
 
@@ -211,12 +212,12 @@ Describe "Find-ReleaseRun" {
             $global:LASTEXITCODE = 0
             "[{`"databaseId`":11,`"headSha`":`"$other`"}]"
         }
-        { Find-ReleaseRun -Slug gerfaut-wallet/gerfaut-mobile -Tag v0.1.0 -Commit $commit } | Should -Throw "*no successful Release run*"
+        { Find-ReleaseRun -Slug gerfaut-dev/gerfaut-mobile -Tag v0.1.0 -Commit $commit } | Should -Throw "*no successful Release run*"
     }
 
     It "refuses when there is no run at all" {
         Mock gh { $global:LASTEXITCODE = 0; "[]" }
-        { Find-ReleaseRun -Slug gerfaut-wallet/gerfaut-mobile -Tag v0.1.0 -Commit $commit } | Should -Throw "*no successful Release run*"
+        { Find-ReleaseRun -Slug gerfaut-dev/gerfaut-mobile -Tag v0.1.0 -Commit $commit } | Should -Throw "*no successful Release run*"
     }
 }
 

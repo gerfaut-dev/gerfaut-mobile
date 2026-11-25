@@ -10,9 +10,9 @@
 Follow every wallet you own from its descriptor or public key.<br>
 Gerfaut holds no private keys, so it can never spend your bitcoin.
 
-[Download](https://gerfaut-wallet.com/download#android) · [Documentation](https://gerfaut-wallet.com/docs) · [Website](https://gerfaut-wallet.com) · [Desktop app](https://github.com/gerfaut-wallet/gerfaut-desktop)
+[Download](https://gerfaut-wallet.com/download#android) · [Documentation](https://gerfaut-wallet.com/docs) · [Website](https://gerfaut-wallet.com) · [Desktop app](https://github.com/gerfaut-dev/gerfaut-desktop)
 
-[![CI](https://github.com/gerfaut-wallet/gerfaut-mobile/actions/workflows/ci.yml/badge.svg)](https://github.com/gerfaut-wallet/gerfaut-mobile/actions/workflows/ci.yml)
+[![CI](https://github.com/gerfaut-dev/gerfaut-mobile/actions/workflows/ci.yml/badge.svg)](https://github.com/gerfaut-dev/gerfaut-mobile/actions/workflows/ci.yml)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE)
 
 </div>
@@ -27,7 +27,7 @@ Gerfaut holds no private keys, so it can never spend your bitcoin.
 </p>
 
 > [!NOTE]
-> Gerfaut is in public beta. It cannot move your bitcoin, but it is new and has had little testing: check addresses and amounts on your signing device before you rely on them, and [open an issue](https://github.com/gerfaut-wallet/gerfaut-mobile/issues) when something looks wrong.
+> Gerfaut is in public beta. It cannot move your bitcoin, but it is new and has had little testing: check addresses and amounts on your signing device before you rely on them, and [open an issue](https://github.com/gerfaut-dev/gerfaut-mobile/issues) when something looks wrong.
 
 ## Features
 
@@ -38,13 +38,13 @@ Gerfaut holds no private keys, so it can never spend your bitcoin.
 - Read a Miniscript policy in plain words: each spending path, with its timelock counted down to the block or the date it opens.
 - Connect to your own Electrum or Esplora server, or stay on a public one. An `.onion` backend needs no other app, because Gerfaut has a Tor client built in.
 - Lock Gerfaut with a PIN or a password and open it with biometrics, or disguise it as a working calculator. Locked, Gerfaut blocks screenshots and blanks itself in the recent apps.
-- Bring your wallets over from the [desktop app](https://github.com/gerfaut-wallet/gerfaut-desktop) by scanning the animated QR code of an encrypted backup.
+- Bring your wallets over from the [desktop app](https://github.com/gerfaut-dev/gerfaut-desktop) by scanning the animated QR code of an encrypted backup.
 
 Gerfaut works on mainnet, signet, testnet4 and regtest, in a light or a dark theme. There is no code to generate keys, handle seeds or sign transactions, and no Send button.
 
 ## Download
 
-Gerfaut runs on Android 7.0 or newer. Get the APK for your phone's processor from the [latest release](https://github.com/gerfaut-wallet/gerfaut-mobile/releases/latest):
+Gerfaut runs on Android 7.0 or newer. Get the APK for your phone's processor from the [latest release](https://github.com/gerfaut-dev/gerfaut-mobile/releases/latest):
 
 | File | For |
 |---|---|
@@ -92,11 +92,11 @@ de91a0e0c151290a0c9b34507e58d0bd0e99cdd7db41adc65b60a7c68e0ff0a7
 
 You need git, Flutter, [rustup](https://rustup.rs) and the Android SDK with the NDK that Flutter asks for. The versions CI uses are pinned: Flutter in `.github/workflows/ci.yml`, Rust and its three Android targets in `rust/rust-toolchain.toml`.
 
-The app builds [gerfaut-core](https://github.com/gerfaut-wallet/gerfaut-core) from the folder next to its own, at the revision `reproducible/gerfaut-core.rev` names:
+The app builds [gerfaut-core](https://github.com/gerfaut-dev/gerfaut-core) from the folder next to its own, at the revision `reproducible/gerfaut-core.rev` names:
 
 ```sh
-git clone https://github.com/gerfaut-wallet/gerfaut-mobile
-git clone https://github.com/gerfaut-wallet/gerfaut-core
+git clone https://github.com/gerfaut-dev/gerfaut-mobile
+git clone https://github.com/gerfaut-dev/gerfaut-core
 git -C gerfaut-core checkout "$(cat gerfaut-mobile/reproducible/gerfaut-core.rev)"
 cd gerfaut-mobile
 flutter build apk --debug   # build/app/outputs/flutter-apk/app-debug.apk
@@ -119,7 +119,7 @@ cd rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && car
 
 ## Security
 
-Do not report a vulnerability in a public issue. Use [private vulnerability reporting](https://github.com/gerfaut-wallet/gerfaut-mobile/security/advisories/new) or write to info@pandul.fr. [SECURITY.md](SECURITY.md) lists what is in scope and what to expect.
+Do not report a vulnerability in a public issue. Use [private vulnerability reporting](https://github.com/gerfaut-dev/gerfaut-mobile/security/advisories/new) or write to info@pandul.fr. [SECURITY.md](SECURITY.md) lists what is in scope and what to expect.
 
 ## License
 

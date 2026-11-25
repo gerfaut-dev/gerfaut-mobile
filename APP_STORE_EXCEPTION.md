@@ -1,6 +1,6 @@
 # App store exception
 
-Gerfaut is licensed under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0). Loïc Morel, who holds the copyright of Gerfaut, adds the permission below, under section 7 of that license. It covers the code of this repository and of [gerfaut-core](https://github.com/gerfaut-wallet/gerfaut-core), the library the app is built with.
+Gerfaut is licensed under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0). Loïc Morel, who holds the copyright of Gerfaut, adds the permission below, under section 7 of that license. It covers the code of this repository and of [gerfaut-core](https://github.com/gerfaut-dev/gerfaut-core), the library the app is built with.
 
 ## Additional permission under GNU AGPL version 3 section 7
 
