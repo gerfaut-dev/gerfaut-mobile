@@ -56,6 +56,46 @@ final walletsProvider = FutureProvider<List<WalletMeta>>((ref) async {
   return bridge.listWallets(settings.activeNetwork);
 });
 
+/// What the wallets of the active network hold together, each coin
+/// once: read again whenever the list of wallets is, after every sync.
+final totalBalanceProvider = FutureProvider<TotalBalance>((ref) async {
+  final bridge = ref.watch(bridgeProvider);
+  final settings = await ref.watch(settingsProvider.future);
+  await ref.watch(walletsProvider.future);
+  return bridge.totalBalance(settings.activeNetwork);
+});
+
+/// How often the Tor indicator is read again: often while Tor is being
+/// reached, since that is when it moves, and every few seconds
+/// otherwise, which also catches a sync starting Tor.
+const torActivityEvery = (
+  connecting: Duration(seconds: 1),
+  otherwise: Duration(seconds: 5),
+);
+
+/// Whether the connections go through Tor right now, read from the
+/// core's transport while something on screen shows it.
+final torActivityProvider = FutureProvider.autoDispose<TorActivity>((
+  ref,
+) async {
+  final bridge = ref.watch(bridgeProvider);
+  TorActivity? activity;
+  try {
+    return activity = await bridge.torActivity();
+  } finally {
+    // Read again after a failed read too: the next one may answer.
+    if (ref.mounted) {
+      final again = Timer(
+        activity is TorConnecting
+            ? torActivityEvery.connecting
+            : torActivityEvery.otherwise,
+        ref.invalidateSelf,
+      );
+      ref.onDispose(again.cancel);
+    }
+  }
+});
+
 /// Full view of one wallet.
 final snapshotProvider = FutureProvider.family<WalletSnapshot, String>((
   ref,

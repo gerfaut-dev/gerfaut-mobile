@@ -871,6 +871,27 @@ class FakeBridge implements GerfautBridge {
     return listed.where((w) => w.network == network).toList();
   }
 
+  /// The total of a network, as the core would give it for wallets that
+  /// share no coin: the synced wallets' totals added up. A test that
+  /// needs the core's own answer (a shared coin) sets [total].
+  TotalBalance? total;
+  int totalAsks = 0;
+
+  @override
+  Future<TotalBalance> totalBalance(Network network) async {
+    totalAsks++;
+    final given = total;
+    if (given != null) return given;
+    final listed = await listWallets(network);
+    final synced = listed.where((wallet) => wallet.lastSync != null);
+    return TotalBalance(
+      network: network,
+      totalSats: synced.fold(0, (sum, w) => sum + w.cachedBalance.total),
+      wallets: listed.length,
+      unsynced: listed.length - synced.length,
+    );
+  }
+
   /// Wallets a sync has completed for, the way the core stamps them.
   final Set<String> syncedIds = {};
 
@@ -2037,6 +2058,12 @@ class FakeBridge implements GerfautBridge {
   TorStatus Function(TorSettings settings)? onTorStatus;
   FutureOr<TorRoute> Function()? onTorConnect;
   final List<TorSettings> torSettingsCalls = [];
+
+  /// What the indicator reads: a clearnet backend unless a test says.
+  TorActivity torActivityAnswer = const TorOff();
+
+  @override
+  Future<TorActivity> torActivity() async => torActivityAnswer;
 
   @override
   Future<TorStatus> torStatus() async {

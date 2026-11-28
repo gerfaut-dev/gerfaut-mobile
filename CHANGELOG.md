@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The home screen shows what all the wallets of the network hold together, under "All wallets", above the cards, with its fiat value when that is on. A coin that two wallets watch counts once. It is hidden with the balances, shows a dash until a wallet has synced, and says how many wallets have not synced yet. The balance widget shows the same total.
+- A Tor pill next to the logo on the home screen says whether connections go through Tor right now: "Tor on", "Tor 40%" while it connects, "Tor failed", "Tor not started", or "Tor off" when the server is reached directly. It reads what the connection does, not the setting, and a tap opens Settings › Network.
 - In Settings › Network, a note under the Backend card says when the public server you chose is no longer offered: "The server you chose, example.org, is no longer offered. Gerfaut tries the public servers in turn until you choose another." It goes away once you pick another server.
 - A Privacy policy button in Settings › About opens the policy on gerfaut-wallet.com, which lists every request Gerfaut sends and who receives it.
 - In "Add a wallet", a line under "Import a file" says which files it reads: a descriptor, extended public key or address in a .txt or .desc file, a wallet export in .json, or a BSMS record in .bsms.

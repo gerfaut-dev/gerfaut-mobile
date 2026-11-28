@@ -307,6 +307,14 @@ pub async fn list_wallets(network: Option<String>) -> String {
     to_json(&manager.list_wallets(network).await)
 }
 
+/// What the wallets of a network hold together, each coin once.
+/// Returns a serialized `TotalBalance`.
+pub async fn total_balance(network: String) -> String {
+    let manager = try_json!(manager());
+    let network = try_json!(parse_network(&network));
+    reply(manager.total_balance(network).await)
+}
+
 /// Removes a wallet from this device.
 pub async fn remove_wallet(id: String) -> String {
     let manager = try_json!(manager());
@@ -652,6 +660,13 @@ pub async fn forget_broadcast(txid: String) -> String {
 pub async fn tor_status() -> String {
     let manager = try_json!(manager());
     to_json(&manager.tor_status().await)
+}
+
+/// Whether the connections of the active network go through Tor right
+/// now. Returns a serialized `TorActivity`. Starts nothing.
+pub async fn tor_activity() -> String {
+    let manager = try_json!(manager());
+    to_json(&manager.tor_activity().await)
 }
 
 /// Sets how `.onion` backends reach Tor from serialized `TorSettings`

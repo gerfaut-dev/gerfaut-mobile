@@ -236,6 +236,43 @@ void main() {
       expect(sats.rows.first.figure, formatSats(100000000));
     });
 
+    test('takes the core\'s total, so a shared coin counts once', () {
+      // Spending watches an address of Cold storage: its coin is one of
+      // the first wallet's, and the home screen shows 1 BTC.
+      final payload = BalancePayload.of(
+        wallets,
+        unit: AmountUnit.btc,
+        masked: false,
+        counted: const TotalBalance(
+          network: Network.mainnet,
+          totalSats: 100000000,
+          wallets: 2,
+          unsynced: 0,
+        ),
+        now: _now,
+      );
+      expect(payload.total, '1.00000000 BTC');
+      // Each wallet still shows its own figure.
+      expect(payload.rows.last.figure, '0.00050000 BTC');
+    });
+
+    test('a dash while no figure is known, whatever the core counts', () {
+      final payload = BalancePayload.of(
+        [makeMeta(id: 'w1')],
+        unit: AmountUnit.btc,
+        masked: false,
+        syncs: nextSyncs(const WalletSyncs(), const CoreSyncStarted('w1')),
+        counted: const TotalBalance(
+          network: Network.mainnet,
+          totalSats: 0,
+          wallets: 1,
+          unsynced: 1,
+        ),
+        now: _now,
+      );
+      expect(payload.total, unknownValue);
+    });
+
     test('under an app lock, no name and no figure', () {
       final payload = BalancePayload.of(
         wallets,

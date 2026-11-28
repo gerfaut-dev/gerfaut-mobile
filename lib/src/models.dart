@@ -3635,6 +3635,87 @@ class TorRoute {
   final TorVia via;
 }
 
+/// Whether the connections of the active network go through Tor right
+/// now, read from the transport, never from the settings alone.
+sealed class TorActivity {
+  const TorActivity();
+
+  factory TorActivity.fromJson(Map<String, dynamic> json) {
+    return switch (json['state'] as String) {
+      'off' => const TorOff(),
+      'standby' => const TorStandby(),
+      'connecting' => TorConnecting(json['percent'] as int?),
+      'on' => TorOn(
+        TorVia.fromId(json['via'] as String) ??
+            (throw FormatException('unknown Tor route `${json['via']}`')),
+      ),
+      'failed' => TorFailed(json['error'] as String),
+      final other => throw FormatException('unknown Tor state `$other`'),
+    };
+  }
+}
+
+/// The backend is reached directly: nothing needs Tor.
+class TorOff extends TorActivity {
+  const TorOff();
+}
+
+/// Tor is needed, and nothing has tried it yet.
+class TorStandby extends TorActivity {
+  const TorStandby();
+}
+
+/// The built-in client starting, with its estimate, or a route resolving.
+class TorConnecting extends TorActivity {
+  const TorConnecting(this.percent);
+
+  final int? percent;
+}
+
+/// Connections go through this Tor.
+class TorOn extends TorActivity {
+  const TorOn(this.via);
+
+  final TorVia via;
+}
+
+/// The last attempt to reach Tor failed.
+class TorFailed extends TorActivity {
+  const TorFailed(this.error);
+
+  final String error;
+}
+
+/// What the wallets of one network hold together: every coin counted
+/// once, even when two wallets watch it.
+class TotalBalance {
+  const TotalBalance({
+    required this.network,
+    required this.totalSats,
+    required this.wallets,
+    required this.unsynced,
+  });
+
+  factory TotalBalance.fromJson(Map<String, dynamic> json) {
+    return TotalBalance(
+      network: Network.fromId(json['network'] as String),
+      totalSats: json['total_sats'] as int,
+      wallets: json['wallets'] as int,
+      unsynced: json['unsynced'] as int,
+    );
+  }
+
+  final Network network;
+  final int totalSats;
+  final int wallets;
+
+  /// Wallets never synced, which add nothing yet.
+  final int unsynced;
+
+  /// Whether a figure can be shown: at least one wallet has synced.
+  bool get known => unsynced < wallets;
+}
+
 /// Where Tor stands right now.
 class TorStatus {
   const TorStatus({
