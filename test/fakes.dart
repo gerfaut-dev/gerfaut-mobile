@@ -875,11 +875,9 @@ class FakeBridge implements GerfautBridge {
   /// share no coin: the synced wallets' totals added up. A test that
   /// needs the core's own answer (a shared coin) sets [total].
   TotalBalance? total;
-  int totalAsks = 0;
 
   @override
   Future<TotalBalance> totalBalance(Network network) async {
-    totalAsks++;
     final given = total;
     if (given != null) return given;
     final listed = await listWallets(network);

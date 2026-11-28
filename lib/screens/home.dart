@@ -515,7 +515,10 @@ class _AllWallets extends ConsumerWidget {
     // The last figure stays while the next is read; a failed read says
     // nothing rather than a wrong sum.
     final read = ref.watch(totalBalanceProvider);
-    final total = read.value;
+    // Another network's figure, kept through the read of this one's
+    // after a switch, is no answer either.
+    final network = ref.watch(settingsProvider).value?.activeNetwork;
+    final total = read.value?.network == network ? read.value : null;
     if (read.hasError && total == null) return const SizedBox.shrink();
     final behind = total?.unsynced ?? 0;
     final masked = ref.watch(maskedProvider);
@@ -529,7 +532,9 @@ class _AllWallets extends ConsumerWidget {
             children: [
               Text(
                 masked ? maskedValue : unknownValue,
-                semanticsLabel: masked ? maskedSpoken : syncingWords,
+                // Not "Syncing…": nothing may be running, and the
+                // cards say what is.
+                semanticsLabel: masked ? maskedSpoken : 'Not synced yet',
                 style: tokens.figureOf(
                   weight: FontWeight.w500,
                   color: tokens.textMuted,

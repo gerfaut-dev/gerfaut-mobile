@@ -141,9 +141,28 @@ void main() {
       );
       expect(
         tester.getSemantics(_inTotal(find.byType(MergeSemantics))).label,
-        allOf(contains('All wallets'), contains('Syncing…')),
+        allOf(contains('All wallets'), contains('Not synced yet')),
       );
       semantics.dispose();
+    });
+
+    testWidgets('never shows another network\'s figure', (tester) async {
+      // What a switch leaves in hand while this network's total is read.
+      final bridge = _home([makeMeta(totalSats: 5000, lastSync: _stamp)])
+        ..total = const TotalBalance(
+          network: Network.testnet4,
+          totalSats: 100000000,
+          wallets: 1,
+          unsynced: 0,
+        );
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+
+      expect(
+        _inTotal(find.textContaining('1.00000000', findRichText: true)),
+        findsNothing,
+      );
+      expect(_inTotal(find.text('—')), findsOneWidget);
     });
 
     testWidgets('is hidden with the balances', (tester) async {

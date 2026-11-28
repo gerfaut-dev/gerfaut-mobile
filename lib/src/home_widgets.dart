@@ -221,7 +221,10 @@ class BalancePayload {
     }
     // The core leaves out what has never synced, which a first sync
     // under way is: its count stands for the same wallets.
-    if (sum != null && counted != null) sum = counted.totalSats;
+    // None of them synced yet: the dash, as on the home screen.
+    if (sum != null && counted != null) {
+      sum = counted.known ? counted.totalSats : null;
+    }
     return BalancePayload(
       // No wallets at all is a known zero, said beside "No wallets yet".
       total: figure(wallets.isEmpty ? 0 : sum),

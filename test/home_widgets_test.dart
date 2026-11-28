@@ -271,6 +271,22 @@ void main() {
         now: _now,
       );
       expect(payload.total, unknownValue);
+
+      // Nothing running, nothing synced ever: the vault's zero is no
+      // answer here either, as on the home screen.
+      final idle = BalancePayload.of(
+        [makeMeta(id: 'w1')],
+        unit: AmountUnit.btc,
+        masked: false,
+        counted: const TotalBalance(
+          network: Network.mainnet,
+          totalSats: 0,
+          wallets: 1,
+          unsynced: 1,
+        ),
+        now: _now,
+      );
+      expect(idle.total, unknownValue);
     });
 
     test('under an app lock, no name and no figure', () {
