@@ -71,6 +71,9 @@ class _TorSectionState extends ConsumerState<TorSection> {
           );
       if (!mounted) return;
       ref.invalidate(settingsProvider);
+      // The home pill says what the transport does under the new mode
+      // at once, as the desktop's row does.
+      ref.invalidate(torActivityProvider);
     } on BridgeException catch (error) {
       if (mounted) setState(() => _error = error.message);
     }
@@ -99,6 +102,7 @@ class _TorSectionState extends ConsumerState<TorSection> {
       if (mounted) {
         setState(() => _connecting = false);
         ref.invalidate(torStatusProvider);
+        ref.invalidate(torActivityProvider);
       }
     }
   }

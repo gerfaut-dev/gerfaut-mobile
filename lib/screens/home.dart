@@ -514,24 +514,39 @@ class _AllWallets extends ConsumerWidget {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     // The last figure stays while the next is read; a failed read says
     // nothing rather than a wrong sum.
-    final total = ref.watch(totalBalanceProvider).value;
-    if (ref.watch(totalBalanceProvider).hasError && total == null) {
-      return const SizedBox.shrink();
-    }
+    final read = ref.watch(totalBalanceProvider);
+    final total = read.value;
+    if (read.hasError && total == null) return const SizedBox.shrink();
     final behind = total?.unsynced ?? 0;
     final masked = ref.watch(maskedProvider);
     final figure = total != null && total.known
         ? StackedAmount(sats: total.totalSats, network: total.network)
         // Nothing read yet, or no wallet synced: the zero of the vault
         // is no answer. A hidden amount stays hidden either way.
-        : Text(
-            masked ? maskedValue : unknownValue,
-            semanticsLabel: masked ? maskedSpoken : syncingWords,
-            style: tokens.figureOf(
-              weight: FontWeight.w500,
-              color: tokens.textMuted,
-            ),
-            maxLines: 1,
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                masked ? maskedValue : unknownValue,
+                semanticsLabel: masked ? maskedSpoken : syncingWords,
+                style: tokens.figureOf(
+                  weight: FontWeight.w500,
+                  color: tokens.textMuted,
+                ),
+                maxLines: 1,
+              ),
+              // The room of the fiat line, so the cards do not move
+              // when the figure lands.
+              if (ref.watch(fiatEnabledProvider) && !masked)
+                ExcludeSemantics(
+                  child: Text(
+                    ' ',
+                    style: tokens.figureOf(size: 11, color: tokens.textMuted),
+                    maxLines: 1,
+                  ),
+                ),
+            ],
           );
     return Padding(
       key: const ValueKey('all-wallets'),

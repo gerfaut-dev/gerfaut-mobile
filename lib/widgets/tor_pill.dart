@@ -9,7 +9,7 @@ import 'status_pill.dart';
 
 /// What the Tor pill says: a short label for the bar, and the sentence
 /// behind it for a screen reader.
-({String label, String spoken}) torWords(TorActivity activity) {
+({String label, String spoken}) _torWords(TorActivity activity) {
   return switch (activity) {
     TorOff() => (
       label: 'Tor off',
@@ -42,7 +42,7 @@ import 'status_pill.dart';
 /// carries the connections, struck through when it carries none, bare
 /// while it waits for a sync, the loader while it connects, marked when
 /// it failed. Amber, not red, for the failure: red is the chain's.
-({PillTone tone, IconData icon}) torMark(TorActivity activity) {
+({PillTone tone, IconData icon}) _torMark(TorActivity activity) {
   return switch (activity) {
     TorOn() => (tone: PillTone.confirmed, icon: LucideIcons.shieldCheck),
     TorOff() => (tone: PillTone.neutral, icon: LucideIcons.shieldOff),
@@ -67,8 +67,8 @@ class TorPill extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final activity = ref.watch(torActivityProvider).value;
     if (activity == null) return const SizedBox.shrink();
-    final words = torWords(activity);
-    final mark = torMark(activity);
+    final words = _torWords(activity);
+    final mark = _torMark(activity);
     return Semantics(
       button: true,
       label: words.spoken,
