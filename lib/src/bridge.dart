@@ -221,6 +221,9 @@ abstract class GerfautBridge {
     Network network,
   );
   Future<List<WalletMeta>> listWallets([Network? network]);
+
+  /// What the wallets of [network] hold together, each coin once.
+  Future<TotalBalance> totalBalance(Network network);
   Future<WalletSnapshot> walletSnapshot(String id);
 
   /// The wallet's descriptor read as a spending policy: keys, branches
@@ -415,6 +418,9 @@ abstract class GerfautBridge {
 
   /// Where Tor stands for `.onion` backends.
   Future<TorStatus> torStatus();
+
+  /// Whether the connections go through Tor right now. Starts nothing.
+  Future<TorActivity> torActivity();
   Future<void> setTorSettings(TorSettings settings);
 
   /// Resolves the route now, bootstrapping the built-in client if that
@@ -547,6 +553,13 @@ class RustBridge implements GerfautBridge {
   Future<List<WalletMeta>> listWallets([Network? network]) async {
     final raw = await rust.listWallets(network: network?.id);
     return _list(raw).map(WalletMeta.fromJson).toList();
+  }
+
+  @override
+  Future<TotalBalance> totalBalance(Network network) async {
+    return TotalBalance.fromJson(
+      _object(await rust.totalBalance(network: network.id)),
+    );
   }
 
   @override
@@ -908,6 +921,11 @@ class RustBridge implements GerfautBridge {
   @override
   Future<TorStatus> torStatus() async {
     return TorStatus.fromJson(_object(await rust.torStatus()));
+  }
+
+  @override
+  Future<TorActivity> torActivity() async {
+    return TorActivity.fromJson(_object(await rust.torActivity()));
   }
 
   @override

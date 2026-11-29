@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../src/format.dart';
 import '../src/live.dart';
 import '../src/models.dart';
 import '../src/platform_features.dart';
@@ -24,6 +25,7 @@ import '../widgets/status_pill.dart';
 import '../widgets/sync_button.dart';
 import '../widgets/update_notice.dart';
 import '../widgets/sync_indicator.dart';
+import '../widgets/tor_pill.dart';
 import '../widgets/wallet_icon.dart';
 import 'add_wallet.dart';
 import 'broadcast.dart';
@@ -180,6 +182,17 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             ],
+            const SizedBox(width: GerfautSpacing.xs),
+            // Shrinks before the bar's actions do: a long state wraps
+            // inside the pill rather than pushing them out.
+            Flexible(
+              child: TorPill(
+                onOpen: () => SettingsScreen.open(
+                  context,
+                  section: SettingsSection.network,
+                ),
+              ),
+            ),
           ],
         ),
         actions: [
@@ -405,6 +418,7 @@ class _WalletListState extends ConsumerState<_WalletList> {
             refreshing: widget.refreshing,
           ),
         ),
+        const _AllWallets(),
         Expanded(child: _list(context, shown, syncs, refused, stale)),
       ],
     );
@@ -484,6 +498,95 @@ class _WalletListState extends ConsumerState<_WalletList> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// What every wallet of the network holds together, each coin once,
+/// under the line that dates the figures: one quiet row, the cards keep
+/// their own. Only above a list: no wallet, no total.
+class _AllWallets extends ConsumerWidget {
+  const _AllWallets();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    // The last figure stays while the next is read; a failed read says
+    // nothing rather than a wrong sum.
+    final read = ref.watch(totalBalanceProvider);
+    // Another network's figure, kept through the read of this one's
+    // after a switch, is no answer either.
+    final network = ref.watch(settingsProvider).value?.activeNetwork;
+    final total = read.value?.network == network ? read.value : null;
+    if (read.hasError && total == null) return const SizedBox.shrink();
+    final behind = total?.unsynced ?? 0;
+    final masked = ref.watch(maskedProvider);
+    final figure = total != null && total.known
+        ? StackedAmount(sats: total.totalSats, network: total.network)
+        // Nothing read yet, or no wallet synced: the zero of the vault
+        // is no answer. A hidden amount stays hidden either way.
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                masked ? maskedValue : unknownValue,
+                // Not "Syncing…": nothing may be running, and the
+                // cards say what is.
+                semanticsLabel: masked ? maskedSpoken : 'Not synced yet',
+                style: tokens.figureOf(
+                  weight: FontWeight.w500,
+                  color: tokens.textMuted,
+                ),
+                maxLines: 1,
+              ),
+              // The room of the fiat line, so the cards do not move
+              // when the figure lands.
+              if (ref.watch(fiatEnabledProvider) && !masked)
+                ExcludeSemantics(
+                  child: Text(
+                    ' ',
+                    style: tokens.figureOf(size: 11, color: tokens.textMuted),
+                    maxLines: 1,
+                  ),
+                ),
+            ],
+          );
+    return Padding(
+      key: const ValueKey('all-wallets'),
+      padding: const EdgeInsets.fromLTRB(
+        GerfautSpacing.md,
+        GerfautSpacing.sm,
+        GerfautSpacing.md,
+        0,
+      ),
+      child: MergeSemantics(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'All wallets',
+                    style: tokens.label.copyWith(color: tokens.textMuted),
+                  ),
+                  if (total != null && total.known && behind > 0)
+                    Text(
+                      behind == 1
+                          ? '1 wallet not synced yet'
+                          : '$behind wallets not synced yet',
+                      style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: GerfautSpacing.sm),
+            figure,
+          ],
+        ),
       ),
     );
   }

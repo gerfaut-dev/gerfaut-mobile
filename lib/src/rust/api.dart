@@ -106,6 +106,11 @@ Future<String> addWallet({
 Future<String> listWallets({String? network}) =>
     RustLib.instance.api.crateApiListWallets(network: network);
 
+/// What the wallets of a network hold together, each coin once.
+/// Returns a serialized `TotalBalance`.
+Future<String> totalBalance({required String network}) =>
+    RustLib.instance.api.crateApiTotalBalance(network: network);
+
 /// Removes a wallet from this device.
 Future<String> removeWallet({required String id}) =>
     RustLib.instance.api.crateApiRemoveWallet(id: id);
@@ -326,6 +331,10 @@ Future<String> forgetBroadcast({required String txid}) =>
 /// `TorStatus`: the mode, the route in use, and how far the built-in
 /// client has bootstrapped.
 Future<String> torStatus() => RustLib.instance.api.crateApiTorStatus();
+
+/// Whether the connections of the active network go through Tor right
+/// now. Returns a serialized `TorActivity`. Starts nothing.
+Future<String> torActivity() => RustLib.instance.api.crateApiTorActivity();
 
 /// Sets how `.onion` backends reach Tor from serialized `TorSettings`
 /// (`mode`: auto, system, embedded; `socks_proxy`: `host:port` or null).

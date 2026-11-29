@@ -57,6 +57,11 @@ FakeBridge returning({List<WalletMeta> wallets = const []}) {
   );
 }
 
+/// What [finder] finds on the wallet cards alone: the row of the total
+/// above them shows a figure too, and a dash before any sync.
+Finder inCards(Finder finder) =>
+    find.descendant(of: find.byType(ReorderableListView), matching: finder);
+
 /// Drags whatever sits at [from] down by [by], after holding it for
 /// [hold]: the home cards lift on a long press, the settings handles at
 /// once. Three quarters of a row is the usual distance: far enough for
@@ -476,7 +481,7 @@ void main() {
 
     expect(find.text('Cold storage'), findsOneWidget);
     expect(
-      find.textContaining('0.00123456', findRichText: true),
+      inCards(find.textContaining('0.00123456', findRichText: true)),
       findsOneWidget,
     );
     // The date of the figures is said once, above the list: a whole row
@@ -758,10 +763,11 @@ void main() {
     final bridge = returning(wallets: [makeMeta(), spending]);
     await tester.pumpWidget(app(bridge));
     await tester.pumpAndSettle();
-    final zero = find.textContaining('0.00000000', findRichText: true);
+    final zero = inCards(find.textContaining('0.00000000', findRichText: true));
+    final dash = inCards(find.text('—'));
     // Never synced, and nothing runs: the zero stands, as before.
     expect(zero, findsOneWidget);
-    expect(find.text('—'), findsNothing);
+    expect(dash, findsNothing);
 
     bridge.syncAllGate = Completer<void>();
     await tester.tap(find.byTooltip('Sync'));
@@ -769,15 +775,15 @@ void main() {
     await tester.pump();
 
     // As on the wallet's page and the desktop rail: a dash, no zero.
-    expect(find.text('—'), findsOneWidget);
+    expect(dash, findsOneWidget);
     expect(zero, findsNothing);
     // A wallet that has synced before keeps its figure.
     expect(
-      find.textContaining('0.00005000', findRichText: true),
+      inCards(find.textContaining('0.00005000', findRichText: true)),
       findsOneWidget,
     );
     // Nothing beside the dash says why: it says it itself.
-    final said = tester.getSemantics(find.text('—')).label;
+    final said = tester.getSemantics(dash).label;
     expect(said, contains('Syncing…'));
     expect(said, isNot(contains('—')));
 
@@ -787,8 +793,8 @@ void main() {
     );
     container.read(maskedProvider.notifier).toggle();
     await tester.pump();
-    expect(find.text('—'), findsNothing);
-    expect(findMasked(), findsNWidgets(2));
+    expect(dash, findsNothing);
+    expect(inCards(findMasked()), findsNWidgets(2));
     container.read(maskedProvider.notifier).toggle();
     await tester.pump();
 
@@ -800,14 +806,14 @@ void main() {
     bridge.syncAllGate!.complete();
     await tester.pump();
     await tester.pump();
-    expect(find.text('—'), findsOneWidget);
+    expect(dash, findsOneWidget);
     expect(zero, findsNothing);
 
     reading.complete();
     await tester.pumpAndSettle();
-    expect(find.text('—'), findsNothing);
+    expect(dash, findsNothing);
     expect(
-      find.textContaining('0.00123456', findRichText: true),
+      inCards(find.textContaining('0.00123456', findRichText: true)),
       findsOneWidget,
     );
     semantics.dispose();
@@ -834,7 +840,7 @@ void main() {
     await tester.tap(find.byTooltip('Sync'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('—'), findsOneWidget);
+    expect(inCards(find.text('—')), findsOneWidget);
     expect(
       tester.getSize(find.byType(BalanceAmount)).height,
       closeTo(known, 0.01),
@@ -869,7 +875,7 @@ void main() {
     expect(find.text('Sync failed'), findsOneWidget);
     expect(find.text('Syncing…'), findsOneWidget);
     expect(zero, findsNothing);
-    expect(find.text('—'), findsOneWidget);
+    expect(inCards(find.text('—')), findsOneWidget);
 
     bridge.syncAllGate!.complete();
     await tester.pumpAndSettle();

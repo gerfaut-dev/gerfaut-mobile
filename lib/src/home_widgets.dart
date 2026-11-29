@@ -191,6 +191,11 @@ class BalancePayload {
   /// The line under the total dates the wallet synced longest ago, as
   /// the home screen does: the total adds the wallets up, and is only
   /// as fresh as the oldest sync among them.
+  ///
+  /// [counted] is the core's total of the network, each coin once, the
+  /// figure the home screen shows: a coin two wallets watch is not added
+  /// twice, and one phone never says two totals. Without it (the core
+  /// did not answer) the wallets' own figures are added up.
   factory BalancePayload.of(
     List<WalletMeta> wallets, {
     required AmountUnit unit,
@@ -198,6 +203,7 @@ class BalancePayload {
     bool locked = false,
     WalletSyncs syncs = const WalletSyncs(),
     bool refreshing = false,
+    TotalBalance? counted,
     DateTime? now,
   }) {
     final hidden = masked || locked;
@@ -212,6 +218,12 @@ class BalancePayload {
     for (final wallet in wallets) {
       if (unknown(wallet)) continue;
       sum = (sum ?? 0) + wallet.cachedBalance.total;
+    }
+    // The core leaves out what has never synced, which a first sync
+    // under way is: its count stands for the same wallets.
+    // None of them synced yet: the dash, as on the home screen.
+    if (sum != null && counted != null) {
+      sum = counted.known ? counted.totalSats : null;
     }
     return BalancePayload(
       // No wallets at all is a known zero, said beside "No wallets yet".
@@ -521,6 +533,9 @@ class WidgetFeed {
     _ref.listen(widgetPriceProvider, (_, next) {
       if (next.hasValue && !next.isLoading) publish();
     });
+    _ref.listen(totalBalanceProvider, (_, next) {
+      if (next.hasValue && !next.isLoading) publish();
+    });
     // A first sync that starts or ends changes what a figure may say.
     // Any other sync changes nothing here until its wallets are read
     // again, and that is the write above.
@@ -610,6 +625,12 @@ class WidgetFeed {
     final quote = _ref.read(widgetPriceProvider).value;
     final table = await _ref.read(priceTableProvider.future);
     if (!_ref.mounted) return;
+    // The core's count once it has settled; the wallets' own figures,
+    // added up, stand in meanwhile, and the count landing writes again.
+    // Never awaited: it waits for the wallets being read again, which
+    // the write of the dash must not.
+    final total = _ref.read(totalBalanceProvider);
+    final counted = total.isLoading || total.hasError ? null : total.value;
     // Read after the last wait, with the syncs: a sync that ended
     // meanwhile has the list read again, and the list in hand still
     // knows of no sync until the new one lands.
@@ -628,6 +649,7 @@ class WidgetFeed {
         locked: settings.appLock != null,
         syncs: syncs,
         refreshing: listed.isLoading,
+        counted: counted,
       ),
       network: NetworkPayload.of(
         wallets,
@@ -755,6 +777,12 @@ Future<bool> refreshWidgets({
     final shared = settings.preferences;
     final network = settings.activeNetwork;
     final wallets = await bridge.listWallets(network);
+    TotalBalance? counted;
+    try {
+      counted = await bridge.totalBalance(network);
+    } catch (_) {
+      // The wallets' own figures, added up, stand in.
+    }
     PriceQuote? quote;
     final table = await bridge.priceTable();
     if (installed.contains(HomeWidgets.price)) {
@@ -778,6 +806,7 @@ Future<bool> refreshWidgets({
         unit: shared.unit,
         masked: shared.masked || !AppPrefs(prefs).widgetBalances,
         locked: settings.appLock != null,
+        counted: counted,
         now: now,
       ),
       network: NetworkPayload.of(wallets, network: network, now: now),
