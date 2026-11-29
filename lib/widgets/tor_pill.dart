@@ -33,9 +33,19 @@ import 'status_pill.dart';
     ),
     TorFailed(:final error) => (
       label: 'Tor failed',
-      spoken: 'Tor failed. $error',
+      spoken: 'Tor failed. ${_sentence(error)}',
     ),
   };
+}
+
+/// The core writes its reasons in lower case, without a full stop, to
+/// sit inside a longer sentence; after "Tor failed." the reason is a
+/// sentence of its own, as on the desktop.
+String _sentence(String words) {
+  final text = words.trim();
+  if (text.isEmpty) return 'No reason was given.';
+  final capital = text[0].toUpperCase() + text.substring(1);
+  return RegExp(r'[.!?]$').hasMatch(capital) ? capital : '$capital.';
 }
 
 /// One shape per state, as on the desktop: the shield checked while Tor
