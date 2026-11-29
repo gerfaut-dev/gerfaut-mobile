@@ -4351,3 +4351,32 @@ class PolicySnapshot {
     (branch) => branch.timelocks.any((lock) => lock.lock.isTimeBased),
   );
 }
+
+// --- diagnostics -------------------------------------------------------------
+
+/// What only the app knows of the diagnostics, and all it gives the
+/// core: its version and the system's language. The core filters both
+/// and reads the rest itself.
+class DiagnosticContext {
+  const DiagnosticContext({required this.appVersion, required this.language});
+
+  final String appVersion;
+
+  /// The system's locale, `fr_FR`: the core keeps its language alone.
+  final String language;
+
+  Map<String, dynamic> toJson() => {
+    'app_version': appVersion,
+    'language': language,
+  };
+}
+
+/// The diagnostics text, shown whole before it is copied.
+class Diagnostic {
+  const Diagnostic(this.text);
+
+  final String text;
+
+  factory Diagnostic.fromJson(Map<String, dynamic> json) =>
+      Diagnostic(json['text'] as String);
+}

@@ -427,6 +427,12 @@ abstract class GerfautBridge {
   /// is the path. Up to a minute and a half on a first run.
   Future<TorRoute> torConnect();
 
+  // --- diagnostics -------------------------------------------------------
+
+  /// The diagnostics text the core writes from [context] and what it
+  /// reads itself, naming nothing of the person's. Sends nothing.
+  Future<Diagnostic> diagnostic(DiagnosticContext context);
+
   // --- live watch --------------------------------------------------------
 
   /// Starts the live watch of the active network and yields everything
@@ -936,6 +942,14 @@ class RustBridge implements GerfautBridge {
   @override
   Future<TorRoute> torConnect() async {
     return TorRoute.fromJson(_object(await rust.torConnect()));
+  }
+
+  @override
+  Future<Diagnostic> diagnostic(DiagnosticContext context) async {
+    final raw = await rust.diagnostic(
+      contextJson: jsonEncode(context.toJson()),
+    );
+    return Diagnostic.fromJson(_object(raw));
   }
 
   @override

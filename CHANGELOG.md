@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A Copy diagnostics button in Settings › About, beside Report a problem, opens a short text to paste into a bug report: the app and core versions, the system, the language, the network, the kind of server, where Tor stands, the script type and sync state of each wallet, and the codes of the last errors. It names no wallet, key, address, amount or server. You read it whole before you copy it, and nothing is sent or written to a file. The button stays after the beta.
 - The home screen shows what all the wallets of the network hold together, under "All wallets", above the cards, with its fiat value when that is on. A coin that two wallets watch counts once. It is hidden with the balances, shows a dash until a wallet has synced, and says how many wallets have not synced yet. The balance widget shows the same total.
 - A Tor pill next to the logo on the home screen says whether connections go through Tor right now: "Tor on", "Tor 40%" while it connects, "Tor failed", "Tor not started", or "Tor off" when the server is reached directly. It reads what the connection does, not the setting, and a tap opens Settings › Network.
 - In Settings › Network, a note under the Backend card says when the public server you chose is no longer offered: "The server you chose, example.org, is no longer offered. Gerfaut tries the public servers in turn until you choose another." It goes away once you pick another server.

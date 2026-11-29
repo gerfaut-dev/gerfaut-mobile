@@ -7,7 +7,7 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `console_log_level`, `core_error_json`, `decode_key`, `error_json`, `forward_sync_changes`, `from_json`, `manager_or_send`, `manager`, `ok_json`, `parse_network_opt`, `parse_network`, `parse_variant`, `put_down`, `reply_ok`, `reply`, `stopped_json`, `then_always`, `to_json`
+// These functions are ignored because they are not marked as `pub`: `console_log_level`, `core_error_json`, `decode_key`, `diagnostic_of`, `error_json`, `forward_sync_changes`, `from_json`, `manager_or_send`, `manager`, `ok_json`, `parse_network_opt`, `parse_network`, `parse_variant`, `put_down`, `reply_ok`, `reply`, `stopped_json`, `then_always`, `to_json`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `RunEnd`
 
 /// Opens (or creates) the vault under `data_dir` with a 32-byte key given
@@ -345,6 +345,14 @@ Future<String> setTorSettings({required String settingsJson}) =>
 /// the path. Up to a minute and a half on a first run. Returns a
 /// serialized `TorRoute`.
 Future<String> torConnect() => RustLib.instance.api.crateApiTorConnect();
+
+/// The diagnostics text, to show whole before it is copied, from a
+/// serialized `DiagnosticContext`: the app's version and the system's
+/// language, which the core filters. The core reads the
+/// rest and names nothing of the person's. Returns a serialized
+/// `Diagnostic`. Sends nothing anywhere and writes nothing down.
+Future<String> diagnostic({required String contextJson}) =>
+    RustLib.instance.api.crateApiDiagnostic(contextJson: contextJson);
 
 /// The lock in place without its hash, serialized, or `null`.
 Future<String> appLock() => RustLib.instance.api.crateApiAppLock();

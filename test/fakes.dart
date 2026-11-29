@@ -2063,6 +2063,19 @@ class FakeBridge implements GerfautBridge {
   @override
   Future<TorActivity> torActivity() async => torActivityAnswer;
 
+  /// What the diagnostics read, unless a test says; every context the
+  /// app sent, as JSON.
+  FutureOr<Diagnostic> Function()? onDiagnostic;
+  final List<Map<String, dynamic>> diagnosticContexts = [];
+
+  @override
+  Future<Diagnostic> diagnostic(DiagnosticContext context) async {
+    diagnosticContexts.add(context.toJson());
+    final answer = onDiagnostic;
+    if (answer != null) return answer();
+    return const Diagnostic('Gerfaut diagnostics\nWallets: 0');
+  }
+
   @override
   Future<TorStatus> torStatus() async {
     final status = onTorStatus;

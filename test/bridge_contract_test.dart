@@ -307,6 +307,13 @@ final Map<String, _Entry> _contract = {
     DerivationChoice.fromJson,
     encode: (choice) => (choice as DerivationChoice).toJson(),
   ),
+  'Diagnostic': _reads(Diagnostic.fromJson),
+  'DiagnosticContext': _Sent({
+    'context': () => const DiagnosticContext(
+      appVersion: '0.1.1',
+      language: 'en-US',
+    ).toJson(),
+  }),
   'ErrorCode': const _Code(),
   'ExportDirection': _enum(
     ExportDirection.values,
