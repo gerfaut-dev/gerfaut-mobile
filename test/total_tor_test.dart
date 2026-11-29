@@ -246,6 +246,28 @@ void main() {
       expect(find.text('Tor failed'), findsOneWidget);
     });
 
+    testWidgets('speaks the reason of a failure as a sentence of its own', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final bridge = _home([])
+        ..torActivityAnswer = const TorFailed(
+          'no Tor proxy answers at 127.0.0.1:9050',
+        );
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+
+      final node = tester.getSemantics(
+        find.byKey(const ValueKey('tor-TorFailed')),
+      );
+      // The node also carries the logo beside the pill.
+      expect(
+        node.label,
+        contains('Tor failed. No Tor proxy answers at 127.0.0.1:9050.'),
+      );
+      semantics.dispose();
+    });
+
     testWidgets('shows nothing before the first answer', (tester) async {
       final bridge = _home([])..torActivityAnswer = const TorOn(TorVia.system);
       await tester.pumpWidget(_app(bridge));
