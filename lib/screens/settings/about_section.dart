@@ -14,6 +14,7 @@ import '../../widgets/section_card.dart';
 import '../../widgets/setting_switch.dart';
 import '../../widgets/status_pill.dart';
 import '../welcome.dart';
+import 'diagnostics_dialog.dart';
 
 export '../../src/updates.dart' show appVersion;
 
@@ -27,7 +28,8 @@ const String privacyPolicyUrl = 'https://gerfaut-wallet.com/privacy';
 ///
 /// Every 0.x version is a public beta: the card says so next to the
 /// version, with one line on what that asks of you and a button to
-/// report a problem. Both go away by themselves at 1.0.0.
+/// report a problem. Both go away by themselves at 1.0.0; the button
+/// that copies the diagnostics, beside it, stays.
 class AboutSection extends ConsumerStatefulWidget {
   const AboutSection({super.key});
 
@@ -110,19 +112,30 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
             'signing device, and report anything that looks wrong.',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
-          const SizedBox(height: GerfautSpacing.sm),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: PrimaryButton(
-              label: 'Report a problem',
-              icon: LucideIcons.messageSquareWarning,
-              onPressed: () => launchUrl(
-                Uri.parse(issuesPageUrl),
-                mode: LaunchMode.externalApplication,
-              ),
-            ),
-          ),
         ],
+        const SizedBox(height: GerfautSpacing.sm),
+        // A Wrap: at a large text size the two buttons stack instead of
+        // running past the card. The diagnostics stay after the beta.
+        Wrap(
+          spacing: GerfautSpacing.sm,
+          runSpacing: GerfautSpacing.sm,
+          children: [
+            if (beta)
+              PrimaryButton(
+                label: 'Report a problem',
+                icon: LucideIcons.messageSquareWarning,
+                onPressed: () => launchUrl(
+                  Uri.parse(issuesPageUrl),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
+            SecondaryButton(
+              label: 'Copy diagnostics',
+              icon: LucideIcons.clipboardList,
+              onPressed: () => showDiagnostics(context),
+            ),
+          ],
+        ),
         if (releaseChecks)
           ..._updateRows(tokens, result, newer, automatic, torDown),
         const SizedBox(height: GerfautSpacing.sm),

@@ -16,6 +16,7 @@ use flutter_rust_bridge::for_generated::futures::FutureExt;
 use gerfaut_core::backup::{BackupOptions, ImportChoices};
 use gerfaut_core::chain::BackendConfig;
 use gerfaut_core::chain::tor::TorSettings;
+use gerfaut_core::diagnostic::DiagnosticContext;
 use gerfaut_core::export::ExportOptions;
 use gerfaut_core::input::qr::QrScans;
 use gerfaut_core::input::{ImportOptions, ParsedInput, ScriptKind};
@@ -80,7 +81,12 @@ fn from_json<T: serde::de::DeserializeOwned>(raw: &str, what: &str) -> Result<T,
 
 /// A failure of the core, under the core's own code: the Dart side
 /// decides on it, the way the desktop app does on the same name.
+///
+/// Every failure of the core crosses here, so this is where the
+/// diagnostics learn of it: by its code alone, never its message, which
+/// can quote an address, a descriptor or a server.
 fn core_error_json(error: &CoreError) -> String {
+    gerfaut_core::diagnostic::note(error.code());
     error_json(error.code().as_str(), error)
 }
 
@@ -683,6 +689,23 @@ pub async fn set_tor_settings(settings_json: String) -> String {
 pub async fn tor_connect() -> String {
     let manager = try_json!(manager());
     reply(manager.tor_connect().await)
+}
+
+// --- diagnostics -------------------------------------------------------
+
+/// The diagnostics text, to show whole before it is copied, from a
+/// serialized `DiagnosticContext`: the app's version and the system's
+/// language, which the core filters. The core reads the
+/// rest and names nothing of the person's. Returns a serialized
+/// `Diagnostic`. Sends nothing anywhere and writes nothing down.
+pub async fn diagnostic(context_json: String) -> String {
+    let manager = try_json!(manager());
+    diagnostic_of(manager, &context_json).await
+}
+
+async fn diagnostic_of(manager: &WalletManager, context_json: &str) -> String {
+    let context: DiagnosticContext = try_json!(from_json(context_json, "DiagnosticContext"));
+    to_json(&manager.diagnostic(&context).await)
 }
 
 // --- app lock ----------------------------------------------------------
@@ -1436,5 +1459,206 @@ mod tests {
             .collect();
         assert!(decode_key(&keys[0]).is_ok(), "{}", keys[0]);
         assert!(keys.iter().all(|key| key == &keys[0]), "{keys:?}");
+    }
+
+    // --- the diagnostics ---------------------------------------------------
+
+    /// The public BIP-32 test vectors the core tests with.
+    const XPUB: &str = "xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
+    const XPUB_B: &str = "xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw";
+    const XPUB_C: &str = "xpub6ASuArnXKPbfEwhqN6e3mwBcDTgzisQN1wXN9BJcM47sSikHjJf3UFHKkNAWbWMiGj7Wf5uMash7SyYq527Hqck2AxYysAA7xmALppuCkwQ";
+    const ADDRESS: &str = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+    const TXID: &str = "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b";
+    /// An onion host of the right length, every letter of it a secret.
+    const ONION: &str = "qzv6lrdk2mnyh4wecbt7jxpsfa5gu3oiqzv6lrdk2mnyh4wecbt7jxps.onion";
+    const PORT: &str = "50002";
+
+    /// Fails when [text] holds any of [secrets], or any eight characters
+    /// in a row of one: a truncated key is still a key.
+    fn assert_absent(secrets: &[String], text: &str) {
+        for secret in secrets {
+            let chars: Vec<char> = secret.chars().collect();
+            let width = chars.len().min(8);
+            for window in chars.windows(width) {
+                let piece: String = window.iter().collect();
+                assert!(
+                    !text.contains(&piece),
+                    "{piece:?}, from {secret:?}, is in the diagnostics:\n{text}"
+                );
+            }
+        }
+    }
+
+    /// A vault on mainnet watching a single key, a multisig and an
+    /// address under telling names, an onion node of one's own, a system
+    /// Tor at an address nothing answers, and failures that quote all of
+    /// it, crossing the bridge the way every failure does: the text the
+    /// bridge hands the screens holds none of it, not even eight
+    /// characters of it, and still counts the failures.
+    #[tokio::test]
+    async fn the_diagnostics_name_nothing_the_vault_holds() {
+        let dir = std::env::temp_dir().join(format!(
+            "gm-vault-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let manager = WalletManager::open(&dir, VaultKey::Raw([9u8; 32])).unwrap();
+        manager.set_active_network(Network::Mainnet).await.unwrap();
+
+        let single = format!("wpkh({XPUB}/<0;1>/*)");
+        let multisig = format!("wsh(sortedmulti(2,{XPUB}/0/*,{XPUB_B}/0/*,{XPUB_C}/0/*))");
+        let names = [
+            "Grandma's stash",
+            "Qx7 cold storage vault",
+            "Rent from Bobby",
+        ];
+        let mut ids = Vec::new();
+        for (name, input) in [
+            (names[0], single.as_str()),
+            (names[1], multisig.as_str()),
+            (names[2], ADDRESS),
+        ] {
+            let parsed = gerfaut_core::input::parse_input(input).unwrap();
+            let meta = manager
+                .add_wallet(name, &parsed, Network::Mainnet)
+                .await
+                .unwrap();
+            ids.push(meta.id);
+        }
+        // A port nothing listens on: the proxy is never reached.
+        let proxy = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.local_addr().unwrap().to_string()
+        };
+        manager
+            .set_tor_settings(TorSettings {
+                mode: gerfaut_core::chain::tor::TorMode::System,
+                socks_proxy: Some(proxy.clone()),
+            })
+            .await
+            .unwrap();
+        let server = format!("ssl://{ONION}:{PORT}");
+        manager
+            .set_backend(
+                Network::Mainnet,
+                BackendConfig::CustomElectrum {
+                    url: server.clone(),
+                    own_node: true,
+                },
+            )
+            .await
+            .unwrap();
+
+        // Failures the core really returns, then failures that quote
+        // everything at once, all through the bridge's one conversion.
+        let mut sent = Vec::new();
+        if let Err(error) = manager.sync_wallet(&ids[0]).await {
+            sent.push(core_error_json(&error));
+        }
+        let parsed = gerfaut_core::input::parse_input(&single).unwrap();
+        if let Err(error) = manager
+            .add_wallet(names[0], &parsed, Network::Mainnet)
+            .await
+        {
+            sent.push(core_error_json(&error));
+        }
+        for error in [
+            CoreError::Sync {
+                backend: server.clone(),
+                detail: format!("{ADDRESS} {TXID} unknown to {ONION}"),
+            },
+            CoreError::Tor(format!("no proxy answers at {proxy}")),
+            CoreError::DuplicateWallet(names[1].to_owned()),
+            CoreError::InvalidInput {
+                kind: "descriptor",
+                detail: format!("{multisig} is not {single}"),
+            },
+            CoreError::Broadcast {
+                backend: ONION.to_owned(),
+                detail: format!("{TXID} pays 21000000 sats to {ADDRESS}"),
+            },
+        ] {
+            sent.push(core_error_json(&error));
+        }
+        // The trap is set: the screens still get the failures whole.
+        assert!(
+            sent.iter().any(|payload| payload.contains(ADDRESS)),
+            "{sent:?}"
+        );
+
+        let context = json!({
+            "app_version": "0.1.1",
+            "language": "fr-FR",
+        })
+        .to_string();
+        let answer: Value = serde_json::from_str(&diagnostic_of(&manager, &context).await).unwrap();
+        let text = answer["text"].as_str().expect("a text").to_owned();
+
+        let mut secrets: Vec<String> = vec![
+            // The region of the locale: only the language goes through.
+            "fr-FR".into(),
+            XPUB.into(),
+            XPUB_B.into(),
+            XPUB_C.into(),
+            single,
+            multisig,
+            ADDRESS.into(),
+            TXID.into(),
+            ONION.into(),
+            format!(":{PORT}"),
+            server,
+            proxy,
+            "21000000".into(),
+            dir.display().to_string(),
+            // The words of the messages themselves.
+            "unknown to".into(),
+            "no proxy answers".into(),
+            "already exists".into(),
+            "is not wpkh".into(),
+        ];
+        secrets.extend(names.iter().map(|name| name.to_string()));
+        secrets.extend(ids);
+        if let Some(user) = std::env::var("USER").ok().filter(|user| user.len() >= 4) {
+            secrets.push(user);
+        }
+        assert_absent(&secrets, &text);
+
+        // What it does say: the shape of things, and the failures by
+        // their code.
+        assert!(text.starts_with("Gerfaut diagnostics\n"), "{text}");
+        // The platform is the core's to read, from the system it runs on.
+        assert!(text.contains("App: 0.1.1 ("), "{text}");
+        assert!(text.contains("Language: fr\n"), "{text}");
+        assert!(text.contains("Connection: own node (Electrum)"), "{text}");
+        assert!(text.contains("Wallets: 3"), "{text}");
+        assert!(text.contains("broadcast/broadcast"), "{text}");
+        drop(manager);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A context that does not read is refused in the bridge's own form,
+    /// and nothing of it is echoed back.
+    #[tokio::test]
+    async fn a_context_that_does_not_read_is_refused() {
+        let dir = std::env::temp_dir().join(format!(
+            "gm-refused-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let manager = WalletManager::open(&dir, VaultKey::Raw([5u8; 32])).unwrap();
+        let answer: Value =
+            serde_json::from_str(&diagnostic_of(&manager, r#"{"app_version":"0.1.1"}"#).await)
+                .unwrap();
+        assert_eq!(answer["error"]["kind"], "bad_json", "{answer}");
+        drop(manager);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
