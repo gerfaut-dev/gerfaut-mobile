@@ -20,6 +20,22 @@ void main() {
       expect(sentence('  timed out \n'), 'Timed out.');
     });
 
+    test('keeps the case of a first word that names something', () {
+      expect(
+        sentence('mempool.space did not answer'),
+        'mempool.space did not answer.',
+      );
+      expect(
+        sentence('127.0.0.1:9050 refused the connection'),
+        '127.0.0.1:9050 refused the connection.',
+      );
+      expect(
+        sentence('tb1qw508 is not on this network'),
+        'tb1qw508 is not on this network.',
+      );
+      expect(sentence('timed out.'), 'Timed out.');
+    });
+
     test('says so when no reason came', () {
       expect(sentence(''), 'No reason was given.');
       expect(sentence('   '), 'No reason was given.');

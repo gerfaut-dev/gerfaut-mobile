@@ -157,7 +157,7 @@ void main() {
     // Freshness line, the reason under it, and the balance note: the
     // snackbar is not the only trace of the failure.
     expect(find.textContaining('Sync failed · last sync'), findsOneWidget);
-    expect(find.text('Mempool.space: timed out.'), findsOneWidget);
+    expect(find.text('mempool.space: timed out.'), findsOneWidget);
     expect(
       find.text('Sync failed: showing the last known balance.'),
       findsOneWidget,
