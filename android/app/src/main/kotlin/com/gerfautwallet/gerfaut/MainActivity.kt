@@ -198,6 +198,10 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         dropExtras(intent)
+        // Secure from the window's first frame: the Dart side only
+        // knows whether a lock exists once the vault is read, and takes
+        // the flag off then when nothing calls for it.
+        setSecure(true)
         super.onCreate(savedInstanceState)
         // Another app's window drawn over this one could hide what a
         // button does and let the tap through to it. From Android 12 the
@@ -444,8 +448,9 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // FLAG_SECURE blanks this window in screenshots, in screen
-    // recordings and in the task switcher's thumbnail. The Dart side
-    // sets it only while an app lock exists: the thumbnail is taken
+    // recordings and in the task switcher's thumbnail. Every window
+    // starts with it; the Dart side keeps it only while an app lock
+    // exists: the thumbnail is taken
     // before the lock screen draws, so the lock alone leaves a balance
     // readable there; without a lock the user keeps the right to
     // capture their own screen.

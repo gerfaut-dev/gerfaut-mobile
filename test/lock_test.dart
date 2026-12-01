@@ -998,7 +998,9 @@ void main() {
       expect(guard.calls, [true, false, true]);
     });
 
-    test('disguised, the window is plain while the calculator shows', () async {
+    testWidgets('disguised, the window is plain while the calculator shows', (
+      tester,
+    ) async {
       final guard = FakeWindowGuard();
       final container = ProviderContainer(
         retry: noRetry,
@@ -1018,19 +1020,54 @@ void main() {
 
       // The lock lands before the platform has said which face the app
       // wears: secure first, then plain once the calculator is known
-      // to be what shows.
+      // to be what shows, and has drawn.
       lock.syncFromSettings(pinLock);
       expect(guard.calls, [true]);
-      await Future<void>.delayed(Duration.zero);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(guard.calls, [true]);
+      await tester.pump();
       expect(guard.calls, [true, false]);
 
       // Unlocked, the wallet is on screen and photographed blank.
-      await lock.unlock('1234');
+      await tester.runAsync(() => lock.unlock('1234'));
       expect(guard.secure, isTrue);
 
-      // Locked again, the calculator is back and the card shows it.
+      // Locked again, the window stays secure until the calculator
+      // has drawn a frame, then the card shows it.
       lock.lockNow();
+      expect(guard.calls, [true, false, true]);
+      await tester.pump();
       expect(guard.calls, [true, false, true, false]);
+    });
+
+    testWidgets('disguised, a lock lifted before the calculator draws '
+        'keeps the window secure', (tester) async {
+      final guard = FakeWindowGuard();
+      final container = ProviderContainer(
+        retry: noRetry,
+        overrides: [
+          bridgeProvider.overrideWithValue(locked()),
+          biometricGateProvider.overrideWithValue(
+            FakeBiometrics(available: false),
+          ),
+          windowGuardProvider.overrideWithValue(guard),
+          disguiseServiceProvider.overrideWithValue(
+            FakeDisguise(disguised: true),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final lock = container.read(lockProvider.notifier);
+      lock.syncFromSettings(pinLock);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      await tester.runAsync(() => lock.unlock('1234'));
+      expect(guard.calls, [true, false, true]);
+
+      lock.lockNow();
+      await tester.runAsync(() => lock.unlock('1234'));
+      await tester.pump();
+      expect(guard.calls, [true, false, true, true]);
     });
   });
 
