@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -492,6 +494,15 @@ void main() {
   });
 
   group('notifications while disguised', () {
+    test('a marker that cannot be read counts as disguised', () async {
+      expect(
+        await isDisguisedFromDisk(
+          directory: () async => throw const FileSystemException('denied'),
+        ),
+        isTrue,
+      );
+    });
+
     test('the open app posts nothing when disguised', () async {
       final service = _RecordingNotifications();
       final bridge = FakeBridge(wallets: [makeMeta()])..syncedIds.add('w1');
