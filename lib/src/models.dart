@@ -727,7 +727,7 @@ class TxExtras {
       weightWu: json['weight_wu'] as int? ?? 0,
       version: json['version'] as int? ?? 0,
       locktime: json['locktime'] as int? ?? 0,
-      rbfSignaled: json['rbf_signaled'] as bool? ?? false,
+      rbfSignaled: json['rbf_signaled'] as bool,
       segwit: json['segwit'] as bool? ?? false,
       taproot: json['taproot'] as bool? ?? false,
       isCoinbase: json['is_coinbase'] as bool? ?? false,
