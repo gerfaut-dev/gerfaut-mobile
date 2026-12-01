@@ -20,9 +20,13 @@ class _HeldSyncAll extends FakeBridge {
 
   final gate = Completer<void>();
 
+  /// Whether the sync ends in a throw once let go.
+  bool fails = false;
+
   @override
   Future<SyncAllReport> syncAll([Network? network]) async {
     await gate.future;
+    if (fails) throw Exception('no server answers');
     return super.syncAll(network);
   }
 }
@@ -77,6 +81,25 @@ void main() {
       expect(await added, isNotNull);
       expect(bridge.syncWalletCalls, 1);
       expect(container.read(syncProvider).of('w3'), isA<WalletSyncIdle>());
+    });
+
+    test('a wallet added during a sync of every wallet that fails is still '
+        'synced, and the next one added does not wait', () async {
+      final bridge = _HeldSyncAll()..fails = true;
+      final container = _container(bridge);
+      final sync = container.read(syncProvider.notifier);
+
+      final all = sync.syncAll(Network.mainnet);
+      await pumpEventQueue();
+      final added = sync.syncAdded('w3');
+
+      bridge.gate.complete();
+      await expectLater(all, throwsException);
+      expect(await added, isNotNull);
+      expect(bridge.syncWalletCalls, 1);
+
+      await sync.syncAdded('w4');
+      expect(bridge.syncWalletCalls, 2);
     });
 
     test('a wallet added with no sync under way is synced at once', () async {

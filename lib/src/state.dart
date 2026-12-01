@@ -1129,11 +1129,15 @@ class SyncController extends Notifier<WalletSyncs> {
       await ref.read(syncAnnouncerProvider).announce(report.reports);
       return report;
     } finally {
-      _apply(SyncAllEnded(ticket, outcomes, network, clock()));
-      _invalidateWallet(null);
-      // After the state says it ended: what waited starts from there.
-      if (identical(_syncAllEnded, ended)) _syncAllEnded = null;
-      ended.complete();
+      try {
+        _apply(SyncAllEnded(ticket, outcomes, network, clock()));
+        _invalidateWallet(null);
+      } finally {
+        // After the state says it ended: what waited starts from there,
+        // and never stays waiting.
+        if (identical(_syncAllEnded, ended)) _syncAllEnded = null;
+        ended.complete();
+      }
     }
   }
 }
