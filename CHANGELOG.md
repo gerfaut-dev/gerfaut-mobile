@@ -68,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Turning the calculator disguise on or off no longer closes Gerfaut to the home screen. The app opens again under its new face, locked: on the calculator when the disguise goes on, on the lock screen when it comes off.
+- Turning the calculator disguise on or off no longer leaves both icons on the home screen when Gerfaut closes halfway through the switch, or when Android refuses to finish it. At the next start, Gerfaut keeps the icon you opened it from, or the one you asked for when you open it from a widget or a notification, and removes the other. When the switch fails, the app comes back with the icon it had before.
 - A wallet added or restored while Gerfaut was syncing every wallet now syncs as soon as that sync ends, and reads "Syncing…" until then. It used to wait for the next sync, 10 minutes later, and showed "Never synced" and a zero balance in the meantime.
 - A button that says it is working, such as "Add wallet" turning into "Adding…", now fades its old label into the new one and keeps its width. The label used to change at once, and the button grew or shrank with the word.
 - When the price source fails, amounts keep their fiat value with the last price, for up to 6 hours. Settings › General shows its age next to the rate under Price source, such as "updated 4 min ago". It used to take the fiat value off every amount at the first failed request, and show "The price source did not answer." in orange.

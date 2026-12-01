@@ -32,6 +32,7 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
 import java.io.ByteArrayOutputStream
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -207,6 +208,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
         // The task switcher must show the calculator from the first frame
         // of a disguised app, before the Dart side has asked anything.
+        mendFaces()
         val disguised = isDisguised()
         applyTaskDescription(disguised)
         applyRecentsScreenshot(disguised)
@@ -839,20 +841,98 @@ class MainActivity : FlutterFragmentActivity() {
         return disguised
     }
 
-    private fun readDisguised(): Boolean =
-        packageManager.getComponentEnabledSetting(calculatorAlias) ==
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+    private fun readDisguised(): Boolean = faceInForce() == Face.CALCULATOR
+
+    private fun faceInForce(): Face = DisguiseFace.inForce(
+        isEnabled(launcherAlias),
+        isEnabled(calculatorAlias),
+        swapTo,
+        launchedThrough(),
+        marked(),
+    )
+
+    // The face the marker names, read without bringing it in line.
+    private fun marked(): Face = if (disguiseMarker.exists()) Face.CALCULATOR else Face.WALLET
+
+    private fun alias(face: Face): ComponentName =
+        if (face == Face.CALCULATOR) calculatorAlias else launcherAlias
+
+    // The entry this task was started through: each entry starts a task
+    // of its own (the activity has no task affinity), so the intent that
+    // created this activity names it.
+    private fun launchedThrough(): Face? = when (intent?.component) {
+        launcherAlias -> Face.WALLET
+        calculatorAlias -> Face.CALCULATOR
+        else -> null
+    }
+
+    // Never set, an entry is what the manifest says.
+    private fun isEnabled(alias: ComponentName): Boolean =
+        when (packageManager.getComponentEnabledSetting(alias)) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> try {
+                packageManager.getActivityInfo(alias, PackageManager.MATCH_DISABLED_COMPONENTS).enabled
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            }
+            else -> false
+        }
+
+    private fun disable(face: Face) {
+        packageManager.setComponentEnabledSetting(
+            alias(face),
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+    }
+
+    // A swap cut short leaves both entries enabled, two icons on the
+    // home screen, and nothing would bring them back to one: the process
+    // ended between setDisguised() and reopen(), or both of reopen()'s
+    // attempts failed. Each start mends it, past a swap under way in
+    // this process, whose own second half is still to come.
+    private fun mendFaces() {
+        val wallet = isEnabled(launcherAlias)
+        val calculator = isEnabled(calculatorAlias)
+        val drop = DisguiseFace.toDisable(wallet, calculator, swapTo, launchedThrough(), marked()) ?: return
+        try {
+            disable(drop)
+        } catch (_: RuntimeException) {
+            // Both entries stay until the next start; the app still
+            // wears one face, the one read below.
+        }
+        wear(drop.other)
+    }
+
+    // What the face decides beyond the launcher entry, for a face the
+    // Dart side did not set up: the marker the background reads, the
+    // widgets, and nothing headed "Gerfaut" left in sight of a
+    // calculator. A swap cut short may have stopped before any of it.
+    private fun wear(face: Face) {
+        val disguised = face == Face.CALCULATOR
+        writeMarker(disguised)
+        try {
+            setWidgetsEnabled(!disguised)
+        } catch (_: RuntimeException) {
+            // The widgets follow at the next swap.
+        }
+        if (disguised) {
+            LiveService.stop(this)
+            NotificationManagerCompat.from(this).cancelAll()
+        }
+    }
 
     // The first half of a swap: the new entry is enabled, the old one
     // stays until reopen() below, so the launcher never sees a moment
     // with neither. DONT_KILL_APP, or the swap would end the process.
     private fun setDisguised(disguised: Boolean) {
-        val shown = if (disguised) calculatorAlias else launcherAlias
+        val face = if (disguised) Face.CALCULATOR else Face.WALLET
         packageManager.setComponentEnabledSetting(
-            shown,
+            alias(face),
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
             PackageManager.DONT_KILL_APP,
         )
+        swapTo = face
         writeMarker(disguised)
         // A permanent notification headed "Gerfaut" is the opposite of a
         // disguise. The Dart side turns Live off before it asks for the
@@ -868,35 +948,42 @@ class MainActivity : FlutterFragmentActivity() {
     // component. This task was started through the old entry, so the
     // app would close to the home screen. A task keeps the entry it was
     // started through, even when cleared and started again. So this
-    // task goes from the recent apps, the app starts again in a task of
-    // its own, through the new entry, and only then does the old entry
-    // go. This task goes first: while this activity is on top, the
-    // single-top launch would hand it the intent instead. The new
-    // activity starts a fresh Flutter engine, which opens locked: on the
-    // calculator when disguised, on the lock screen otherwise.
+    // task goes from the recent apps first, then the old entry goes, and
+    // the app starts again in a task of its own, through the entry left.
+    // This task goes first: while this activity is on top, the
+    // single-top launch would hand it the intent instead. The old entry
+    // goes before the new start, so that a failure can still be undone:
+    // the new entry goes instead, and the app comes back in its old
+    // face. The new activity starts a fresh Flutter engine, which opens
+    // locked: on the calculator when disguised, on the lock screen
+    // otherwise.
     private fun reopen(disguised: Boolean) {
-        val shown = if (disguised) calculatorAlias else launcherAlias
-        val hidden = if (disguised) launcherAlias else calculatorAlias
+        val asked = if (disguised) Face.CALCULATOR else Face.WALLET
         finishAndRemoveTask()
-        try {
-            startActivity(
-                Intent(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_LAUNCHER)
-                    .setComponent(shown)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
-            )
-            // No transition: the app only changes faces.
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
-        } finally {
-            // Even when the new start failed: the new entry is in place,
-            // and two icons on the home screen would undo the disguise.
-            packageManager.setComponentEnabledSetting(
-                hidden,
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP,
-            )
+        val face = try {
+            disable(asked.other)
+            asked
+        } catch (_: RuntimeException) {
+            try {
+                disable(asked)
+                asked.other
+            } catch (_: RuntimeException) {
+                // Both entries stay; the new start mends them, keeping
+                // the entry it comes through.
+                asked
+            }
         }
+        swapTo = null
+        if (face != asked) wear(face)
+        startActivity(
+            Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(alias(face))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
+        )
+        // No transition: the app only changes faces.
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     // Disguised, the task switcher keeps no picture of the app at all
@@ -1054,6 +1141,11 @@ class MainActivity : FlutterFragmentActivity() {
         const val BIOMETRICS_CHANNEL = "gerfaut/biometrics"
         const val SCREEN_CHANNEL = "gerfaut/screen"
         const val DISGUISE_MARKER = "disguised"
+
+        // The face a swap under way is heading for, between setDisguised()
+        // and reopen(). Kept by the process, not the activity: one rebuilt
+        // between the two halves must not take the swap for one cut short.
+        private var swapTo: Face? = null
 
         // As on the desktop app: a minute on the clipboard, then gone.
         const val SENSITIVE_CLEAR_MS = 60_000L
