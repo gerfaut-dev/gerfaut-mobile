@@ -692,9 +692,9 @@ String _shortenToFit(
     chars >= 5;
     chars--
   ) {
-    final tail = math.min(6, math.max(2, (chars - 4) ~/ 2));
-    final head = math.max(2, chars - 3 - tail);
-    if (head + tail + 3 >= body.length) continue;
+    final tail = math.min(6, math.max(2, (chars - 2) ~/ 2));
+    final head = math.max(2, chars - 1 - tail);
+    if (head + tail + 1 >= body.length) continue;
     final candidate = shortenBranchLabel(value, head: head, tail: tail);
     if (fits(candidate)) return candidate;
   }

@@ -9,6 +9,7 @@ import '../src/documents.dart';
 import '../src/format.dart' show formatBytes;
 import '../src/lock.dart';
 import '../src/models.dart';
+import '../src/sentence.dart';
 import '../src/share.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
@@ -143,7 +144,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
           );
       if (mounted) setState(() => _bundle = bundle);
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
     } finally {
       if (mounted) setState(() => _creating = false);
     }

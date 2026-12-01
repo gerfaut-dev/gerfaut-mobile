@@ -10,6 +10,7 @@ import '../../src/electrum.dart';
 import '../../src/format.dart';
 import '../../src/live.dart';
 import '../../src/models.dart';
+import '../../src/sentence.dart';
 import '../../src/state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
@@ -201,7 +202,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     try {
       await ref.read(bridgeProvider).setActiveNetwork(network);
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _networkError = error.message);
+      if (mounted) setState(() => _networkError = sentence(error.message));
       return;
     }
     container.invalidate(settingsProvider);
@@ -374,10 +375,11 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
       // the core refused it in; a private key in this screen's words.
       if (mounted) {
         setState(
-          () => _scanError =
-              error is BridgeException && error.kind == 'private_material'
-              ? privateKeyNotAServer
-              : '$error',
+          () => _scanError = switch (error) {
+            BridgeException(kind: 'private_material') => privateKeyNotAServer,
+            BridgeException(:final message) => sentence(message),
+            _ => '$error',
+          },
         );
       }
       return;
@@ -498,7 +500,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
           _certificateNote = null;
           _saveError = error.kind == 'private_material'
               ? privateKeyNotAServer
-              : error.message;
+              : sentence(error.message);
         });
       }
     } finally {
@@ -1509,7 +1511,7 @@ class _PublicServerField extends ConsumerWidget {
             const GerfautSelectItem<String?>(
               value: null,
               title: 'Automatic',
-              subtitle: 'Rotates over every public Esplora.',
+              subtitle: 'Public servers, tried in turn.',
             ),
             for (final server in servers)
               // A host is an identifier: mono, never cut at the end.
@@ -1526,6 +1528,17 @@ class _PublicServerField extends ConsumerWidget {
           ],
           onChanged: onChanged,
         ),
+        // Without Live watch the rotation is all; with it, the server it
+        // listens to comes first, and that is the one that sees the
+        // addresses.
+        if (chosen == null) ...[
+          const SizedBox(height: GerfautSpacing.sm),
+          Text(
+            'Every public server is tried in turn until one answers. With '
+            'Live watch on, syncs go first to the server it listens to.',
+            style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+          ),
+        ],
         if (chosen?.selfSigned ?? false) ...[
           const SizedBox(height: GerfautSpacing.sm),
           Text(

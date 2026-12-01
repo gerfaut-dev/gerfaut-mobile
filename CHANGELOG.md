@@ -25,6 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A PIN lock is typed on Gerfaut's own keypad, so the phone's keyboard never sees the PIN. The digits change places each time the lock opens and after a wrong PIN. Turn off "Shuffle the keypad" to keep them in order; with a screen reader on, they always are.
 - When you save a backend in Settings › Network, Gerfaut tests the connection and says what it found under Save backend. A server that answers shows its block height and software. One that does not gets the reason and what to change, such as a port that expects TLS or a server on another network. "Test again" runs the test once more. It replaces the note that said the certificate of a server that did not answer was unchecked. While a test runs, "Cancel" stops it. The backend stays saved, untested. Editing the form during a test stops it too.
 - The Receive screen still opens on the first address no transaction has reached, in a block or in the mempool. If that address may have been shown before, because Gerfaut showed it from any button of the screen, even before a restart, or because an address after it received a payment, a note under it says so, and New address goes to the first address Gerfaut has never shown. Every address the screen shows counts as shown, including one reached with Next address, and a sync watches it.
+- A backup now remembers how far each wallet handed out receive addresses. Once restored, on this phone or another device, "New address" never offers one the other side already gave. A wallet you already watch moves up to it too, never back. A backup from an earlier version restores as before, from the first address.
+- Before a restore applies the node settings of a backup, it lists the gap limit they set, and marks "in the clear" a server that would be reached without TLS.
 
 ### Changed
 
@@ -59,9 +61,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a wallet's page, the sync status sits inside the balance card. In the Transactions list, the line between 2 rows starts after the icon.
 - On the home screen and in the Wallets settings, the icon of a wallet sits in a small rounded square.
 - On a wallet's page, the balance card scrolls away with the Transactions or UTXOs list, and the tabs stay under the title. Each tab keeps its place in its list.
+- An address, a transaction ID or a key cut short is cut with one ellipsis character, "…", as everywhere else in the app, instead of three dots.
+- A reason given on its own, such as why a wallet or a transaction is refused, starts with a capital letter and ends with a full stop. A server name that opens it keeps its case.
+- Under "Automatic" in Settings › Network, the hint says that public servers are tried in turn, and that with Live watch on, syncs go first to the server it listens to.
 
 ### Fixed
 
+- Turning the calculator disguise on or off no longer closes Gerfaut to the home screen. The app opens again under its new face, locked: on the calculator when the disguise goes on, on the lock screen when it comes off.
 - A wallet added or restored while Gerfaut was syncing every wallet now syncs as soon as that sync ends, and reads "Syncing…" until then. It used to wait for the next sync, 10 minutes later, and showed "Never synced" and a zero balance in the meantime.
 - A button that says it is working, such as "Add wallet" turning into "Adding…", now fades its old label into the new one and keeps its width. The label used to change at once, and the button grew or shrank with the word.
 - When the price source fails, amounts keep their fiat value with the last price, for up to 6 hours. Settings › General shows its age next to the rate under Price source, such as "updated 4 min ago". It used to take the fiat value off every amount at the first failed request, and show "The price source did not answer." in orange.

@@ -2057,7 +2057,7 @@ void main() {
     await pumpEventQueue();
     final errors = container.read(syncErrorsProvider);
     expect(errors['w1'], falseProofMessage);
-    expect(errors['w2'], 'sync failed via mempool.space: timed out');
+    expect(errors['w2'], 'Sync failed via mempool.space: timed out.');
   });
 
   group('notices the system no longer lets through', () {

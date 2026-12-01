@@ -71,7 +71,7 @@ void _labelsFitTheirColumn(WidgetTester tester) {
   var checked = 0;
   for (final element in find.byType(Text).evaluate()) {
     final data = (element.widget as Text).data;
-    if (data == null || !data.contains('...')) continue;
+    if (data == null || !data.contains('…')) continue;
     // The paragraph scales down to its column, so its own size says
     // nothing: what tells is the width the string needs against the
     // width of the column. Only the shortest cut there is, two
@@ -84,7 +84,7 @@ void _labelsFitTheirColumn(WidgetTester tester) {
       room = (ancestor.renderObject! as RenderBox).size.width;
       return false;
     });
-    final shortest = RegExp(r'^.{2}\.\.\..{2}(:\d+)?$').hasMatch(data);
+    final shortest = RegExp(r'^.{2}….{2}(:\d+)?$').hasMatch(data);
     expect(
       shortest || needed <= room + 0.5,
       isTrue,
@@ -120,7 +120,7 @@ String drawnOutpoint(WidgetTester tester) {
   final drawn = <String>[];
   for (final element in find.byType(Text).evaluate()) {
     final data = (element.widget as Text).data;
-    if (data != null && data.contains('...') && data.startsWith('a1')) {
+    if (data != null && data.contains('…') && data.startsWith('a1')) {
       drawn.add(data);
     }
   }

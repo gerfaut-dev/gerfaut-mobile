@@ -12,6 +12,7 @@ import 'format.dart';
 import 'models.dart';
 import 'notifications.dart';
 import 'prefs.dart';
+import 'sentence.dart';
 
 /// The bridge to the core. Widget tests override this with a fake.
 final bridgeProvider = Provider<GerfautBridge>((ref) => const RustBridge());
@@ -764,10 +765,12 @@ class WalletSyncs {
       (isSyncing(wallet.id) || (refreshing && failureOf(wallet.id) == null));
 
   /// The failure the wallet shows: its last sync's, still shown while a
-  /// new one runs. Null when the last one did not fail.
+  /// new one runs. Null when the last one did not fail. Said alone, so
+  /// as a sentence.
   String? failureOf(String walletId) => switch (of(walletId)) {
-    WalletSyncFailed(:final message) => message,
-    WalletSyncing(:final previousFailure) => previousFailure,
+    WalletSyncFailed(:final message) => sentence(message),
+    WalletSyncing(:final previousFailure) =>
+      previousFailure == null ? null : sentence(previousFailure),
     WalletSyncIdle() => null,
   };
 

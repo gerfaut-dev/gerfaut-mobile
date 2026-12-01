@@ -776,7 +776,7 @@ void main() {
     );
 
     // The transaction id is an identifier: mono, and only mono.
-    final txid = tester.widget<Text>(find.text('${'f' * 8}...${'f' * 8}'));
+    final txid = tester.widget<Text>(find.text('${'f' * 8}…${'f' * 8}'));
     expect(txid.style!.fontFamily, GerfautFonts.data);
   });
 
@@ -842,7 +842,7 @@ void main() {
     await tester.tap(find.text('Load older transactions'));
     await tester.pumpAndSettle();
     const said =
-        'Older transactions could not be loaded. the server did not answer';
+        'Older transactions could not be loaded. The server did not answer.';
     expect(find.text(said), findsOneWidget);
     // Still there once a toast would have gone.
     await tester.pump(const Duration(seconds: 10));

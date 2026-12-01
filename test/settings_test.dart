@@ -17,6 +17,7 @@ import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/platform_features.dart';
 import 'package:gerfaut/src/notifications.dart';
+import 'package:gerfaut/src/sentence.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/updates.dart' show isBetaVersion;
 import 'package:gerfaut/theme/tokens.dart';
@@ -1337,10 +1338,19 @@ void main() {
       );
       // What it does is a line of the open list; closed, the field
       // still says it to a screen reader.
-      expect(find.text('Rotates over every public Esplora.'), findsNothing);
+      expect(find.text('Public servers, tried in turn.'), findsNothing);
       expect(
         tester.getSemantics(find.byType(GerfautSelect<String?>)).value,
-        'Automatic, Rotates over every public Esplora.',
+        'Automatic, Public servers, tried in turn.',
+      );
+      // With Live watch, syncs go to its server first: the rotation is
+      // not the whole story, and the line under the field says so.
+      expect(
+        find.text(
+          'Every public server is tried in turn until one answers. With '
+          'Live watch on, syncs go first to the server it listens to.',
+        ),
+        findsOneWidget,
       );
       // The hint says who answers, and nothing about fee estimates: the
       // app no longer serves any.
@@ -1693,13 +1703,25 @@ void main() {
       await tester.pumpAndSettle();
       await save(tester);
 
-      expect(find.text(reason), findsOneWidget);
+      expect(
+        find.text(
+          'Invalid server address: x.onion:50001 is not a server name.',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Setting saved'), findsNothing);
       expect(bridge.savedBackends, isEmpty);
       // Announced: nothing else on screen says the save was turned down.
       final handle = tester.ensureSemantics();
       expect(
-        tester.getSemantics(find.text(reason)).flagsCollection.isLiveRegion,
+        tester
+            .getSemantics(
+              find.text(
+                'Invalid server address: x.onion:50001 is not a server name.',
+              ),
+            )
+            .flagsCollection
+            .isLiveRegion,
         isTrue,
       );
       handle.dispose();
@@ -2083,7 +2105,10 @@ void main() {
         await tester.tap(find.text('Accept and save'));
         await tester.pumpAndSettle();
 
-        expect(find.text(reason), findsOneWidget);
+        expect(
+          find.text('Invalid server address: not a server name.'),
+          findsOneWidget,
+        );
         expect(bridge.savedBackends, isEmpty);
         expect(bridge.trustedCertificates, isEmpty);
         expect(bridge.settings.electrumCerts, isEmpty);
@@ -2113,7 +2138,10 @@ void main() {
         await tester.tap(find.text('Trust it anyway'));
         await tester.pumpAndSettle();
 
-        expect(find.text(reason), findsOneWidget);
+        expect(
+          find.text('Invalid server address: not a server name.'),
+          findsOneWidget,
+        );
         expect(bridge.settings.electrumCerts, {
           'node.local:50002': _fingerprint,
         });
@@ -2457,7 +2485,10 @@ void main() {
         await tester.pumpAndSettle();
         // The reason is on the page, which stays to say it.
         expect(find.byType(SettingsSectionScreen), findsOneWidget);
-        expect(find.text(reason), findsOneWidget);
+        expect(
+          find.text('Invalid server address: not a server name.'),
+          findsOneWidget,
+        );
         expect(bridge.savedBackends, isEmpty);
       });
 
@@ -3238,13 +3269,16 @@ void main() {
 
       await scan(tester);
 
-      expect(find.text(reason), findsOneWidget);
+      expect(find.text(sentence(reason)), findsOneWidget);
       // A hint under the field, not a panel — but announced: it lands
       // in reaction to a scan, the camera has closed by then, and
       // nothing else on screen says the code was turned down.
       final handle = tester.ensureSemantics();
       expect(
-        tester.getSemantics(find.text(reason)).flagsCollection.isLiveRegion,
+        tester
+            .getSemantics(find.text(sentence(reason)))
+            .flagsCollection
+            .isLiveRegion,
         isTrue,
       );
       handle.dispose();

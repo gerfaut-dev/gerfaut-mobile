@@ -299,6 +299,11 @@ class FakeDisguise implements Disguise {
   }
 
   @override
+  Future<void> reopen(bool disguised) async {
+    calls.add('reopen:$disguised');
+  }
+
+  @override
   Future<void> setWidgetsEnabled(bool enabled) async {
     calls.add('widgets:$enabled');
     widgetsEnabled = enabled;

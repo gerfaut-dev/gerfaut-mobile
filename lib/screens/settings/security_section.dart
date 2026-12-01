@@ -9,6 +9,7 @@ import '../../src/lock.dart';
 import '../../src/models.dart';
 import '../../src/notifications.dart';
 import '../../src/platform_features.dart';
+import '../../src/sentence.dart';
 import '../../src/state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
@@ -59,7 +60,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
           .setAppLock(chosen.kind, chosen.secret, current: chosen.current);
       _afterChange();
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
     }
   }
 
@@ -86,7 +87,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
     try {
       await ref.read(bridgeProvider).clearAppLock(current);
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
       return;
     }
     // The biometric key opened the lock, and goes with it.
@@ -162,7 +163,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
     } on BridgeException catch (error) {
       // The vault said no: a key made for nothing is not kept.
       if (on) await gate.forget();
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
       return;
     }
     if (!on) await gate.forget();

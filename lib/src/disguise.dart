@@ -26,8 +26,13 @@ abstract class Disguise {
   /// Whether the calculator alias is the launcher entry right now.
   Future<bool> isDisguised();
 
-  /// Enables one launcher alias and disables the other.
+  /// Enables the launcher alias of that face. The other one stays
+  /// enabled until [reopen].
   Future<void> setDisguised(bool disguised);
+
+  /// Starts the app again through the alias of that face, then disables
+  /// the other one. Asked last: the app on screen ends with it.
+  Future<void> reopen(bool disguised);
 
   /// Enables or disables every home-screen widget provider of the app.
   Future<void> setWidgetsEnabled(bool enabled);
@@ -65,6 +70,10 @@ class SystemDisguise implements Disguise {
       _channel.invokeMethod<void>('setDisguised', disguised);
 
   @override
+  Future<void> reopen(bool disguised) =>
+      _channel.invokeMethod<void>('reopen', disguised);
+
+  @override
   Future<void> setWidgetsEnabled(bool enabled) =>
       _channel.invokeMethod<void>('setWidgetsEnabled', enabled);
 }
@@ -81,6 +90,9 @@ class NoDisguise implements Disguise {
   Future<void> setDisguised(bool disguised) async {
     if (disguised) throw UnsupportedError('no disguise on this system');
   }
+
+  @override
+  Future<void> reopen(bool disguised) async {}
 
   @override
   Future<void> setWidgetsEnabled(bool enabled) async {}
@@ -155,21 +167,30 @@ class DisguiseController extends Notifier<DisguiseState> {
         await ref.read(liveProvider.notifier).fallBack();
       }
       await service.setWidgetsEnabled(false);
-      await service.setDisguised(true);
-      // What was said before stays in the shade otherwise, headed with
-      // the app's name and titled with a wallet's, over a calculator.
-      // After the swap: nothing posted from now on gets past the
-      // disguise, so this is the last of it.
-      try {
-        await ref.read(notificationServiceProvider).cancelAll();
-      } catch (_) {
-        // The disguise is on all the same; the shade is the user's.
-      }
-    } else {
-      await service.setDisguised(false);
-      await service.setWidgetsEnabled(true);
     }
-    state = DisguiseState(disguised: disguised, loaded: true);
+    await service.setDisguised(disguised);
+    try {
+      if (disguised) {
+        // What was said before stays in the shade otherwise, headed with
+        // the app's name and titled with a wallet's, over a calculator.
+        // After the swap: nothing posted from now on gets past the
+        // disguise, so this is the last of it.
+        try {
+          await ref.read(notificationServiceProvider).cancelAll();
+        } catch (_) {
+          // The disguise is on all the same; the shade is the user's.
+        }
+      } else {
+        await service.setWidgetsEnabled(true);
+      }
+      state = DisguiseState(disguised: disguised, loaded: true);
+    } finally {
+      // Last, and whatever came before it: the old launcher entry goes
+      // only here, and Android closes a task started through an entry
+      // it disables. So the app starts again through the new one, in a
+      // task of its own, and opens locked. Nothing runs after this.
+      await service.reopen(disguised);
+    }
   }
 }
 

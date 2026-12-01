@@ -527,7 +527,7 @@ void main() {
     await _open(tester, bridge);
     await _save(tester);
 
-    expect(find.text('the host has a port in it'), findsOneWidget);
+    expect(find.text('The host has a port in it.'), findsOneWidget);
     expect(bridge.checkedBackends, isEmpty);
     expect(find.text('Testing the connection…'), findsNothing);
   });

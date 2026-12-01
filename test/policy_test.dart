@@ -845,7 +845,7 @@ void main() {
       await _pumpPolicy(tester, failing);
       await tester.pumpAndSettle();
       expect(find.byType(LoadFailure), findsOneWidget);
-      expect(find.text('the policy cannot be read: bad'), findsOneWidget);
+      expect(find.text('The policy cannot be read: bad.'), findsOneWidget);
     });
 
     testWidgets('a refresh keeps the cards in place', (tester) async {

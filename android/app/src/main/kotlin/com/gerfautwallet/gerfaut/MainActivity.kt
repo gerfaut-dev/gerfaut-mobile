@@ -358,6 +358,15 @@ class MainActivity : FlutterFragmentActivity() {
                             result.success(null)
                         }
                     }
+                    "reopen" -> {
+                        val disguised = call.arguments as? Boolean
+                        if (disguised == null) {
+                            result.error("bad_argument", "reopen takes a boolean", null)
+                        } else {
+                            reopen(disguised)
+                            result.success(null)
+                        }
+                    }
                     "setWidgetsEnabled" -> {
                         val enabled = call.arguments as? Boolean
                         if (enabled == null) {
@@ -834,20 +843,14 @@ class MainActivity : FlutterFragmentActivity() {
         packageManager.getComponentEnabledSetting(calculatorAlias) ==
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
+    // The first half of a swap: the new entry is enabled, the old one
+    // stays until reopen() below, so the launcher never sees a moment
+    // with neither. DONT_KILL_APP, or the swap would end the process.
     private fun setDisguised(disguised: Boolean) {
         val shown = if (disguised) calculatorAlias else launcherAlias
-        val hidden = if (disguised) launcherAlias else calculatorAlias
-        // The new entry first: the launcher never sees a moment with
-        // neither. DONT_KILL_APP, or the swap would end the very screen
-        // asking for it.
         packageManager.setComponentEnabledSetting(
             shown,
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP,
-        )
-        packageManager.setComponentEnabledSetting(
-            hidden,
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             PackageManager.DONT_KILL_APP,
         )
         writeMarker(disguised)
@@ -857,6 +860,43 @@ class MainActivity : FlutterFragmentActivity() {
         if (disguised) LiveService.stop(this)
         applyTaskDescription(disguised)
         applyRecentsScreenshot(disguised)
+    }
+
+    // The second half, asked last. Disabling an entry makes the system
+    // remove every task started through it, DONT_KILL_APP or not: the
+    // recent tasks drop a task whose base intent names a disabled
+    // component. This task was started through the old entry, so the
+    // app would close to the home screen. A task keeps the entry it was
+    // started through, even when cleared and started again. So this
+    // task goes from the recent apps, the app starts again in a task of
+    // its own, through the new entry, and only then does the old entry
+    // go. This task goes first: while this activity is on top, the
+    // single-top launch would hand it the intent instead. The new
+    // activity starts a fresh Flutter engine, which opens locked: on the
+    // calculator when disguised, on the lock screen otherwise.
+    private fun reopen(disguised: Boolean) {
+        val shown = if (disguised) calculatorAlias else launcherAlias
+        val hidden = if (disguised) launcherAlias else calculatorAlias
+        finishAndRemoveTask()
+        try {
+            startActivity(
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setComponent(shown)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
+            )
+            // No transition: the app only changes faces.
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        } finally {
+            // Even when the new start failed: the new entry is in place,
+            // and two icons on the home screen would undo the disguise.
+            packageManager.setComponentEnabledSetting(
+                hidden,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
     }
 
     // Disguised, the task switcher keeps no picture of the app at all

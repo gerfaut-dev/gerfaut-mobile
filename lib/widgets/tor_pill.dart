@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../src/models.dart';
+import '../src/sentence.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
 import 'status_pill.dart';
@@ -33,19 +34,9 @@ import 'status_pill.dart';
     ),
     TorFailed(:final error) => (
       label: 'Tor failed',
-      spoken: 'Tor failed. ${_sentence(error)}',
+      spoken: 'Tor failed. ${sentence(error)}',
     ),
   };
-}
-
-/// The core writes its reasons in lower case, without a full stop, to
-/// sit inside a longer sentence; after "Tor failed." the reason is a
-/// sentence of its own, as on the desktop.
-String _sentence(String words) {
-  final text = words.trim();
-  if (text.isEmpty) return 'No reason was given.';
-  final capital = text[0].toUpperCase() + text.substring(1);
-  return RegExp(r'[.!?]$').hasMatch(capital) ? capital : '$capital.';
 }
 
 /// One shape per state, as on the desktop: the shield checked while Tor

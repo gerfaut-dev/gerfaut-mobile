@@ -714,17 +714,29 @@ void main() {
         'wallets': [],
         'has_settings': true,
         'backends': [
-          {'network': 'mainnet', 'backend': 'electrum.example:50002'},
-          {'network': 'signet', 'backend': 'mempool.example'},
+          {
+            'network': 'mainnet',
+            'backend': 'electrum.example:50002',
+            'cleartext': false,
+          },
+          {
+            'network': 'signet',
+            'backend': 'mempool.example',
+            'cleartext': true,
+          },
         ],
         'electrum_hosts': ['electrum.example:50002'],
+        'gap_limit': 30,
       });
       expect(preview.hasSettings, isTrue);
       expect(preview.backends.length, 2);
       expect(preview.backends.first.network, Network.mainnet);
       expect(preview.backends.first.backend, 'electrum.example:50002');
+      expect(preview.backends.first.cleartext, isFalse);
       expect(preview.backends.last.network, Network.signet);
+      expect(preview.backends.last.cleartext, isTrue);
       expect(preview.electrumHosts, ['electrum.example:50002']);
+      expect(preview.gapLimit, 30);
     });
 
     test('a backup without settings carries neither list', () {
@@ -735,6 +747,7 @@ void main() {
       });
       expect(preview.backends, isEmpty);
       expect(preview.electrumHosts, isEmpty);
+      expect(preview.gapLimit, isNull);
     });
   });
 
