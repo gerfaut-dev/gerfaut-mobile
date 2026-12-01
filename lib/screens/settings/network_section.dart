@@ -27,12 +27,21 @@ import '../../widgets/toast.dart';
 import '../../widgets/dialog.dart';
 import '../../widgets/motion.dart';
 
-/// Said once a server without TLS is saved: an Electrum server over
-/// plain TCP, or an Esplora one over plain HTTP outside Tor. Both read
-/// the same to anything on the path.
+/// Said as soon as the form describes a server without TLS, and again
+/// once it is saved: an Electrum server over plain TCP, or an Esplora
+/// one over plain HTTP, outside Tor. Both read the same to anything on
+/// the path.
 const String _inTheClearNote =
     'No TLS: what Gerfaut asks this server and '
     'what it answers travel in the clear.';
+
+/// A host typed in the Electrum form that ends in `.onion`, whatever its
+/// case or a final dot: Tor carries it encrypted without TLS.
+bool _onionHost(String typed) {
+  var host = typed.trim().toLowerCase();
+  if (host.endsWith('.')) host = host.substring(0, host.length - 1);
+  return host.endsWith('.onion');
+}
 
 const List<({Network network, String hint})> _networkHints = [
   (network: Network.mainnet, hint: 'The Bitcoin network'),
@@ -252,6 +261,15 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
       _scannedOnion = false;
     });
   }
+
+  /// The form, as typed, names a server reached in the clear: an
+  /// Esplora over plain HTTP, or an Electrum with TLS off, unless its
+  /// host is a `.onion` that Tor carries encrypted.
+  bool get _formInTheClear => switch (_backendKind) {
+    _BackendKind.customEsplora => isPlainHttp(_esploraController.text),
+    _BackendKind.customElectrum => !_tls && !_onionHost(_hostController.text),
+    _BackendKind.publicEsplora => false,
+  };
 
   /// The host or the port of the Electrum form was typed in.
   void _onElectrumFieldChanged() {
@@ -904,6 +922,15 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
                 const SizedBox(height: GerfautSpacing.sm),
                 _OnionNote(mode: settings.tor.mode, tokens: tokens),
               ],
+            ],
+            // Said before Save, as the form is filled in or a QR code fills
+            // it; once saved, the note under the test takes over.
+            if (_formInTheClear && _certificateNote == null) ...[
+              const SizedBox(height: GerfautSpacing.sm),
+              Text(
+                _inTheClearNote,
+                style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+              ),
             ],
             if (_backendKind != _BackendKind.publicEsplora) ...[
               const SizedBox(height: GerfautSpacing.md),
