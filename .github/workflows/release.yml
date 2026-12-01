@@ -115,6 +115,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      # A tag on a commit that never reached main is not a release: the
+      # build ran, but nothing is drafted. Read through the API with this
+      # job's token, before anything is checked out.
+      - name: Check the tag is on main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
+          case "$status" in
+            ahead | identical) echo "$GITHUB_REF_NAME ($GITHUB_SHA) is on main" ;;
+            *) echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main ($status)"; exit 1 ;;
+          esac
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/release-notes.md
