@@ -120,7 +120,7 @@ void main() {
     );
 
     final shown = drawn(tester);
-    final parts = shown.split('...');
+    final parts = shown.split('…');
     expect(parts, hasLength(2));
     // Both ends are still exactly what is on the chain: a faded tail
     // would have drawn a different identifier.
@@ -141,7 +141,7 @@ void main() {
     await tester.pumpWidget(
       squeezed(const AddressChip(value: txid, head: 12, tail: 10), width: 600),
     );
-    expect(drawn(tester), '${txid.substring(0, 12)}...${txid.substring(54)}');
+    expect(drawn(tester), '${txid.substring(0, 12)}…${txid.substring(54)}');
   });
 
   testWidgets('it copies the whole value, not the truncation', (tester) async {

@@ -776,7 +776,7 @@ void main() {
     );
 
     // The transaction id is an identifier: mono, and only mono.
-    final txid = tester.widget<Text>(find.text('${'f' * 8}...${'f' * 8}'));
+    final txid = tester.widget<Text>(find.text('${'f' * 8}…${'f' * 8}'));
     expect(txid.style!.fontFamily, GerfautFonts.data);
   });
 

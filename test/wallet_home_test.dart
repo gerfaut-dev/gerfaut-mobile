@@ -619,7 +619,7 @@ void main() {
     // A transaction still waiting is named by its txid, cut in the
     // middle to the room there is: its last characters are still its
     // last characters.
-    final pending = tester.widget<Text>(find.textContaining('...'));
+    final pending = tester.widget<Text>(find.textContaining('…'));
     expect(pending.data, startsWith('bbbb'));
     expect(pending.data, endsWith('cdef'));
   });

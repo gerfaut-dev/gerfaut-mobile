@@ -415,7 +415,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final drawn = tester.widget<Text>(find.textContaining('cccccc')).data!;
-    expect(drawn, '${'a' * 21}\u{1F600}...cccccc');
+    expect(drawn, '${'a' * 21}\u{1F600}…cccccc');
     // No half of a surrogate pair left to draw as a replacement glyph.
     expect(utf8.decode(utf8.encode(drawn)), isNot(contains('\uFFFD')));
   });
