@@ -474,11 +474,13 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             onChanged: (value) => setState(() => _applySettings = value),
           ),
           if (preview.backends.isNotEmpty ||
-              preview.electrumHosts.isNotEmpty) ...[
+              preview.electrumHosts.isNotEmpty ||
+              preview.gapLimit != null) ...[
             const SizedBox(height: GerfautSpacing.sm),
             _SettingsPanel(
               backends: preview.backends,
               hosts: preview.electrumHosts,
+              gapLimit: preview.gapLimit,
             ),
           ],
         ],
@@ -549,7 +551,11 @@ class _ReadPanel extends StatelessWidget {
 /// from a file sight unseen. A backup that carries no settings shows
 /// nothing here at all.
 class _SettingsPanel extends StatelessWidget {
-  const _SettingsPanel({required this.backends, required this.hosts});
+  const _SettingsPanel({
+    required this.backends,
+    required this.hosts,
+    required this.gapLimit,
+  });
 
   /// One node per network the backup names.
   final List<BackupBackend> backends;
@@ -557,10 +563,15 @@ class _SettingsPanel extends StatelessWidget {
   /// `host:port` of every Electrum certificate it would pin.
   final List<String> hosts;
 
+  /// The gap limit it would set, if it carries one.
+  final int? gapLimit;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final value = tokens.data;
+    final muted = tokens.bodySmall.copyWith(color: tokens.textMuted);
+    final inTheClear = backends.any((backend) => backend.cleartext);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(GerfautSpacing.sm + GerfautSpacing.xs),
@@ -593,9 +604,14 @@ class _SettingsPanel extends StatelessWidget {
                       // is accepted, and a name ending in an ellipsis
                       // is a name whose end nobody checked.
                       Expanded(
-                        child: Text(
-                          backend.backend,
-                          style: value,
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: backend.backend, style: value),
+                              if (backend.cleartext)
+                                TextSpan(text: ' · in the clear', style: muted),
+                            ],
+                          ),
                           textAlign: TextAlign.end,
                         ),
                       ),
@@ -604,14 +620,35 @@ class _SettingsPanel extends StatelessWidget {
                 ),
               ),
           ],
-          if (hosts.isNotEmpty) ...[
+          if (gapLimit case final gapLimit?) ...[
             if (backends.isNotEmpty) const SizedBox(height: GerfautSpacing.sm),
+            MergeSemantics(
+              child: Row(
+                children: [
+                  Expanded(child: Text('Gap limit', style: muted)),
+                  Text('$gapLimit', style: tokens.bodySmall),
+                ],
+              ),
+            ),
+          ],
+          if (hosts.isNotEmpty) ...[
+            if (backends.isNotEmpty || gapLimit != null)
+              const SizedBox(height: GerfautSpacing.sm),
             FieldLabel('Pinned certificates', tokens: tokens),
             for (final host in hosts)
               Padding(
                 padding: const EdgeInsets.only(top: GerfautSpacing.xs),
                 child: Text(host, style: value),
               ),
+          ],
+          if (inTheClear) ...[
+            const SizedBox(height: GerfautSpacing.sm),
+            Text(
+              'A server in the clear is reached without TLS: anything on the '
+              'path between this phone and it reads the addresses being '
+              'watched.',
+              style: muted,
+            ),
           ],
         ],
       ),

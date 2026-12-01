@@ -3418,6 +3418,7 @@ class BackupPreview {
     required this.hasSettings,
     this.backends = const [],
     this.electrumHosts = const [],
+    this.gapLimit,
   });
 
   factory BackupPreview.fromJson(Map<String, dynamic> json) {
@@ -3433,6 +3434,7 @@ class BackupPreview {
       electrumHosts: ((json['electrum_hosts'] as List?) ?? const [])
           .map((h) => h as String)
           .toList(),
+      gapLimit: json['gap_limit'] as int?,
     );
   }
 
@@ -3447,16 +3449,25 @@ class BackupPreview {
   /// Every `host:port` whose Electrum certificate the settings would
   /// pin. Empty when the backup carries no settings.
   final List<String> electrumHosts;
+
+  /// The gap limit the settings would put in place, bounded as the
+  /// restore bounds it. Null when the backup carries no settings.
+  final int? gapLimit;
 }
 
 /// One node a backup would put in place, as its preview names it.
 class BackupBackend {
-  const BackupBackend({required this.network, required this.backend});
+  const BackupBackend({
+    required this.network,
+    required this.backend,
+    this.cleartext = false,
+  });
 
   factory BackupBackend.fromJson(Map<String, dynamic> json) {
     return BackupBackend(
       network: Network.fromId(json['network'] as String),
       backend: json['backend'] as String,
+      cleartext: json['cleartext'] as bool,
     );
   }
 
@@ -3464,6 +3475,10 @@ class BackupBackend {
 
   /// The host alone, never a full URL: a URL may carry credentials.
   final String backend;
+
+  /// Reached without TLS and outside Tor: anything on the path reads
+  /// the addresses asked for.
+  final bool cleartext;
 }
 
 /// Which wallets to restore (null for all) and whether to apply the
