@@ -251,6 +251,67 @@ void main() {
       });
     }
 
+    for (final (what, backend, check, sentence) in [
+      (
+        'a name that does not resolve',
+        const CustomElectrum(url: 'ssl://node.local:50002'),
+        _failed('host_not_found'),
+        'This name does not resolve. Check the spelling of the host.',
+      ),
+      (
+        'an Electrum port that expects TLS',
+        const CustomElectrum(url: 'ssl://node.local:50002'),
+        _failed('needs_tls'),
+        'This port expects TLS. Turn TLS on.',
+      ),
+      (
+        'an Esplora address that expects HTTPS',
+        const CustomEsplora(url: 'https://node.local:50002/api'),
+        _failed('needs_tls'),
+        'This address expects HTTPS. Use https:// instead.',
+      ),
+      (
+        'a certificate Electrum has to review',
+        const CustomElectrum(url: 'ssl://node.local:50002'),
+        _failed('certificate'),
+        "The server's certificate is not accepted. Press Save backend to "
+            'review it.',
+      ),
+      (
+        'something else than Electrum on the port',
+        const CustomElectrum(url: 'ssl://node.local:50002'),
+        _failed('not_electrum'),
+        'Something answers on this port, but not an Electrum server. Check '
+            'the port: Electrum often uses 50001, or 50002 with TLS.',
+      ),
+      (
+        'something else than Esplora at the address',
+        const CustomEsplora(url: 'https://node.local:50002/api'),
+        _failed('not_esplora'),
+        'Something answers at this address, but not an Esplora API. Check '
+            'the URL, path included: it often ends in /api.',
+      ),
+      (
+        'a server that does not answer',
+        const CustomElectrum(url: 'ssl://node.local:50002'),
+        _failed('no_answer'),
+        'The server does not answer. Check the address, and that this '
+            'device can reach it: same network, VPN or firewall.',
+      ),
+    ]) {
+      testWidgets('the personal backend keeps its own words for $what', (
+        tester,
+      ) async {
+        final bridge = _pointedAt(backend);
+        bridge.onCheckBackend = (_) => check;
+        await _open(tester, bridge);
+        await _save(tester);
+
+        final notice = tester.widget<GerfautNotice>(find.byType(GerfautNotice));
+        expect(notice.hint, sentence);
+      });
+    }
+
     testWidgets('a command that fails is a failed test in its words', (
       tester,
     ) async {
@@ -264,6 +325,79 @@ void main() {
       expect(notice.message, 'Could not connect');
       expect(notice.hint, 'The test failed: the vault could not be read');
     });
+  });
+
+  // A public server's form has no host, port, TLS or path: advice that
+  // names one asks for a gesture the person cannot make.
+  final formWords = RegExp(
+    r'\b(port|TLS|HTTPS|host|spelling|URL|path|address|VPN)\b|https?://|/api',
+    caseSensitive: false,
+  );
+
+  group('a failure of a public server', () {
+    for (final (which, backend) in [
+      ('the automatic rotation', const PublicEsplora()),
+      ('a chosen server', const PublicEsplora(server: 'blockstream.info')),
+    ]) {
+      group(which, () {
+        Future<GerfautNotice> failWith(
+          WidgetTester tester,
+          String problem, {
+          bool tor = false,
+        }) async {
+          final bridge = _pointedAt(backend);
+          bridge.onCheckBackend = (_) => _failed(problem, tor: tor);
+          await _open(tester, bridge);
+          await _save(tester);
+          return tester.widget<GerfautNotice>(find.byType(GerfautNotice));
+        }
+
+        for (final (what, problem, tor) in [
+          ('a name that does not resolve', 'host_not_found', false),
+          ('a refused connection', 'refused', false),
+          ('no answer', 'no_answer', false),
+          ('no answer from an onion service', 'no_answer', true),
+          ('a port without TLS', 'not_tls', false),
+          ('a port that expects TLS', 'needs_tls', false),
+          ('an answer that is not Electrum', 'not_electrum', false),
+          ('an answer that is not Esplora', 'not_esplora', false),
+          ('a certificate that is not accepted', 'certificate', false),
+        ]) {
+          testWidgets('asks for nothing the form lacks, for $what', (
+            tester,
+          ) async {
+            final notice = await failWith(tester, problem, tor: tor);
+
+            expect(notice.hint, isNot(contains(formWords)));
+            expect(notice.hint, contains('choose another public server'));
+          });
+        }
+
+        testWidgets('points at the connection when the server is out of '
+            'reach', (tester) async {
+          final notice = await failWith(tester, 'no_answer');
+
+          expect(notice.hint, contains("this device's internet connection"));
+        });
+
+        testWidgets('points at another network when something may answer in '
+            "the server's place", (tester) async {
+          final notice = await failWith(tester, 'certificate');
+
+          expect(notice.hint, contains('try another network'));
+        });
+
+        testWidgets('keeps the sentence of a problem that is not about the '
+            'form', (tester) async {
+          final notice = await failWith(tester, 'bad_chain');
+
+          expect(
+            notice.hint,
+            "The server's chain does not hold up. Use another server.",
+          );
+        });
+      });
+    }
   });
 
   testWidgets('Test again tests the stored backend once more', (tester) async {

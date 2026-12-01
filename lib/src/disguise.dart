@@ -30,8 +30,10 @@ abstract class Disguise {
   /// enabled until [reopen].
   Future<void> setDisguised(bool disguised);
 
-  /// Starts the app again through the alias of that face, then disables
-  /// the other one. Asked last: the app on screen ends with it.
+  /// Disables the other alias, then starts the app again through the
+  /// alias of that face. If the other alias cannot be disabled, this one
+  /// is instead, and the app starts again in its old face. Asked last:
+  /// the app on screen ends with it.
   Future<void> reopen(bool disguised);
 
   /// Enables or disables every home-screen widget provider of the app.
