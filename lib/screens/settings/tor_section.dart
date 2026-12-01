@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/bridge.dart';
 import '../../src/models.dart';
+import '../../src/sentence.dart';
 import '../../src/state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
@@ -75,7 +76,7 @@ class _TorSectionState extends ConsumerState<TorSection> {
       // at once, as the desktop's row does.
       ref.invalidate(torActivityProvider);
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
     }
   }
 
@@ -93,7 +94,7 @@ class _TorSectionState extends ConsumerState<TorSection> {
       final route = await ref.read(bridgeProvider).torConnect();
       if (mounted) setState(() => _route = route);
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
     } finally {
       _polling?.cancel();
       _polling = null;

@@ -157,7 +157,7 @@ void main() {
     // Freshness line, the reason under it, and the balance note: the
     // snackbar is not the only trace of the failure.
     expect(find.textContaining('Sync failed · last sync'), findsOneWidget);
-    expect(find.text('mempool.space: timed out'), findsOneWidget);
+    expect(find.text('Mempool.space: timed out.'), findsOneWidget);
     expect(
       find.text('Sync failed: showing the last known balance.'),
       findsOneWidget,
@@ -710,7 +710,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.text('the vault could not be written'), findsOneWidget);
+    expect(find.text('The vault could not be written.'), findsOneWidget);
     expect(tester.widget<TextField>(field).controller?.text, 'Vault');
     expect(find.text('Wallet renamed'), findsNothing);
 
@@ -1341,7 +1341,7 @@ void main() {
     await tester.tap(find.text('Policy'));
     await tester.pumpAndSettle();
     expect(find.byType(LoadFailure), findsOneWidget);
-    expect(find.text('the policy cannot be read'), findsOneWidget);
+    expect(find.text('The policy cannot be read.'), findsOneWidget);
   });
 }
 
@@ -1541,7 +1541,7 @@ void _utxoTests() {
     ) async {
       final bridge = await _openUtxos(tester, fails: true);
       expect(find.text('The UTXOs could not be loaded.'), findsOneWidget);
-      expect(find.text('vault read failed'), findsOneWidget);
+      expect(find.text('Vault read failed.'), findsOneWidget);
       expect(find.text('No unspent outputs'), findsNothing);
 
       bridge.fails = false;

@@ -8,6 +8,7 @@ import '../src/live.dart';
 import '../src/models.dart';
 import '../src/platform_features.dart';
 import '../src/policy_text.dart';
+import '../src/sentence.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
 import '../widgets/address_chip.dart';
@@ -582,7 +583,7 @@ class _RenameDialogState extends State<_RenameDialog> {
       await widget.onSave(name);
       if (mounted) Navigator.of(context).pop(true);
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _refusal = error.message);
+      if (mounted) setState(() => _refusal = sentence(error.message));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -730,7 +731,7 @@ class _TxList extends ConsumerWidget {
       });
     } on BridgeException catch (error) {
       // The page may have gone meanwhile, and its note with it.
-      if (context.mounted) failure.put(error.message);
+      if (context.mounted) failure.put(sentence(error.message));
     }
   }
 

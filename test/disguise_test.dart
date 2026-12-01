@@ -398,7 +398,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('lock.current')), '0000');
       await tester.tap(find.text('Turn off'));
       await tester.pumpAndSettle();
-      expect(find.text('wrong PIN or password'), findsOneWidget);
+      expect(find.text('Wrong PIN or password.'), findsOneWidget);
       expect(bridge.lock, isNotNull);
       expect(disguise.disguised, isTrue);
       expect(disguise.calls, isEmpty);

@@ -660,7 +660,7 @@ void main() {
       await tester.tap(find.text('Turn off'));
       await tester.pumpAndSettle();
 
-      expect(find.text('wrong PIN or password'), findsOneWidget);
+      expect(find.text('Wrong PIN or password.'), findsOneWidget);
       expect(bridge.lock, isNotNull);
     });
 

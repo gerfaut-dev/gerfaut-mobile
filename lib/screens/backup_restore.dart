@@ -12,6 +12,7 @@ import '../src/documents.dart';
 import '../src/format.dart';
 import '../src/lock.dart';
 import '../src/models.dart';
+import '../src/sentence.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_bar.dart';
@@ -147,7 +148,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         cameUp: (error) => error is FileReadException,
       );
     } on FileReadException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
       return;
     } catch (_) {
       // No picker came up.

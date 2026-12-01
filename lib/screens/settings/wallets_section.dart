@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../src/bridge.dart';
 import '../../src/live.dart';
 import '../../src/models.dart';
+import '../../src/sentence.dart';
 import '../../src/state.dart';
 import '../../src/wallet_removal.dart';
 import '../../theme/tokens.dart';
@@ -465,7 +466,9 @@ class _LivePinsState extends ConsumerState<_LivePins> {
       toast.show('Setting saved');
     } on BridgeException catch (error) {
       if (mounted) {
-        setState(() => _failure = (id: wallet.id, message: error.message));
+        setState(
+          () => _failure = (id: wallet.id, message: sentence(error.message)),
+        );
       }
     } finally {
       if (mounted) setState(() => _savingId = null);

@@ -10,6 +10,7 @@ import '../../src/electrum.dart';
 import '../../src/format.dart';
 import '../../src/live.dart';
 import '../../src/models.dart';
+import '../../src/sentence.dart';
 import '../../src/state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
@@ -201,7 +202,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     try {
       await ref.read(bridgeProvider).setActiveNetwork(network);
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _networkError = error.message);
+      if (mounted) setState(() => _networkError = sentence(error.message));
       return;
     }
     container.invalidate(settingsProvider);
@@ -498,7 +499,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
           _certificateNote = null;
           _saveError = error.kind == 'private_material'
               ? privateKeyNotAServer
-              : error.message;
+              : sentence(error.message);
         });
       }
     } finally {

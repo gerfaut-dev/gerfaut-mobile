@@ -1693,13 +1693,25 @@ void main() {
       await tester.pumpAndSettle();
       await save(tester);
 
-      expect(find.text(reason), findsOneWidget);
+      expect(
+        find.text(
+          'Invalid server address: x.onion:50001 is not a server name.',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Setting saved'), findsNothing);
       expect(bridge.savedBackends, isEmpty);
       // Announced: nothing else on screen says the save was turned down.
       final handle = tester.ensureSemantics();
       expect(
-        tester.getSemantics(find.text(reason)).flagsCollection.isLiveRegion,
+        tester
+            .getSemantics(
+              find.text(
+                'Invalid server address: x.onion:50001 is not a server name.',
+              ),
+            )
+            .flagsCollection
+            .isLiveRegion,
         isTrue,
       );
       handle.dispose();
@@ -2083,7 +2095,10 @@ void main() {
         await tester.tap(find.text('Accept and save'));
         await tester.pumpAndSettle();
 
-        expect(find.text(reason), findsOneWidget);
+        expect(
+          find.text('Invalid server address: not a server name.'),
+          findsOneWidget,
+        );
         expect(bridge.savedBackends, isEmpty);
         expect(bridge.trustedCertificates, isEmpty);
         expect(bridge.settings.electrumCerts, isEmpty);
@@ -2113,7 +2128,10 @@ void main() {
         await tester.tap(find.text('Trust it anyway'));
         await tester.pumpAndSettle();
 
-        expect(find.text(reason), findsOneWidget);
+        expect(
+          find.text('Invalid server address: not a server name.'),
+          findsOneWidget,
+        );
         expect(bridge.settings.electrumCerts, {
           'node.local:50002': _fingerprint,
         });
@@ -2457,7 +2475,10 @@ void main() {
         await tester.pumpAndSettle();
         // The reason is on the page, which stays to say it.
         expect(find.byType(SettingsSectionScreen), findsOneWidget);
-        expect(find.text(reason), findsOneWidget);
+        expect(
+          find.text('Invalid server address: not a server name.'),
+          findsOneWidget,
+        );
         expect(bridge.savedBackends, isEmpty);
       });
 

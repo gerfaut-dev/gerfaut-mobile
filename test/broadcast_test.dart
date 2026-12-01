@@ -1341,7 +1341,7 @@ void main() {
         expect(find.text(stale), findsNothing);
       }
       // The error first, then the last answer, dated.
-      final error = find.text('mempool.space did not answer');
+      final error = find.text('Mempool.space did not answer.');
       final last = find.text(lastAnswer);
       expect(error, findsOneWidget);
       expect(last, findsOneWidget);
@@ -1377,7 +1377,7 @@ void main() {
     // failure: the failure stays until a new answer replaces it.
     expect(find.text('Checking…'), findsOneWidget);
     expect(find.text('Could not check'), findsOneWidget);
-    expect(find.text('mempool.space did not answer'), findsOneWidget);
+    expect(find.text('Mempool.space did not answer.'), findsOneWidget);
     expect(find.textContaining('Last answer'), findsOneWidget);
     expect(find.text('Waiting to be mined'), findsNothing);
 
@@ -1416,7 +1416,7 @@ void main() {
 
     expect(find.text('Could not check'), findsOneWidget);
     expect(find.byIcon(LucideIcons.triangleAlert), findsOneWidget);
-    expect(find.text('mempool.space did not answer'), findsOneWidget);
+    expect(find.text('Mempool.space did not answer.'), findsOneWidget);
     // Nothing came back before, so there is no last answer to date.
     expect(find.textContaining('Last answer'), findsNothing);
     expect(find.text('Not checked yet'), findsOneWidget);

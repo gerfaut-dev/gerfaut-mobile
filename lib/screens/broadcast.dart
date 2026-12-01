@@ -12,6 +12,7 @@ import '../src/format.dart';
 import '../src/import_files.dart';
 import '../src/lock.dart';
 import '../src/models.dart';
+import '../src/sentence.dart';
 import '../src/state.dart';
 import '../src/tx_file.dart';
 import '../theme/tokens.dart';
@@ -189,10 +190,13 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
       _go(
         _Composing(
           error.kind == 'invalid_input' || error.kind == 'too_many_parts'
-              ? (headline: _unreadableTransaction, detail: error.message)
+              ? (
+                  headline: _unreadableTransaction,
+                  detail: sentence(error.message),
+                )
               : error.kind == 'private_material'
               ? (headline: privateKeyNotATransaction, detail: null)
-              : (headline: error.message, detail: null),
+              : (headline: sentence(error.message), detail: null),
         ),
         answering: ticket,
       );
@@ -1516,7 +1520,7 @@ class _StatusCardState extends ConsumerState<_StatusCard> {
             .transactionStatus(widget.record.network, widget.record.hex),
       );
     } on BridgeException catch (error) {
-      answer = _Failed(error.message, _state.lastKnown);
+      answer = _Failed(sentence(error.message), _state.lastKnown);
     } catch (error, stack) {
       debugPrint('broadcast: $error\n$stack');
       answer = _Failed(internalFailure, _state.lastKnown);

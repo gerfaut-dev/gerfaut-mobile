@@ -415,7 +415,7 @@ void main() {
     await tester.pumpWidget(app(bridge, bootstrap: () async {}));
     await tester.pumpAndSettle();
     expect(find.text('The wallets could not be loaded.'), findsOneWidget);
-    expect(find.text('the list could not be read'), findsOneWidget);
+    expect(find.text('The list could not be read.'), findsOneWidget);
     // The vault opened: nothing blames it.
     expect(find.textContaining('vault'), findsNothing);
 
@@ -741,7 +741,7 @@ void main() {
     // is: a hold is the card's own gesture, the one that lifts it.
     await tester.tap(find.text('Sync failed').last);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('mempool.space: timed out'), findsOneWidget);
+    expect(find.text('Mempool.space: timed out.'), findsOneWidget);
     expect(find.byType(WalletHomeScreen), findsNothing);
     await tester.pumpAndSettle();
   });
@@ -1058,7 +1058,7 @@ void main() {
       expect(line.style?.color, GerfautTokens.light.pending);
       // The reason stays on the card of the wallet it is true of.
       expect(find.text('Sync failed'), findsOneWidget);
-      expect(find.text('mempool.space: timed out'), findsNothing);
+      expect(find.text('Mempool.space: timed out.'), findsNothing);
     });
 
     testWidgets('says a sync failed before it says the last one is old', (

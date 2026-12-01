@@ -11,6 +11,7 @@ import '../src/documents.dart';
 import '../src/import_files.dart';
 import '../src/lock.dart';
 import '../src/models.dart';
+import '../src/sentence.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_bar.dart';
@@ -233,7 +234,7 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
         cameUp: (error) => error is FileReadException,
       );
     } on FileReadException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
       return;
     } catch (_) {
       // No picker came up.
