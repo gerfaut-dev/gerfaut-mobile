@@ -375,10 +375,11 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
       // the core refused it in; a private key in this screen's words.
       if (mounted) {
         setState(
-          () => _scanError =
-              error is BridgeException && error.kind == 'private_material'
-              ? privateKeyNotAServer
-              : '$error',
+          () => _scanError = switch (error) {
+            BridgeException(kind: 'private_material') => privateKeyNotAServer,
+            BridgeException(:final message) => sentence(message),
+            _ => '$error',
+          },
         );
       }
       return;

@@ -17,6 +17,7 @@ import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/platform_features.dart';
 import 'package:gerfaut/src/notifications.dart';
+import 'package:gerfaut/src/sentence.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/updates.dart' show isBetaVersion;
 import 'package:gerfaut/theme/tokens.dart';
@@ -3268,13 +3269,16 @@ void main() {
 
       await scan(tester);
 
-      expect(find.text(reason), findsOneWidget);
+      expect(find.text(sentence(reason)), findsOneWidget);
       // A hint under the field, not a panel — but announced: it lands
       // in reaction to a scan, the camera has closed by then, and
       // nothing else on screen says the code was turned down.
       final handle = tester.ensureSemantics();
       expect(
-        tester.getSemantics(find.text(reason)).flagsCollection.isLiveRegion,
+        tester
+            .getSemantics(find.text(sentence(reason)))
+            .flagsCollection
+            .isLiveRegion,
         isTrue,
       );
       handle.dispose();
