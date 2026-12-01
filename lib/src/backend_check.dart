@@ -15,7 +15,11 @@ import 'state.dart';
 
 /// What a test is about, as its sentences need it.
 class TestedBackend {
-  const TestedBackend({required this.electrum, required this.onion});
+  const TestedBackend({
+    required this.electrum,
+    required this.onion,
+    required this.publicServer,
+  });
 
   /// What [config] reaches: the protocol of its server, and whether that
   /// is a Tor hidden service. The rotation over public servers is
@@ -42,6 +46,7 @@ class TestedBackend {
     return TestedBackend(
       electrum: electrum,
       onion: RegExp(r'\.onion\.?$', caseSensitive: false).hasMatch(host),
+      publicServer: config is PublicEsplora,
     );
   }
 
@@ -51,6 +56,11 @@ class TestedBackend {
 
   /// A Tor hidden service: the wait is longer, and says so.
   final bool onion;
+
+  /// One of Gerfaut's public servers, a chosen one or the automatic
+  /// rotation: its form has no host, port or TLS to fix, so its advice
+  /// names none.
+  final bool publicServer;
 }
 
 /// The test of a network's stored backend: under way, or what it found.
@@ -163,13 +173,51 @@ String _sentence(String detail) {
   return RegExp(r'[.!?]$').hasMatch(text) ? text : '$text.';
 }
 
+/// What a failed test of a public server says the person can do: its
+/// form has no host, port, TLS or path to fix, so a problem that points
+/// at one says what can be done instead, or null when the problem is not
+/// about the form. The same as the desktop app's.
+String? _publicServerWords(BackendFailed check) {
+  return switch (check.problem) {
+    BackendProblem.hostNotFound =>
+      'The server was not found. Check this device\'s internet connection, '
+          'or choose another public server.',
+    BackendProblem.refused =>
+      'The server refused the connection. Try again later, or choose '
+          'another public server.',
+    BackendProblem.noAnswer =>
+      check.tor
+          ? 'The onion service does not answer. Try again later, or choose '
+                'another public server.'
+          : 'The server does not answer. Check this device\'s internet '
+                'connection, or choose another public server.',
+    BackendProblem.notTls ||
+    BackendProblem.needsTls ||
+    BackendProblem.notElectrum ||
+    BackendProblem.notEsplora =>
+      'This server\'s answer is unexpected. A captive portal, firewall or '
+          'proxy may be answering in its place: try another network, or '
+          'choose another public server.',
+    BackendProblem.certificate =>
+      'The server\'s certificate is not accepted. A captive portal, '
+          'firewall or proxy may be answering in its place: try another '
+          'network, or choose another public server.',
+    _ => null,
+  };
+}
+
 /// What a failed test says the person can do, in the words of the
-/// protocol tested: the same as the desktop app's.
+/// backend tested: the same as the desktop app's.
 String backendFailureWords(
   BackendFailed check, {
   required bool electrum,
   required Network network,
+  bool publicServer = false,
 }) {
+  if (publicServer) {
+    final words = _publicServerWords(check);
+    if (words != null) return words;
+  }
   final ours = network.label;
   return switch (check.problem) {
     BackendProblem.hostNotFound =>

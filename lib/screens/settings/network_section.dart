@@ -1253,6 +1253,7 @@ class _BackendTestStatusState extends State<_BackendTestStatus> {
             check,
             electrum: test.backend.electrum,
             network: widget.network,
+            publicServer: test.backend.publicServer,
           ),
           action: again,
           actionsBelow: true,
