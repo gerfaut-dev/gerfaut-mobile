@@ -1337,10 +1337,19 @@ void main() {
       );
       // What it does is a line of the open list; closed, the field
       // still says it to a screen reader.
-      expect(find.text('Rotates over every public Esplora.'), findsNothing);
+      expect(find.text('Public servers, tried in turn.'), findsNothing);
       expect(
         tester.getSemantics(find.byType(GerfautSelect<String?>)).value,
-        'Automatic, Rotates over every public Esplora.',
+        'Automatic, Public servers, tried in turn.',
+      );
+      // With Live watch, syncs go to its server first: the rotation is
+      // not the whole story, and the line under the field says so.
+      expect(
+        find.text(
+          'Every public server is tried in turn until one answers. With '
+          'Live watch on, syncs go first to the server it listens to.',
+        ),
+        findsOneWidget,
       );
       // The hint says who answers, and nothing about fee estimates: the
       // app no longer serves any.

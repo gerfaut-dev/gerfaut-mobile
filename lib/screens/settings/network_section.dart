@@ -1510,7 +1510,7 @@ class _PublicServerField extends ConsumerWidget {
             const GerfautSelectItem<String?>(
               value: null,
               title: 'Automatic',
-              subtitle: 'Rotates over every public Esplora.',
+              subtitle: 'Public servers, tried in turn.',
             ),
             for (final server in servers)
               // A host is an identifier: mono, never cut at the end.
@@ -1527,6 +1527,17 @@ class _PublicServerField extends ConsumerWidget {
           ],
           onChanged: onChanged,
         ),
+        // Without Live watch the rotation is all; with it, the server it
+        // listens to comes first, and that is the one that sees the
+        // addresses.
+        if (chosen == null) ...[
+          const SizedBox(height: GerfautSpacing.sm),
+          Text(
+            'Every public server is tried in turn until one answers. With '
+            'Live watch on, syncs go first to the server it listens to.',
+            style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+          ),
+        ],
         if (chosen?.selfSigned ?? false) ...[
           const SizedBox(height: GerfautSpacing.sm),
           Text(
