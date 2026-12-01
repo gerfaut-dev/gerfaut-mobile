@@ -273,7 +273,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       unawaited(
         container
             .read(syncProvider.notifier)
-            .syncAll(active)
+            .syncRestored(active)
             .catchError((_) => null),
       );
       if (!mounted) return;

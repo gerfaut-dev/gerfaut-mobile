@@ -1069,6 +1069,33 @@ class SyncController extends Notifier<WalletSyncs> {
     refused: (syncs) => syncs.isSyncing(id),
   );
 
+  /// The first sync of a wallet just added, as [syncWallet], once the
+  /// sync of every wallet under way has ended: see [_afterSyncAll].
+  Future<SyncReport?> syncAdded(String id) async {
+    await _afterSyncAll();
+    return syncWallet(id);
+  }
+
+  /// The first sync of the wallets just restored on [network], as
+  /// [syncAll] of it, once the sync of every wallet under way has
+  /// ended: see [_afterSyncAll].
+  Future<SyncAllReport?> syncRestored(Network network) async {
+    await _afterSyncAll();
+    return syncAll(network);
+  }
+
+  /// Ends with the sync of every wallet under way, if any. That sync
+  /// listed the wallets before the ones just put in the vault were
+  /// there, so it stands in for none of them: refused by it, their
+  /// first sync would wait ten minutes for the next one, and say
+  /// "Never synced" meanwhile. Waited for rather than run beside it,
+  /// so a public server is not asked for two wallets at once; while
+  /// it runs, every wallet says it syncs.
+  Future<void> _afterSyncAll() => _syncAllEnded?.future ?? Future.value();
+
+  /// Completed when the sync of every wallet under way ends.
+  Completer<void>? _syncAllEnded;
+
   /// Scans one wallet again from its first address, with the same
   /// bookkeeping as [syncWallet].
   Future<SyncReport?> rescanWallet(String id) => _run(
@@ -1090,6 +1117,7 @@ class SyncController extends Notifier<WalletSyncs> {
     if (state.syncingAll != null) return null;
     final ticket = ++_tickets;
     _apply(SyncAllStarted(ticket));
+    final ended = _syncAllEnded = Completer<void>();
     var outcomes = const <String, String?>{};
     try {
       final report = await ref.read(bridgeProvider).syncAll(network);
@@ -1101,8 +1129,15 @@ class SyncController extends Notifier<WalletSyncs> {
       await ref.read(syncAnnouncerProvider).announce(report.reports);
       return report;
     } finally {
-      _apply(SyncAllEnded(ticket, outcomes, network, clock()));
-      _invalidateWallet(null);
+      try {
+        _apply(SyncAllEnded(ticket, outcomes, network, clock()));
+        _invalidateWallet(null);
+      } finally {
+        // After the state says it ended: what waited starts from there,
+        // and never stays waiting.
+        if (identical(_syncAllEnded, ended)) _syncAllEnded = null;
+        ended.complete();
+      }
     }
   }
 }
