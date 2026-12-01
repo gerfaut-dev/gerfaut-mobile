@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
@@ -332,11 +333,12 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
       container.invalidate(walletsProvider);
       // First sync in the background; its outcome lands on the wallet
       // screen's freshness indicator.
-      // ignore: unawaited_futures
-      container
-          .read(syncProvider.notifier)
-          .syncWallet(meta.id)
-          .catchError((_) => null);
+      unawaited(
+        container
+            .read(syncProvider.notifier)
+            .syncAdded(meta.id)
+            .catchError((_) => null),
+      );
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
