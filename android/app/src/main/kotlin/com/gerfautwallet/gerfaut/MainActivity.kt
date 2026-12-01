@@ -70,10 +70,19 @@ class MainActivity : FlutterFragmentActivity() {
     // debuggable build keeps them: the Flutter tool hands its flags to
     // the app that way, and such a build never leaves a developer's
     // machine.
+    //
+    // The data and the action go in every build. Gerfaut is opened from
+    // a launcher entry, the Live notification, a widget or one of its
+    // own notifications, and reads nothing but the entry it came
+    // through (the component, kept): every one of them is a plain
+    // launch, so the intent becomes one before the embedding or a
+    // plugin reads it, whatever another app put in it.
     private fun dropExtras(intent: Intent) {
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
             intent.replaceExtras(null as Bundle?)
         }
+        intent.data = null
+        intent.action = Intent.ACTION_MAIN
     }
 
     override fun onNewIntent(intent: Intent) {
