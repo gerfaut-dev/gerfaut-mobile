@@ -174,7 +174,9 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     });
     try {
       final verdict = await ref.read(lockProvider.notifier).unlock(secret);
-      if (!mounted || verdict.unlocked) return;
+      // A verdict the lock outran says nothing of the secret: the
+      // screen, already cleared, simply asks again.
+      if (!mounted || verdict.unlocked || verdict.superseded) return;
       final kind = ref.read(lockProvider).lock?.kind ?? LockKind.pin;
       setState(() {
         _controller.clear();

@@ -2027,7 +2027,17 @@ class LockVerdict {
     required this.unlocked,
     required this.failures,
     required this.retryAfterSecs,
+    this.superseded = false,
   });
+
+  /// No answer to give: the lock came down again while the secret was
+  /// checked, so nothing opened, whether the secret was right or not.
+  static const LockVerdict stale = LockVerdict(
+    unlocked: false,
+    failures: 0,
+    retryAfterSecs: 0,
+    superseded: true,
+  );
 
   factory LockVerdict.fromJson(Map<String, dynamic> json) {
     return LockVerdict(
@@ -2044,6 +2054,10 @@ class LockVerdict {
 
   /// Seconds before the next attempt is looked at; zero when it can be.
   final int retryAfterSecs;
+
+  /// Set by the app, never by the core: see [stale]. The screen asks
+  /// again without calling the secret wrong.
+  final bool superseded;
 }
 
 /// One server's certificate, and the key an acceptance is recorded

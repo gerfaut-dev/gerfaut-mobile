@@ -1816,6 +1816,25 @@ void main() {
       expect(app.container.read(lockProvider).locked, isTrue);
     });
 
+    testWidgets('a right PIN still checked as it goes off is not called '
+        'wrong', (tester) async {
+      final screen = FakeScreenOffWatch();
+      final bridge = locked()..verifyGate = Completer<void>();
+      await tester.pumpWidget(app(bridge, screen: screen));
+      await tester.pumpAndSettle();
+      await typePin(tester, '1234');
+      await tester.tap(find.text('Unlock'));
+      await tester.pump();
+
+      screen.turnOff();
+      bridge.verifyGate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LockScreen), findsOneWidget);
+      expect(find.text('Wrong PIN'), findsNothing);
+      expect(find.text('Enter your PIN'), findsOneWidget);
+    });
+
     testWidgets('takes a PIN half typed with it', (tester) async {
       final screen = FakeScreenOffWatch();
       await tester.pumpWidget(app(locked(), screen: screen));

@@ -621,9 +621,7 @@ class LockController extends Notifier<LockState> {
     final verdict = await ref.read(bridgeProvider).verifyAppLock(secret);
     // The lock came down again while the secret was checked: the
     // screen says nothing opened, and asks again.
-    if (asked != _epoch) {
-      return const LockVerdict(unlocked: false, failures: 0, retryAfterSecs: 0);
-    }
+    if (asked != _epoch) return LockVerdict.stale;
     if (verdict.unlocked) {
       state = state.copyWith(locked: false);
       _guardWindow();
