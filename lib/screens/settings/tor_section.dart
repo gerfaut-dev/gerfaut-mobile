@@ -23,18 +23,19 @@ final torStatusProvider = FutureProvider.autoDispose<TorStatus>((ref) {
 });
 
 /// The price takes the route of the syncs, as the update check does:
-/// the core sends it through Tor as soon as a node, on any network, is
-/// a .onion address, and not at all while Tor cannot be had.
+/// the core sends it through Tor as soon as a backend, on any network,
+/// goes through Tor (a .onion address, or Automatic through Tor), and
+/// not at all while Tor cannot be had.
 const String priceRoute =
-    'When one of your nodes is a .onion address, the price goes through '
-    'Tor too, or is not fetched while Tor is out of reach.';
+    'When any of your servers is reached through Tor, the price goes '
+    'through Tor too, or is not fetched while Tor is out of reach.';
 
 /// How far the built-in client has started, in the desktop app's words
 /// and in steps of ten.
 String torStartingLine(int percent) =>
     'Starting the built-in Tor… ${percent.clamp(0, 100) ~/ 10 * 10}%';
 
-/// The settings card for how `.onion` backends reach Tor.
+/// The settings card for how the backends that go through Tor reach it.
 class TorSection extends ConsumerStatefulWidget {
   const TorSection({super.key});
 
@@ -118,8 +119,10 @@ class _TorSectionState extends ConsumerState<TorSection> {
     // With a Tor of its own, the line under the choice says which one
     // each mode uses: the intro does not say it a second time.
     final intro = embedded
-        ? 'An address ending in .onion goes through Tor.'
-        : 'An address ending in .onion goes through Tor. This build has no '
+        ? 'A .onion address goes through Tor, and so do the public '
+              'servers with Through Tor on.'
+        : 'A .onion address goes through Tor, and so do the public '
+              'servers with Through Tor on. This build has no '
               'Tor of its own: choose System below, with a Tor app such as '
               'Orbot running on this device.';
 

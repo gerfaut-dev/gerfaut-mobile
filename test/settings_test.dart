@@ -3117,10 +3117,11 @@ void main() {
       // follows the node through Tor, as the update check does.
       expect(
         find.text(
-          'An address ending in .onion goes through Tor. This build has no '
+          'A .onion address goes through Tor, and so do the public '
+          'servers with Through Tor on. This build has no '
           'Tor of its own: choose System below, with a Tor app such as '
-          'Orbot running on this device. When one of your nodes is a '
-          '.onion address, the price goes through Tor too, or is not '
+          'Orbot running on this device. When any of your servers is '
+          'reached through Tor, the price goes through Tor too, or is not '
           'fetched while Tor is out of reach.',
         ),
         findsOneWidget,
