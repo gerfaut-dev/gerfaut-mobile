@@ -67,6 +67,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- After a restore, a payment to an address handed out on the other device, or a little past it, shows at the first sync. A rescan reads those addresses too. Before, the payment only showed at the next sync.
+- Over Electrum, a watched address now fails to sync when its server lists the transaction that paid a coin you spent, then refuses to send it. Before, the spend showed as a payment received for its change.
+- Over Electrum, a server that answers out of order and refuses one request no longer fails the sync with "unexpected response". The transaction it will not prove shows as unconfirmed.
 - Turning the calculator disguise on or off no longer closes Gerfaut to the home screen. The app opens again under its new face, locked: on the calculator when the disguise goes on, on the lock screen when it comes off.
 - Turning the calculator disguise on or off no longer leaves both icons on the home screen when Gerfaut closes halfway through the switch, or when Android refuses to finish it. At the next start, Gerfaut keeps the icon you opened it from, or the one you asked for when you open it from a widget or a notification, and removes the other. When the switch fails, the app comes back with the icon it had before.
 - A wallet added or restored while Gerfaut was syncing every wallet now syncs as soon as that sync ends, and reads "Syncing…" until then. It used to wait for the next sync, 10 minutes later, and showed "Never synced" and a zero balance in the meantime.
