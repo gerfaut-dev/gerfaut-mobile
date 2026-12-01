@@ -264,7 +264,7 @@ void main() {
 
       // Widgets off before the launcher swap, so nothing "Gerfaut" is
       // left on the home screen next to the calculator.
-      expect(disguise.calls, ['widgets:false', 'disguise:true']);
+      expect(disguise.calls, ['widgets:false', 'disguise:true', 'reopen:true']);
       expect(disguise.disguised, isTrue);
       expect(tester.widget<GerfautSwitch>(_disguiseSwitch()).value, isTrue);
     });
@@ -333,6 +333,8 @@ void main() {
       expect(disguise.disguised, isFalse);
       expect(tester.widget<GerfautSwitch>(_disguiseSwitch()).value, isFalse);
       expect(find.text('the component could not be enabled'), findsOneWidget);
+      // Nothing was swapped, so the app stays open where it is.
+      expect(disguise.calls, ['widgets:false', 'disguise:true']);
     });
 
     testWidgets('cancelling the sheet changes nothing', (tester) async {
@@ -366,7 +368,11 @@ void main() {
       await tester.pumpAndSettle();
 
       // The app's own face back first, then its widgets.
-      expect(disguise.calls, ['disguise:false', 'widgets:true']);
+      expect(disguise.calls, [
+        'disguise:false',
+        'widgets:true',
+        'reopen:false',
+      ]);
       expect(disguise.disguised, isFalse);
       expect(notifications.cleared, 0);
     });
@@ -410,7 +416,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(bridge.lock, isNull);
       expect(disguise.disguised, isFalse);
-      expect(disguise.calls, ['disguise:false', 'widgets:true']);
+      expect(disguise.calls, [
+        'disguise:false',
+        'widgets:true',
+        'reopen:false',
+      ]);
     });
   });
 
@@ -451,7 +461,11 @@ void main() {
       // and the launcher gets its own face and its widgets back.
       expect(find.text('Cold storage'), findsOneWidget);
       expect(disguise.disguised, isFalse);
-      expect(disguise.calls, ['disguise:false', 'widgets:true']);
+      expect(disguise.calls, [
+        'disguise:false',
+        'widgets:true',
+        'reopen:false',
+      ]);
     });
 
     testWidgets('stays while a lock stands', (tester) async {
