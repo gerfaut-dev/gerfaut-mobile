@@ -878,20 +878,25 @@ class MainActivity : FlutterFragmentActivity() {
         val shown = if (disguised) calculatorAlias else launcherAlias
         val hidden = if (disguised) launcherAlias else calculatorAlias
         finishAndRemoveTask()
-        startActivity(
-            Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LAUNCHER)
-                .setComponent(shown)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
-        )
-        // No transition: the app only changes faces.
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
-        packageManager.setComponentEnabledSetting(
-            hidden,
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP,
-        )
+        try {
+            startActivity(
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setComponent(shown)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
+            )
+            // No transition: the app only changes faces.
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        } finally {
+            // Even when the new start failed: the new entry is in place,
+            // and two icons on the home screen would undo the disguise.
+            packageManager.setComponentEnabledSetting(
+                hidden,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
     }
 
     // Disguised, the task switcher keeps no picture of the app at all
