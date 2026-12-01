@@ -1832,7 +1832,10 @@ sealed class BackendConfig {
 
   factory BackendConfig.fromJson(Map<String, dynamic> json) {
     return switch (json['type'] as String) {
-      'public_esplora' => PublicEsplora(server: json['server'] as String?),
+      'public_esplora' => PublicEsplora(
+        server: json['server'] as String?,
+        tor: json['tor'] as bool? ?? false,
+      ),
       'custom_esplora' => CustomEsplora(
         url: json['url'] as String,
         ownNode: json['own_node'] as bool? ?? false,
@@ -1852,17 +1855,26 @@ sealed class BackendConfig {
 /// the public Esplora instances are rotated through; with one, that
 /// server answers alone.
 class PublicEsplora extends BackendConfig {
-  const PublicEsplora({this.server});
+  const PublicEsplora({this.server, this.tor = false});
 
   /// Identifier of the chosen server, null for the automatic rotation.
   final String? server;
 
+  /// The automatic rotation goes to the same operators at their .onion
+  /// addresses, through Tor and never in the clear. The core refuses it
+  /// with a chosen [server].
+  ///
+  /// Sent back with every save: the core takes a config without it for
+  /// one where it is off.
+  final bool tor;
+
   @override
   Map<String, dynamic> toJson() => {
     'type': 'public_esplora',
-    // Omitted when unset, so an automatic configuration serializes
-    // exactly as every stored vault already carries it.
+    // Both omitted when unset, so an automatic configuration in the
+    // clear serializes exactly as every stored vault already carries it.
     if (server != null) 'server': server,
+    if (tor) 'tor': true,
   };
 }
 

@@ -45,7 +45,11 @@ class TestedBackend {
         : (Uri.tryParse(url)?.host ?? '');
     return TestedBackend(
       electrum: electrum,
-      onion: RegExp(r'\.onion\.?$', caseSensitive: false).hasMatch(host),
+      // The rotation through Tor names no host here: it reaches .onion
+      // addresses all the same.
+      onion:
+          (config is PublicEsplora && config.tor) ||
+          RegExp(r'\.onion\.?$', caseSensitive: false).hasMatch(host),
       publicServer: config is PublicEsplora,
     );
   }

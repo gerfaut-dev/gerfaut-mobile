@@ -2754,6 +2754,161 @@ void main() {
     });
   });
 
+  group('Automatic through Tor', () {
+    FakeBridge withBackend(BackendConfig config) {
+      return FakeBridge(
+        settings: Settings(
+          preferences: kPreferences,
+          activeNetwork: Network.mainnet,
+          backends: {Network.mainnet: config},
+          appPrefs: const {},
+        ),
+      );
+    }
+
+    final Finder torSwitch = find.descendant(
+      of: find.widgetWithText(SettingSwitch, 'Through Tor'),
+      matching: find.byType(GerfautSwitch),
+    );
+
+    bool torOn(WidgetTester tester) =>
+        tester.widget<GerfautSwitch>(torSwitch).value;
+
+    Future<void> open(WidgetTester tester, FakeBridge bridge) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pickServer(WidgetTester tester, String label) async {
+      await tester.tap(find.byType(GerfautSelect<String?>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> save(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Save backend'));
+      await tester.tap(find.text('Save backend'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('off by default; turned on, the save carries it', (
+      tester,
+    ) async {
+      final bridge = FakeBridge();
+      await open(tester, bridge);
+
+      expect(torOn(tester), isFalse);
+      expect(find.text(throughTorHint), findsOneWidget);
+      // Only the save writes it: the switch is the form's.
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      expect(torOn(tester), isTrue);
+      expect(bridge.savedBackends, isEmpty);
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+        'tor': true,
+      });
+    });
+
+    testWidgets('turned off, the save drops the field', (tester) async {
+      final bridge = withBackend(const PublicEsplora(tor: true));
+      await open(tester, bridge);
+
+      expect(torOn(tester), isTrue);
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+      });
+    });
+
+    testWidgets('a save that changes something else keeps it on', (
+      tester,
+    ) async {
+      final bridge = withBackend(const PublicEsplora(tor: true));
+      await open(tester, bridge);
+
+      // Another source, then back: the form is rebuilt, the switch
+      // with it.
+      await tester.tap(find.text('My own Esplora'));
+      await tester.pumpAndSettle();
+      expect(find.text('Through Tor'), findsNothing);
+      await tester.tap(find.text('Public API'));
+      await tester.pumpAndSettle();
+      // A named server hides it; Automatic shows it as it was saved.
+      await pickServer(tester, 'blockstream.info');
+      expect(find.text('Through Tor'), findsNothing);
+      await pickServer(tester, 'Automatic');
+      expect(torOn(tester), isTrue);
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+        'tor': true,
+      });
+    });
+
+    testWidgets('a named server is saved without it', (tester) async {
+      final bridge = withBackend(const PublicEsplora(tor: true));
+      await open(tester, bridge);
+
+      await pickServer(tester, 'blockstream.info');
+      expect(find.text('Through Tor'), findsNothing);
+      expect(find.text(throughTorHint), findsNothing);
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+        'server': 'blockstream.info',
+      });
+    });
+
+    testWidgets('read as one switch, with its line and its state', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await open(tester, withBackend(const PublicEsplora(tor: true)));
+
+      final node = tester.getSemantics(
+        find.widgetWithText(SettingSwitch, 'Through Tor'),
+      );
+      expect(node.label, contains('Through Tor'));
+      expect(node.label, contains(throughTorHint));
+      expect(node.flagsCollection.isToggled, Tristate.isTrue);
+      handle.dispose();
+    });
+
+    testWidgets("the core's refusal is said under the button", (tester) async {
+      final bridge = FakeBridge()
+        ..onSetBackend = (_, _) => throw coreFailure(
+          'invalid_input',
+          'regtest has no public server reached through Tor',
+        );
+      await open(tester, bridge);
+
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      await save(tester);
+
+      expect(
+        find.text('Regtest has no public server reached through Tor.'),
+        findsOneWidget,
+      );
+      expect(find.text('Setting saved'), findsNothing);
+      expect(bridge.savedBackends, isEmpty);
+      // The switch keeps what was asked, to be turned off or tried again.
+      expect(torOn(tester), isTrue);
+    });
+  });
+
   group('the Tor card', () {
     FakeBridge withTor(TorMode mode) {
       return FakeBridge(

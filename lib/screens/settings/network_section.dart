@@ -60,6 +60,12 @@ enum _BackendSave {
 /// The backend form on screen: one per kind of [BackendConfig].
 enum _BackendKind { publicEsplora, customEsplora, customElectrum }
 
+/// What the switch under Automatic does, worded as on the desktop.
+@visibleForTesting
+const String throughTorHint =
+    'The same servers, at their .onion addresses: syncs, Live watch, '
+    'price and update checks. Without Tor, nothing goes out.';
+
 /// The Network section: which chain, which backend serves it, how Tor is
 /// reached, and the certificates accepted along the way.
 class NetworkSection extends ConsumerStatefulWidget {
@@ -105,6 +111,12 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
 
   /// Chosen public server id; null is the automatic rotation.
   String? _publicServer;
+
+  /// The automatic rotation through Tor. Seeded from the saved backend
+  /// and sent with every save of Automatic: a save that left it out
+  /// would turn it off. Kept while a named server is picked, so coming
+  /// back to Automatic shows it as it was.
+  bool _publicTor = false;
   Network? _seededFor;
   _BackendSave _saving = _BackendSave.idle;
 
@@ -167,6 +179,10 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     _publicServer = switch (config) {
       PublicEsplora(:final server) => server,
       _ => null,
+    };
+    _publicTor = switch (config) {
+      PublicEsplora(:final tor) => tor,
+      _ => false,
     };
     _esploraController.text = switch (config) {
       CustomEsplora(:final url) => url,
@@ -441,7 +457,11 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
         url: buildElectrumUrl(_hostController.text, _portController.text, _tls),
         ownNode: _ownNode,
       ),
-      _BackendKind.publicEsplora => PublicEsplora(server: _publicServer),
+      // Tor is the rotation's alone: a named server is saved without it.
+      _BackendKind.publicEsplora => PublicEsplora(
+        server: _publicServer,
+        tor: _publicServer == null && _publicTor,
+      ),
     };
     final endpoint = _certificateEndpoint(config, network);
     setState(() {
@@ -782,6 +802,21 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
                   setState(() => _publicServer = id);
                 },
               ),
+              if (_publicServer == null) ...[
+                const SizedBox(height: GerfautSpacing.md),
+                SettingSwitch(
+                  title: 'Through Tor',
+                  hint: throughTorHint,
+                  value: _publicTor,
+                  onChanged: (on) {
+                    _clearTest();
+                    setState(() {
+                      _publicTor = on;
+                      _saveError = null;
+                    });
+                  },
+                ),
+              ],
             ],
             if (_backendKind == _BackendKind.customEsplora) ...[
               const SizedBox(height: GerfautSpacing.sm),
