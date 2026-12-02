@@ -25,6 +25,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Parcel
 import android.os.PersistableBundle
 import android.os.PowerManager
 import android.os.SystemClock
@@ -77,13 +78,37 @@ class MainActivity : FlutterFragmentActivity() {
     // the user's own wallets, once they unlock. A debuggable build
     // keeps every extra: the Flutter tool hands its flags to the app
     // that way, and such a build never leaves a developer's machine.
-    private fun dropExtras(intent: Intent) {
+    //
+    // The clip data goes in every build: the plugin reads a reply typed
+    // in a notice from it, Gerfaut asks for none, and a forged one
+    // crashes the plugin's reading. [restored]: the activity is made
+    // anew, its tap served already (see NotificationTap.kept).
+    private fun dropExtras(intent: Intent, restored: Boolean = false) {
+        intent.clipData = null
+        intent.selector = null
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) return
-        val wallet = NotificationTap.kept(intent.action) {
-            intent.getStringExtra(NotificationTap.PAYLOAD)
-        }
+        val wallet = NotificationTap.kept(
+            intent.action,
+            replayed = restored ||
+                intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0,
+            bytes = { parcelledSize(intent) },
+            payload = { intent.getStringExtra(NotificationTap.PAYLOAD) },
+        )
         intent.replaceExtras(null as Bundle?)
         if (wallet != null) intent.putExtra(NotificationTap.PAYLOAD, wallet)
+    }
+
+    // The weight of the intent's extras, written out as they came:
+    // still parcelled, they are copied as bytes, none of them read.
+    private fun parcelledSize(intent: Intent): Int {
+        val extras = intent.extras ?: return 0
+        val parcel = Parcel.obtain()
+        try {
+            extras.writeToParcel(parcel, 0)
+            return parcel.dataSize()
+        } finally {
+            parcel.recycle()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -207,7 +232,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        dropExtras(intent)
+        dropExtras(intent, restored = savedInstanceState != null)
         super.onCreate(savedInstanceState)
         // Another app's window drawn over this one could hide what a
         // button does and let the tap through to it. From Android 12 the

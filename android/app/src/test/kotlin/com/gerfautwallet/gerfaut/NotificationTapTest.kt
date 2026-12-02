@@ -9,15 +9,22 @@ import org.junit.Test
 class NotificationTapTest {
     private val wallet = "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b"
 
+    private fun kept(
+        action: String? = NotificationTap.ACTION,
+        replayed: Boolean = false,
+        bytes: Int = 200,
+        payload: () -> String?,
+    ) = NotificationTap.kept(action, replayed, { bytes }, payload)
+
     @Test
     fun aTapOnANoticeKeepsItsWallet() {
-        assertEquals(wallet, NotificationTap.kept(NotificationTap.ACTION) { wallet })
+        assertEquals(wallet, kept { wallet })
     }
 
     @Test
     fun anyOtherActionKeepsNothingAndReadsNothing() {
         for (action in listOf(null, "android.intent.action.MAIN", "SELECT_FOREGROUND_NOTIFICATION")) {
-            assertNull(NotificationTap.kept(action) { error("read under $action") })
+            assertNull(kept(action = action) { error("read under $action") })
         }
     }
 
@@ -33,12 +40,26 @@ class NotificationTapTest {
             "--dart-flags=--observe",
         )
         for (payload in shapes) {
-            assertNull(payload, NotificationTap.kept(NotificationTap.ACTION) { payload })
+            assertNull(payload, kept { payload })
         }
     }
 
     @Test
     fun extrasThatCannotBeReadAreNoTap() {
-        assertNull(NotificationTap.kept(NotificationTap.ACTION) { throw RuntimeException("BadParcelable") })
+        assertNull(kept { throw RuntimeException("BadParcelable") })
+        assertNull(kept { throw StackOverflowError() })
+    }
+
+    @Test
+    fun extrasHeavierThanATapAreNotRead() {
+        assertNull(kept(bytes = NotificationTap.MOST_BYTES + 1) { error("read") })
+        assertEquals(wallet, kept(bytes = NotificationTap.MOST_BYTES) { wallet })
+    }
+
+    // Back from the recent apps, or remade by the system, the activity
+    // gets the intent of the tap it served already.
+    @Test
+    fun aTapHandedAgainOpensNothing() {
+        assertNull(kept(replayed = true) { error("read") })
     }
 }
