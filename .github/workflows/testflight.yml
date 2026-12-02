@@ -107,11 +107,7 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_27.1.app
       - name: Pin the Rust toolchain
         run: gerfaut-mobile/.github/ios-toolchain.sh gerfaut-mobile
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.47.7
-          cache: true
+      - uses: ./gerfaut-mobile/.github/actions/flutter
       - run: flutter pub get
         working-directory: gerfaut-mobile
 
