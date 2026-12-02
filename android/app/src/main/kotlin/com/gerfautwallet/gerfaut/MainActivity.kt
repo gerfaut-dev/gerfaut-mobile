@@ -2,6 +2,7 @@ package com.gerfautwallet.gerfaut
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
@@ -399,23 +400,33 @@ class MainActivity : FlutterFragmentActivity() {
     // --- live watch -----------------------------------------------------
 
     // How far Android holds this app back in the background, which is
-    // what decides how often the periodic check runs: "restricted" when
-    // the user restricted its battery use (or the system put it in the
-    // restricted bucket), "rare" when it sits in the bucket of apps
-    // seldom opened, "none" otherwise. Both questions are about the app
-    // itself and need no permission; before Android 9 neither exists.
+    // what decides how often the periodic check runs (BackgroundHold).
+    // Every question is about the app itself and needs no permission;
+    // before Android 9 none exists.
     private fun backgroundLimit(): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return "none"
         val activities = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        if (activities.isBackgroundRestricted) return "restricted"
         val usage = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val bucket = usage.appStandbyBucket
-        return when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                bucket >= UsageStatsManager.STANDBY_BUCKET_RESTRICTED -> "restricted"
-            bucket >= UsageStatsManager.STANDBY_BUCKET_RARE -> "rare"
-            else -> "none"
+        // Three days: a bucket is decided again at least that often.
+        val now = System.currentTimeMillis()
+        val changes = mutableListOf<Int>()
+        try {
+            val events = usage.queryEventsForSelf(now - 3 * 24 * 3600 * 1000L, now)
+            val event = UsageEvents.Event()
+            while (events.getNextEvent(event)) {
+                if (event.eventType == UsageEvents.Event.STANDBY_BUCKET_CHANGED) {
+                    changes.add(event.appStandbyBucket)
+                }
+            }
+        } catch (_: RuntimeException) {
+            // Unread, the bucket now stands for it.
         }
+        return BackgroundHold.of(
+            restricted = activities.isBackgroundRestricted,
+            changes = changes,
+            current = usage.appStandbyBucket,
+            restrictedBucket = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+        )
     }
 
     private fun isBatteryExempt(): Boolean =
