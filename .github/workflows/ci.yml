@@ -103,11 +103,7 @@ jobs:
 
       # The Flutter the release builds with (reproducible/Dockerfile): a
       # green run on another one says little about the APK.
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.47.7
-          cache: true
+      - uses: ./gerfaut-mobile/.github/actions/flutter
       - run: flutter pub get
         working-directory: gerfaut-mobile
       - name: Format
@@ -223,11 +219,7 @@ jobs:
           path: gerfaut-core
           persist-credentials: false
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.47.7
-          cache: true
+      - uses: ./gerfaut-mobile/.github/actions/flutter
       - run: flutter pub get
         working-directory: gerfaut-mobile
 
@@ -312,11 +304,7 @@ jobs:
       - name: Pin the Rust toolchain
         run: gerfaut-mobile/.github/ios-toolchain.sh gerfaut-mobile
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.47.7
-          cache: true
+      - uses: ./gerfaut-mobile/.github/actions/flutter
       - run: flutter pub get
         working-directory: gerfaut-mobile
 
