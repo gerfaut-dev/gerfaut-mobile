@@ -56,7 +56,7 @@ const String _transactionsChannelName = 'Transactions';
 /// when it is one the vault lists on the active network.
 abstract class NotificationTaps {
   /// The wallet of the notice whose tap started the app, if one did.
-  /// Asked once, at start.
+  /// Answered once: asked again, it says none.
   Future<String?> launchTap();
 
   /// The wallet of each notice tapped while the app runs.
@@ -109,8 +109,15 @@ class LocalNotificationService
   @override
   Stream<String> get taps => _taps.stream;
 
+  /// The intent that started the activity keeps the tap for as long as
+  /// the activity lives: it is handed out once, or a gate built again
+  /// would open the wallet again.
+  bool _launchTaken = false;
+
   @override
   Future<String?> launchTap() async {
+    if (_launchTaken) return null;
+    _launchTaken = true;
     await init();
     final details = await _plugin.getNotificationAppLaunchDetails();
     final response = details?.notificationResponse;

@@ -335,7 +335,9 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
   /// Disguised, the tap is dropped: the calculator opens on nothing, and
   /// a disguised app posts no notice anyway. Locked, it waits for the
   /// unlock. A wallet the vault does not list on the active network,
-  /// removed since or never there, opens nothing.
+  /// removed since or never there, opens nothing. The tap stays in its
+  /// slot until it is served or turned down: a lock that comes back, or
+  /// a list that could not be read, leaves it for the next unlock.
   Future<void> _openTapped() async {
     final wallet = ref.read(tappedWalletProvider);
     if (wallet == null) return;
@@ -345,14 +347,17 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
     final slot = ref.read(tappedWalletProvider.notifier);
     if (disguise.disguised) return slot.put(null);
     if (lock.locked) return;
-    slot.put(null);
     final List<WalletMeta> wallets;
     try {
       wallets = await ref.read(walletsProvider.future);
     } catch (_) {
       return;
     }
-    if (!mounted || ref.read(lockProvider).locked) return;
+    // Another run served this tap meanwhile, or a newer one took its
+    // place: that one is for its own run.
+    if (!mounted || ref.read(tappedWalletProvider) != wallet) return;
+    if (ref.read(lockProvider).locked) return;
+    slot.put(null);
     if (!wallets.any((listed) => listed.id == wallet)) return;
     final navigator = Navigator.of(context);
     navigator.popUntil((route) => route.isFirst);
@@ -366,11 +371,13 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
   }
 
   /// After the frame: the gate may have just swapped the lock for the
-  /// wallets, and the navigator under them is the one to push on.
+  /// wallets, and the navigator under them is the one to push on. A tap
+  /// on a still screen changes nothing drawn, so the frame is asked for.
   void _openTappedSoon() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_openTapped());
     });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   @override

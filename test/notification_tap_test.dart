@@ -42,6 +42,40 @@ class _Taps implements NotificationTaps {
   Stream<String> get taps => _later.stream;
 }
 
+/// The plugin as it answers in an activity a notice started: the same
+/// launch details every time it is asked, as Android keeps the intent.
+class _LaunchedPlugin implements FlutterLocalNotificationsPlugin {
+  _LaunchedPlugin(this.wallet);
+
+  final String wallet;
+
+  @override
+  Future<bool?> initialize({
+    required InitializationSettings settings,
+    DidReceiveNotificationResponseCallback? onDidReceiveNotificationResponse,
+    DidReceiveBackgroundNotificationResponseCallback?
+    onDidReceiveBackgroundNotificationResponse,
+  }) async => true;
+
+  @override
+  T? resolvePlatformSpecificImplementation<
+    T extends FlutterLocalNotificationsPlatform
+  >() => null;
+
+  @override
+  Future<NotificationAppLaunchDetails?>
+  getNotificationAppLaunchDetails() async => NotificationAppLaunchDetails(
+    true,
+    notificationResponse: NotificationResponse(
+      notificationResponseType: NotificationResponseType.selectedNotification,
+      payload: wallet,
+    ),
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 const _savings = 'a1b2c3d4-0000-4000-8000-000000000002';
 
 /// A vault with two wallets on mainnet and one on testnet, locked by
@@ -227,5 +261,13 @@ void main() {
         expect(tappedWallet(_response(payload)), isNull, reason: payload);
       }
     });
+  });
+
+  test('the tap that started the app is handed out once', () async {
+    // A gate built again in the same activity must not open the wallet
+    // a second time: the intent still says it.
+    final service = LocalNotificationService(_LaunchedPlugin(_savings));
+    expect(await service.launchTap(), _savings);
+    expect(await service.launchTap(), isNull);
   });
 }
