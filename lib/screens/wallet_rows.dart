@@ -6,10 +6,12 @@ import '../src/format.dart';
 import '../src/models.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
+import '../widgets/address_chip.dart';
 import '../widgets/amounts.dart';
 import '../widgets/fitted_text.dart';
 import '../widgets/icon_chip.dart';
 import '../widgets/list_row.dart';
+import '../widgets/motion.dart';
 import '../widgets/status_pill.dart';
 
 // The rows of a wallet's Transactions and UTXOs tabs. On both, the state
@@ -27,6 +29,18 @@ String _spokenAmount(WidgetRef ref, int sats) {
   final unit = ref.watch(unitProvider);
   return sats >= 0 ? formatAmount(sats, unit) : formatAmountSigned(sats, unit);
 }
+
+/// An amount held to 60 % of its line: the figure keeps its full size
+/// up to that, then scales down rather than push the line past its
+/// edge — the widest amount on a narrow phone at a large text size.
+Widget _capped(BoxConstraints line, Widget amount) => ConstrainedBox(
+  constraints: BoxConstraints(maxWidth: line.maxWidth * 0.6),
+  child: FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerRight,
+    child: amount,
+  ),
+);
 
 /// The state glyph in its fixed box.
 class _Glyph extends StatelessWidget {
@@ -76,30 +90,35 @@ class TxRow extends ConsumerWidget {
     return ListRow(
       label: sentence,
       onTap: onOpen,
-      child: Row(
-        children: [
-          // The direction is the arrow, the sign and the colour on
-          // screen; the sentence says it to a screen reader.
-          IconChip(
-            icon: incoming
-                ? LucideIcons.arrowDownLeft
-                : LucideIcons.arrowUpRight,
-            ink: incoming && !pending ? tokens.confirmed : tokens.textMuted,
-            fill: incoming && !pending
-                ? tokens.confirmedChip
-                : tokens.surfaceSunken,
-          ),
-          const SizedBox(width: GerfautSpacing.sm),
-          // Right after the chip, whose width is fixed: the glyph never
-          // moves with the date or the amount.
-          _Glyph(status: tx.status, confirmations: tx.confirmations),
-          const SizedBox(width: 6),
-          Expanded(child: _TxWhen(tx: tx)),
-          const SizedBox(width: GerfautSpacing.sm),
-          ListAmount(sats: tx.netSats, network: network, pending: pending),
-          const SizedBox(width: 2),
-          const ListRowChevron(),
-        ],
+      child: LayoutBuilder(
+        builder: (context, line) => Row(
+          children: [
+            // The direction is the arrow, the sign and the colour on
+            // screen; the sentence says it to a screen reader.
+            IconChip(
+              icon: incoming
+                  ? LucideIcons.arrowDownLeft
+                  : LucideIcons.arrowUpRight,
+              ink: incoming && !pending ? tokens.confirmed : tokens.textMuted,
+              fill: incoming && !pending
+                  ? tokens.confirmedChip
+                  : tokens.surfaceSunken,
+            ),
+            const SizedBox(width: GerfautSpacing.sm),
+            // Right after the chip, whose width is fixed: the glyph never
+            // moves with the date or the amount.
+            _Glyph(status: tx.status, confirmations: tx.confirmations),
+            const SizedBox(width: 6),
+            Expanded(child: _TxWhen(tx: tx)),
+            const SizedBox(width: GerfautSpacing.sm),
+            _capped(
+              line,
+              ListAmount(sats: tx.netSats, network: network, pending: pending),
+            ),
+            const SizedBox(width: 2),
+            const ListRowChevron(),
+          ],
+        ),
       ),
     );
   }
@@ -170,6 +189,204 @@ class _TxWhen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// One unspent output: state glyph, address, amount, chevron. The
+/// outpoint and the address in full, each with its copy chip, wait in
+/// the sheet the row opens: two 48 dp chips stacked made every row more
+/// than twice as high.
+class UtxoRow extends ConsumerWidget {
+  const UtxoRow({super.key, required this.utxo, required this.network});
+
+  final UtxoInfo utxo;
+  final Network network;
+
+  /// Where a row's text starts, past the glyph: the separator's indent.
+  static const double textStart =
+      GerfautSpacing.md + _glyphBox + GerfautSpacing.sm;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final scaler = MediaQuery.textScalerOf(context);
+    final address = utxo.address;
+    final sentence = [
+      _spokenAmount(ref, utxo.valueSats),
+      spokenStatus(utxo.status, confirmations: utxo.confirmations),
+      // The age adds to the state only once the coin is in a block.
+      if (utxo.status.confirmed) formatBlocks(utxo.confirmations),
+      address != null ? truncateMiddle(address, head: 6, tail: 4) : _noAddress,
+    ].join(', ');
+    final Widget name;
+    if (address != null) {
+      final style = tokens.data.copyWith(color: tokens.textMuted);
+      name = LayoutBuilder(
+        builder: (context, constraints) => Text(
+          fitMiddle(
+            address,
+            constraints.maxWidth,
+            style,
+            scaler,
+            head: 12,
+            tail: 12,
+          ),
+          style: style,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.fade,
+        ),
+      );
+    } else {
+      name = Text(
+        _noAddress,
+        style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.fade,
+      );
+    }
+    return ListRow(
+      label: sentence,
+      onTap: () => showGerfautSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (context) => UtxoSheet(utxo: utxo, network: network),
+      ),
+      child: LayoutBuilder(
+        builder: (context, line) => Row(
+          children: [
+            _Glyph(status: utxo.status, confirmations: utxo.confirmations),
+            const SizedBox(width: GerfautSpacing.sm),
+            Expanded(child: name),
+            const SizedBox(width: GerfautSpacing.sm),
+            _capped(
+              line,
+              StackedAmount(sats: utxo.valueSats, network: network),
+            ),
+            const SizedBox(width: 2),
+            const ListRowChevron(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A script with no address form, said rather than left as a gap.
+const String _noAddress = 'No address';
+
+/// The coin in full: what its row had to cut, and the chips that copy.
+class UtxoSheet extends StatelessWidget {
+  const UtxoSheet({super.key, required this.utxo, required this.network});
+
+  final UtxoInfo utxo;
+  final Network network;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final address = utxo.address;
+    final fieldName = tokens.label.copyWith(color: tokens.textMuted);
+    final whole = tokens.data.copyWith(color: tokens.text);
+
+    Widget field(String name, Widget value) => Padding(
+      padding: const EdgeInsets.only(bottom: GerfautSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(name, style: fieldName),
+          const SizedBox(height: GerfautSpacing.xs),
+          value,
+        ],
+      ),
+    );
+
+    // The identifier in full, then its chip, which copies it. The chip
+    // is what a screen reader hears: the text above would say it twice.
+    Widget identifier(String value, String kind, {String? spoken}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(child: Text(value, style: whole)),
+        AddressChip(value: value, head: 8, tail: 6, kind: kind, spoken: spoken),
+      ],
+    );
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          GerfautSpacing.md,
+          0,
+          GerfautSpacing.md,
+          GerfautSpacing.md,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LayoutBuilder(
+              builder: (context, line) => Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'Unspent output',
+                        style: tokens.h2.copyWith(color: tokens.text),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: GerfautSpacing.sm),
+                  _capped(
+                    line,
+                    StackedAmount(sats: utxo.valueSats, network: network),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: GerfautSpacing.md),
+            Wrap(
+              spacing: GerfautSpacing.sm,
+              runSpacing: GerfautSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                StatusPill(
+                  status: utxo.status,
+                  confirmations: utxo.confirmations,
+                ),
+                Text(
+                  utxo.status.confirmed
+                      ? formatBlocks(utxo.confirmations)
+                      : 'In mempool',
+                  style: tokens.figureOf(color: tokens.textMuted),
+                ),
+              ],
+            ),
+            const SizedBox(height: GerfautSpacing.lg),
+            field(
+              'Outpoint',
+              identifier(
+                utxo.outpoint,
+                'outpoint',
+                // The start of the txid and the output: enough to tell
+                // two coins apart by ear.
+                spoken: '${utxo.txid.substring(0, 8)}, output ${utxo.vout}',
+              ),
+            ),
+            field(
+              'Address',
+              address != null
+                  ? identifier(address, 'address')
+                  : Text(
+                      _noAddress,
+                      style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

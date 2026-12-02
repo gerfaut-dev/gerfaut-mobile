@@ -12,6 +12,7 @@ import 'package:gerfaut/widgets/status_pill.dart';
 import 'package:gerfaut/widgets/sync_button.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:gerfaut/screens/wallet_home.dart';
+import 'package:gerfaut/screens/wallet_rows.dart';
 import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/models.dart';
@@ -1433,13 +1434,13 @@ Future<_UtxoBridge> _openUtxos(
 
 void _utxoTests() {
   group('the UTXOs tab', () {
-    testWidgets('one row per coin: outpoint, address, state, amount', (
-      tester,
-    ) async {
+    testWidgets('one line per coin: state, address, amount', (tester) async {
       final semantics = tester.ensureSemantics();
       await _openUtxos(tester);
 
-      expect(find.textContaining('a1b2c3d4'), findsNWidgets(2));
+      // The address, cut in its middle; the outpoint waits in the sheet.
+      expect(find.textContaining('a1b2c3d4'), findsNothing);
+      expect(find.textContaining(RegExp(r'^tb1q6rz28mcf.*…')), findsOneWidget);
       // The state is a glyph, as on the transaction list, never a pill
       // on every row: a mined coin is settled and reads quiet, only the
       // one still waiting keeps its colour.
@@ -1454,24 +1455,27 @@ void _utxoTests() {
       expect(clock.semanticLabel, 'Pending');
       expect(find.textContaining('0.00100000', findRichText: true), findsOne);
       // A coin with no address says so rather than leaving a gap.
-      expect(find.text('n/a'), findsOneWidget);
-      expect(find.bySemanticsLabel('No address'), findsOneWidget);
-      // TalkBack hears what each chip is; the outpoint shortened, the
-      // address in full, since hearing it is how it is checked.
+      expect(find.text('No address'), findsOneWidget);
+      // Each row is one button, read as one sentence: the amount, the
+      // state in its word (a settled coin keeps "Confirmed" even though
+      // its check is quiet), its age once mined, the address short.
       expect(
-        find.bySemanticsLabel(RegExp(r'^Copy outpoint a1b2c3d4, output 1')),
-        findsOneWidget,
-      );
-      expect(
-        find.bySemanticsLabel(RegExp(r'^Copy outpoint a1b2c3d4, output 0')),
+        find.bySemanticsLabel(
+          RegExp(r'^0\.00100000 BTC, Confirmed, 6 blocks, tb1q6r…pvkl$'),
+        ),
         findsOneWidget,
       );
       expect(
         find.bySemanticsLabel(
-          RegExp(r'^Copy address tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl'),
+          RegExp(r'^0\.00050000 BTC, Pending, No address$'),
         ),
         findsOneWidget,
       );
+      // One line each: the copy chips, two 48 dp targets stacked, no
+      // longer make the row.
+      for (final row in tester.widgetList(find.byType(UtxoRow))) {
+        expect(tester.getSize(find.byWidget(row)).height, 48);
+      }
       semantics.dispose();
     });
 

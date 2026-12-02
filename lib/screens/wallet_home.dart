@@ -11,7 +11,6 @@ import '../src/policy_text.dart';
 import '../src/sentence.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
-import '../widgets/address_chip.dart';
 import '../widgets/amounts.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
@@ -829,7 +828,7 @@ class _TxList extends ConsumerWidget {
   }
 }
 
-/// UTXOs as dense rows: outpoint, address, status, value in sats.
+/// UTXOs as dense rows, one line each; a row opens the coin in full.
 class _UtxoList extends ConsumerWidget {
   const _UtxoList({
     required this.walletId,
@@ -894,70 +893,11 @@ class _UtxoList extends ConsumerWidget {
         separatorBuilder: (_, _) => Divider(
           height: 1,
           thickness: 1,
-          indent: GerfautSpacing.md,
+          indent: UtxoRow.textStart,
           color: tokens.border,
         ),
-        itemBuilder: (context, index) {
-          final utxo = value[index];
-          return Container(
-            constraints: const BoxConstraints(minHeight: GerfautTouch.target),
-            padding: const EdgeInsets.symmetric(
-              horizontal: GerfautSpacing.md,
-              vertical: GerfautSpacing.sm,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AddressChip(
-                        value: utxo.outpoint,
-                        head: 8,
-                        tail: 6,
-                        kind: 'outpoint',
-                        // The start of the txid and the output: enough to
-                        // tell two coins apart by ear.
-                        spoken:
-                            '${utxo.txid.substring(0, 8)}, output ${utxo.vout}',
-                      ),
-                      // No gap: each chip's touch target reaches past what
-                      // is drawn, and the two meet without overlapping.
-                      if (utxo.address != null)
-                        AddressChip(value: utxo.address!, kind: 'address')
-                      else
-                        // A script with no address form: said, as on
-                        // desktop, rather than left as a gap.
-                        Semantics(
-                          container: true,
-                          label: 'No address',
-                          child: ExcludeSemantics(
-                            child: Text(
-                              'n/a',
-                              style: tokens.data.copyWith(
-                                fontSize: 12,
-                                color: tokens.textMuted,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: GerfautSpacing.sm),
-                // The state as a glyph, as on the transaction list: a pill
-                // on every row painted the whole list green and took the
-                // width the amount needs on a small phone.
-                StatusGlyph(
-                  status: utxo.status,
-                  confirmations: utxo.confirmations,
-                ),
-                const SizedBox(width: GerfautSpacing.sm),
-                StackedAmount(sats: utxo.valueSats, network: network),
-              ],
-            ),
-          );
-        },
+        itemBuilder: (context, index) =>
+            UtxoRow(utxo: value[index], network: network),
       ),
     );
   }
