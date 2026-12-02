@@ -365,6 +365,11 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
         if (_wasAway) {
           _wasAway = false;
           ref.invalidate(biometricSupportProvider);
+          // A sync that ran out of sight wrote to the vault; what is on
+          // screen is read back from it, once, without the network.
+          if (ref.read(prefsHydratedProvider)) {
+            ref.read(syncProvider.notifier).readAgain();
+          }
         }
         // The launcher may have gained or lost a widget meanwhile. Only
         // once the preferences are in: a feed started before them would
