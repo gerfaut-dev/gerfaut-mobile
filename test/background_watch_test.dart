@@ -11,6 +11,7 @@ import 'package:gerfaut/src/background.dart';
 import 'package:gerfaut/src/live.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/notifications.dart';
+import 'package:gerfaut/src/platform_features.dart';
 import 'package:gerfaut/src/prefs.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
@@ -114,6 +115,36 @@ void main() {
         preferences: _noticeOn,
       )..onSyncAll = (_) => throw coreFailure('sync', 'connection reset');
       await run(bridge);
+      expect(bridge.appPrefs['notify.last_check'], stored);
+    });
+
+    test('on iOS, when the open app had synced recently enough', () async {
+      final bridge = FakeBridge(
+        wallets: [
+          makeMeta(
+            lastSync: SyncStamp(
+              at: at.millisecondsSinceEpoch ~/ 1000 - 120,
+              tipHeight: 1,
+              backend: 'mempool.space',
+            ),
+          ),
+        ],
+        settings: Settings(
+          preferences: _noticeOn,
+          activeNetwork: Network.mainnet,
+          backends: const {},
+          appPrefs: {'notify.background': '900'},
+        ),
+      );
+      await runBackgroundCheck(
+        bridge: bridge,
+        service: FakeNotifications(),
+        bootstrap: () async {},
+        isDisguised: () async => false,
+        features: PlatformFeatures.ios,
+        now: at,
+      );
+      expect(bridge.syncAllCalls, 0);
       expect(bridge.appPrefs['notify.last_check'], stored);
     });
 

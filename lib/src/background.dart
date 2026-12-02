@@ -118,8 +118,11 @@ Future<bool> runBackgroundCheck({
         (await bridge.liveStatus()).state != WatchState.off) {
       return true;
     }
+    // A turn that finds the wallets synced recently enough still ran:
+    // the settings say so, or iOS would read as never checking.
     if (!system.checksKeepCadence &&
         !await isCheckDue(bridge, settings.activeNetwork, cadence, now: now)) {
+      await _stamp(bridge, now ?? DateTime.now());
       return true;
     }
 
