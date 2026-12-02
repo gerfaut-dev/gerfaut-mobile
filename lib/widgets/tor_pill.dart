@@ -8,35 +8,39 @@ import '../src/state.dart';
 import '../theme/tokens.dart';
 import 'status_pill.dart';
 
+/// What the connections do now, in a sentence: the Tor card shows it,
+/// and the pill says it after its label to a screen reader, from the
+/// same answer of the core, so the two never tell different stories.
+String torActivityDetail(TorActivity activity) {
+  return switch (activity) {
+    TorOff() => 'Your server is reached directly, without Tor.',
+    TorStandby() => 'Tor starts with the next sync.',
+    TorConnecting() => 'Connections to your server wait for Tor.',
+    TorOn(via: TorVia.embedded) => 'Connections go through the built-in Tor.',
+    TorOn() => 'Connections go through the Tor app on this phone.',
+    TorFailed(:final error) => sentence(error),
+  };
+}
+
 /// What the Tor pill says: a short label for the bar, and the sentence
 /// behind it for a screen reader.
 ({String label, String spoken}) _torWords(TorActivity activity) {
-  return switch (activity) {
-    TorOff() => (
-      label: 'Tor off',
-      spoken: 'Tor off. Your server is reached directly, without Tor.',
-    ),
-    TorStandby() => (
-      label: 'Tor not started',
-      spoken: 'Tor not started. Tor starts with the next sync.',
-    ),
-    TorConnecting(:final percent) => (
-      label: percent == null ? 'Tor…' : 'Tor $percent%',
-      spoken: percent == null
-          ? 'Connecting to Tor.'
-          : 'Connecting to Tor, $percent percent.',
-    ),
-    TorOn(:final via) => (
-      label: 'Tor on',
-      spoken: via == TorVia.embedded
-          ? 'Tor on. Connections go through the built-in Tor.'
-          : 'Tor on. Connections go through the Tor app on this phone.',
-    ),
-    TorFailed(:final error) => (
-      label: 'Tor failed',
-      spoken: 'Tor failed. ${sentence(error)}',
-    ),
+  final label = switch (activity) {
+    TorOff() => 'Tor off',
+    TorStandby() => 'Tor not started',
+    TorConnecting(:final percent) => percent == null ? 'Tor…' : 'Tor $percent%',
+    TorOn() => 'Tor on',
+    TorFailed() => 'Tor failed',
   };
+  return (
+    label: label,
+    // The bar's "Tor 40%" is not a sentence to hear.
+    spoken: switch (activity) {
+      TorConnecting(percent: null) => 'Connecting to Tor.',
+      TorConnecting(:final percent) => 'Connecting to Tor, $percent percent.',
+      _ => '$label. ${torActivityDetail(activity)}',
+    },
+  );
 }
 
 /// One shape per state, as on the desktop: the shield checked while Tor

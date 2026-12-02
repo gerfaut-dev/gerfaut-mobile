@@ -2830,6 +2830,47 @@ void main() {
       });
     });
 
+    /// The built-in Tor stays up once started, after the backend has
+    /// left it for the clear. The card says where the syncs go, from
+    /// the transport, as soon as the save lands: the person must not
+    /// read Tor while they go out without it.
+    testWidgets('turned off, the Tor card says at once that the server '
+        'is reached without Tor', (tester) async {
+      final bridge = withBackend(const PublicEsplora(tor: true))
+        ..torActivityAnswer = const TorOn(TorVia.embedded)
+        ..onTorStatus = (tor) => TorStatus(
+          mode: tor.mode,
+          socksProxy: '127.0.0.1:9050',
+          via: TorVia.embedded,
+          socks: null,
+          running: true,
+          bootstrapped: true,
+          bootstrapPercent: 100,
+          error: null,
+          embeddedAvailable: true,
+        );
+      bridge.onSetBackend = (_, config) {
+        if (config case PublicEsplora(tor: false)) {
+          bridge.torActivityAnswer = const TorOff();
+        }
+      };
+      await open(tester, bridge);
+      expect(
+        find.text('Connections go through the built-in Tor.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      await save(tester);
+
+      expect(
+        find.text('Your server is reached directly, without Tor.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('through the built-in Tor'), findsNothing);
+    });
+
     testWidgets('a save that changes something else keeps it on', (
       tester,
     ) async {
@@ -3089,6 +3130,71 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Starting the built-in Tor'), findsNothing);
       expect(find.text('Reached through the built-in Tor.'), findsOneWidget);
+    });
+
+    /// The status is read when the screen opens; a sync may finish
+    /// starting Tor after that. The count it read then is not left on
+    /// screen under a line that says Tor is up.
+    testWidgets('a start counted when the screen opened is not left '
+        'under Tor at work', (tester) async {
+      useTallSurface(tester);
+      final bridge = withTor(TorMode.auto)
+        ..torActivityAnswer = const TorOn(TorVia.embedded)
+        ..onTorStatus = (tor) => TorStatus(
+          mode: tor.mode,
+          socksProxy: '127.0.0.1:9050',
+          via: TorVia.embedded,
+          socks: null,
+          running: true,
+          bootstrapped: false,
+          bootstrapPercent: 40,
+          error: null,
+          embeddedAvailable: true,
+        );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Connections go through the built-in Tor.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Starting the built-in Tor'), findsNothing);
+    });
+
+    /// The test's failure comes with the core's prefix, the
+    /// transport's without: the same failure is said once.
+    testWidgets('a failed test is said once', (tester) async {
+      useTallSurface(tester);
+      final bridge = withTor(TorMode.system)
+        ..torActivityAnswer = const TorFailed(
+          'no Tor proxy answers at 127.0.0.1:9050',
+        )
+        ..onTorConnect = () => throw const BridgeException(
+          'tor',
+          'tor: no Tor proxy answers at 127.0.0.1:9050',
+        );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No Tor proxy answers at 127.0.0.1:9050.'),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(find.text('Test the connection'));
+      await tester.tap(find.text('Test the connection'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Tor: no Tor proxy answers at 127.0.0.1:9050.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('No Tor proxy answers at 127.0.0.1:9050.'),
+        findsNothing,
+      );
     });
 
     testWidgets('a build without its own Tor says what to choose', (
