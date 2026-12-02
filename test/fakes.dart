@@ -273,6 +273,12 @@ class FakeLivePlatform implements LivePlatform {
     calls.add('appSettings');
     return opensAppSettings;
   }
+
+  /// What Android says of the app's place in the background.
+  BackgroundLimit limit = BackgroundLimit.none;
+
+  @override
+  Future<BackgroundLimit> backgroundLimit() async => limit;
 }
 
 class FakeDisguise implements Disguise {

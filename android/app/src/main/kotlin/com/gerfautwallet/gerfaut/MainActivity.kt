@@ -2,6 +2,7 @@ package com.gerfautwallet.gerfaut
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.usage.UsageStatsManager
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.ActivityNotFoundException
@@ -341,6 +342,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "requestBatteryExemption" -> requestBatteryExemption(result)
                     "manufacturer" -> result.success(Build.MANUFACTURER ?: "")
                     "openAppSettings" -> result.success(openAppSettings())
+                    "backgroundLimit" -> result.success(backgroundLimit())
                     else -> result.notImplemented()
                 }
             } catch (error: Exception) {
@@ -387,6 +389,26 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // --- live watch -----------------------------------------------------
+
+    // How far Android holds this app back in the background, which is
+    // what decides how often the periodic check runs: "restricted" when
+    // the user restricted its battery use (or the system put it in the
+    // restricted bucket), "rare" when it sits in the bucket of apps
+    // seldom opened, "none" otherwise. Both questions are about the app
+    // itself and need no permission; before Android 9 neither exists.
+    private fun backgroundLimit(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return "none"
+        val activities = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        if (activities.isBackgroundRestricted) return "restricted"
+        val usage = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val bucket = usage.appStandbyBucket
+        return when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                bucket >= UsageStatsManager.STANDBY_BUCKET_RESTRICTED -> "restricted"
+            bucket >= UsageStatsManager.STANDBY_BUCKET_RARE -> "rare"
+            else -> "none"
+        }
+    }
 
     private fun isBatteryExempt(): Boolean =
         (getSystemService(Context.POWER_SERVICE) as PowerManager)

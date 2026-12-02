@@ -41,6 +41,17 @@ final settingsProvider = FutureProvider<Settings>((ref) {
   return ref.watch(bridgeProvider).getSettings();
 });
 
+/// When the background check last looked for transactions, as it wrote
+/// it in the vault; null when none ever did. Read again each time the
+/// app comes back, and when a sync the screens did not start ends.
+final lastBackgroundCheckProvider = FutureProvider.autoDispose<DateTime?>((
+  ref,
+) async {
+  ref.watch(appInFrontProvider);
+  final settings = await ref.watch(bridgeProvider).getSettings();
+  return AppPrefs(settings.appPrefs).lastCheck;
+});
+
 /// Public servers offered for a network, in the order the settings list
 /// them. A fixed catalogue: it only changes with the app.
 final publicServersProvider =
@@ -1040,6 +1051,7 @@ class SyncController extends Notifier<WalletSyncs> {
     _apply(change);
     if (ended && !_ownRuns.containsKey(id) && state.syncingAll == null) {
       _invalidateWallet(id);
+      ref.invalidate(lastBackgroundCheckProvider);
     }
   }
 

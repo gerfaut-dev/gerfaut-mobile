@@ -128,7 +128,14 @@ Future<bool> runBackgroundCheck({
     // said at the next turn or the next opening.
     final sync = bridge.syncAll(settings.activeNetwork);
     final budget = system.backgroundBudget;
-    final report = budget == null ? await sync : await sync.timeout(budget);
+    final SyncAllReport report;
+    try {
+      report = budget == null ? await sync : await sync.timeout(budget);
+    } finally {
+      // The settings say when the last check looked, and so whether
+      // Android lets it run at all: a check that failed still ran.
+      await _stamp(bridge, now ?? DateTime.now());
+    }
     // Only what nobody has said yet. A wallet's first sync is an
     // import, and the core keeps none of it as news.
     final claimed = await claimAll(bridge, report.reports);
@@ -148,6 +155,14 @@ Future<bool> runBackgroundCheck({
     // tight loop: the next scheduled check is soon enough.
     return true;
   }
+}
+
+/// Keeps when this turn looked. A vault that will not take it costs the
+/// settings a line, never the turn its notices.
+Future<void> _stamp(GerfautBridge bridge, DateTime at) async {
+  try {
+    await bridge.setAppPref(Pref.lastCheck, AppPref.lastCheck.encode(at));
+  } catch (_) {}
 }
 
 /// How much sooner than its cadence a turn still counts as due: a sync
