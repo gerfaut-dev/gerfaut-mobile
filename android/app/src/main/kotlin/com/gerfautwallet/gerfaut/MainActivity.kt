@@ -67,14 +67,22 @@ class MainActivity : FlutterFragmentActivity() {
     // The engine flags are read from the intent itself, never asked for,
     // and one Dart flag outside the engine's list aborts the process. So
     // a release build takes the extras off the intent before the
-    // embedding or a plugin sees it; nothing in Gerfaut reads them. A
-    // debuggable build keeps them: the Flutter tool hands its flags to
-    // the app that way, and such a build never leaves a developer's
-    // machine.
+    // embedding or a plugin sees it. One is put back: the wallet a tap
+    // on a transaction notice names, which the notifications plugin
+    // reads from the extra "payload" of its own action. It goes back
+    // as a string of a wallet id's shape, under that action only, and
+    // the app opens it only behind the lock, for a wallet the vault
+    // lists: an intent made to look like a tap can at most open one of
+    // the user's own wallets, once they unlock. A debuggable build
+    // keeps every extra: the Flutter tool hands its flags to the app
+    // that way, and such a build never leaves a developer's machine.
     private fun dropExtras(intent: Intent) {
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
-            intent.replaceExtras(null as Bundle?)
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) return
+        val wallet = NotificationTap.kept(intent.action) {
+            intent.getStringExtra(NotificationTap.PAYLOAD)
         }
+        intent.replaceExtras(null as Bundle?)
+        if (wallet != null) intent.putExtra(NotificationTap.PAYLOAD, wallet)
     }
 
     override fun onNewIntent(intent: Intent) {

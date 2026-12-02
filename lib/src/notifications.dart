@@ -2,6 +2,8 @@
 // transaction it had not seen. Composed by the core, posted by the
 // platform, and sent nowhere: the only traffic is the sync itself.
 
+import 'dart:async';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -46,13 +48,75 @@ abstract class NotificationService {
 const String transactionsChannelId = 'transactions';
 const String _transactionsChannelName = 'Transactions';
 
+/// The wallets the user opens by tapping one of the app's notices.
+///
+/// What comes out is only a claim: on Android another app can start
+/// Gerfaut with an intent shaped like a tap. Whoever acts on it opens
+/// the wallet only behind the lock, never under the disguise, and only
+/// when it is one the vault lists on the active network.
+abstract class NotificationTaps {
+  /// The wallet of the notice whose tap started the app, if one did.
+  /// Asked once, at start.
+  Future<String?> launchTap();
+
+  /// The wallet of each notice tapped while the app runs.
+  Stream<String> get taps;
+}
+
+/// For a platform, or a test, where nothing is ever tapped.
+class NoNotificationTaps implements NotificationTaps {
+  const NoNotificationTaps();
+
+  @override
+  Future<String?> launchTap() async => null;
+
+  @override
+  Stream<String> get taps => const Stream.empty();
+}
+
+/// The shape of a wallet id: the core hands out UUIDs. Anything else a
+/// tap carries is not one of ours, and is dropped before it is looked
+/// up.
+final RegExp _walletIdShape = RegExp(r'^[0-9A-Za-z-]{1,64}$');
+
+/// The wallet a tap on a notice names, when the response is a tap on the
+/// notice itself and its payload has a wallet's shape.
+String? tappedWallet(NotificationResponse response) {
+  if (response.notificationResponseType !=
+      NotificationResponseType.selectedNotification) {
+    return null;
+  }
+  final payload = response.payload;
+  if (payload == null || !_walletIdShape.hasMatch(payload)) return null;
+  return payload;
+}
+
 /// The service of the real app, on flutter_local_notifications.
-class LocalNotificationService implements NotificationService {
+class LocalNotificationService
+    implements NotificationService, NotificationTaps {
   LocalNotificationService([FlutterLocalNotificationsPlugin? plugin])
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _ready = false;
+  final StreamController<String> _taps = StreamController.broadcast();
+
+  void _tapped(NotificationResponse response) {
+    final wallet = tappedWallet(response);
+    if (wallet != null) _taps.add(wallet);
+  }
+
+  @override
+  Stream<String> get taps => _taps.stream;
+
+  @override
+  Future<String?> launchTap() async {
+    await init();
+    final details = await _plugin.getNotificationAppLaunchDetails();
+    final response = details?.notificationResponse;
+    if (details == null || !details.didNotificationLaunchApp) return null;
+    return response == null ? null : tappedWallet(response);
+  }
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
       .resolvePlatformSpecificImplementation<
@@ -80,6 +144,9 @@ class LocalNotificationService implements NotificationService {
           requestBadgePermission: false,
         ),
       ),
+      // A tap while the app runs; the one that started it is asked
+      // for by [launchTap].
+      onDidReceiveNotificationResponse: _tapped,
     );
     await _android?.createNotificationChannel(
       const AndroidNotificationChannel(
@@ -193,6 +260,20 @@ class LocalNotificationService implements NotificationService {
 
 final notificationServiceProvider = Provider<NotificationService>(
   (ref) => LocalNotificationService(),
+);
+
+/// The taps on the notices the service posts, where it hears them.
+final notificationTapsProvider = Provider<NotificationTaps>((ref) {
+  final service = ref.watch(notificationServiceProvider);
+  return service is NotificationTaps
+      ? service as NotificationTaps
+      : const NoNotificationTaps();
+});
+
+/// The wallet a tapped notice asks to open, held until the app can show
+/// it: unlocked, with its list of wallets read.
+final tappedWalletProvider = NotifierProvider<Slot<String?>, String?>(
+  () => Slot(null),
 );
 
 // --- what is said ------------------------------------------------------

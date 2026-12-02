@@ -9,6 +9,7 @@ import 'screens/backup_restore.dart';
 import 'screens/calculator.dart';
 import 'screens/home.dart';
 import 'screens/lock_screen.dart';
+import 'screens/wallet_home.dart';
 import 'screens/welcome.dart';
 import 'src/disguise.dart';
 import 'src/home_widgets.dart';
@@ -324,10 +325,65 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
 
   void _screenOff() => ref.read(lockProvider.notifier).screenOff();
 
+  /// The notices tapped while the app runs.
+  StreamSubscription<String>? _taps;
+
+  void _heardTap(String wallet) =>
+      ref.read(tappedWalletProvider.notifier).put(wallet);
+
+  /// Opens the wallet a tapped notice named, once the app can show it.
+  /// Disguised, the tap is dropped: the calculator opens on nothing, and
+  /// a disguised app posts no notice anyway. Locked, it waits for the
+  /// unlock. A wallet the vault does not list on the active network,
+  /// removed since or never there, opens nothing.
+  Future<void> _openTapped() async {
+    final wallet = ref.read(tappedWalletProvider);
+    if (wallet == null) return;
+    final lock = ref.read(lockProvider);
+    final disguise = ref.read(disguiseProvider);
+    if (!lock.loaded || !disguise.loaded) return;
+    final slot = ref.read(tappedWalletProvider.notifier);
+    if (disguise.disguised) return slot.put(null);
+    if (lock.locked) return;
+    slot.put(null);
+    final List<WalletMeta> wallets;
+    try {
+      wallets = await ref.read(walletsProvider.future);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || ref.read(lockProvider).locked) return;
+    if (!wallets.any((listed) => listed.id == wallet)) return;
+    final navigator = Navigator.of(context);
+    navigator.popUntil((route) => route.isFirst);
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => WalletHomeScreen(walletId: wallet),
+        ),
+      ),
+    );
+  }
+
+  /// After the frame: the gate may have just swapped the lock for the
+  /// wallets, and the navigator under them is the one to push on.
+  void _openTappedSoon() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_openTapped());
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final taps = ref.read(notificationTapsProvider);
+    _taps = taps.taps.listen(_heardTap);
+    unawaited(
+      taps.launchTap().then((wallet) {
+        if (wallet != null && mounted) _heardTap(wallet);
+      }, onError: (Object _) {}),
+    );
     if (ref.read(platformFeaturesProvider).screenOffLocks) {
       final screen = ref.read(screenOffWatchProvider);
       screen.start(_screenOff);
@@ -338,6 +394,7 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
   @override
   void dispose() {
     _screen?.stop(_screenOff);
+    unawaited(_taps?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -400,6 +457,13 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
       if (!next.locked && (previous?.locked ?? false)) {
         _startUpdateSession(ref);
       }
+      if (next.loaded && !next.locked) _openTappedSoon();
+    });
+    ref.listen(tappedWalletProvider, (_, next) {
+      if (next != null) _openTappedSoon();
+    });
+    ref.listen(disguiseProvider, (previous, next) {
+      if (next.loaded && !(previous?.loaded ?? false)) _openTappedSoon();
     });
     // Watching the settings is what asks the core for them, and their
     // arrival is what tells the lock whether to show.
