@@ -107,11 +107,7 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_27.1.app
       - name: Pin the Rust toolchain
         run: gerfaut-mobile/.github/ios-toolchain.sh gerfaut-mobile
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.47.7
-          cache: true
+      - uses: ./gerfaut-mobile/.github/actions/flutter
       - run: flutter pub get
         working-directory: gerfaut-mobile
 
@@ -130,6 +126,9 @@ jobs:
           # The .p12 on disk only as long as the import, failed or not.
           trap 'rm -f "$RUNNER_TEMP/dist.p12"' EXIT
           printf '%s' "$IOS_DIST_CERT_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          # Named before it exists, so the cleanup step finds it even
+          # when a step below fails.
+          echo "keychain=$keychain" >> "$GITHUB_OUTPUT"
           security create-keychain -p "$keychain_password" "$keychain"
           security set-keychain-settings -lut 3600 "$keychain"
           security unlock-keychain -p "$keychain_password" "$keychain"
@@ -160,7 +159,6 @@ jobs:
             mkdir -p "$profiles"
             cp "$RUNNER_TEMP/profile.mobileprovision" "$profiles/$uuid.mobileprovision"
           done
-          echo "keychain=$keychain" >> "$GITHUB_OUTPUT"
           echo "profile=$name" >> "$GITHUB_OUTPUT"
 
       - name: Sign Runner by hand for this build

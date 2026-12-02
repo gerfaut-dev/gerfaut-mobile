@@ -111,13 +111,17 @@ final disguiseServiceProvider = Provider<Disguise>(
 /// keeps up to date. This is the background isolate's answer: its Flutter
 /// engine carries none of the app's method channels, so it cannot ask
 /// the activity — but path_provider still points at the same `filesDir`,
-/// where the marker lives. A read that fails is taken as not disguised.
-Future<bool> isDisguisedFromDisk() async {
+/// where the marker lives. A read that fails is taken as disguised: the
+/// callers stay silent on it, and a notice that names the wallet must
+/// never land on a calculator. [directory] is for tests.
+Future<bool> isDisguisedFromDisk({
+  Future<Directory> Function() directory = getApplicationSupportDirectory,
+}) async {
   try {
-    final dir = await getApplicationSupportDirectory();
+    final dir = await directory();
     return await File('${dir.path}/${SystemDisguise.markerName}').exists();
   } catch (_) {
-    return false;
+    return true;
   }
 }
 

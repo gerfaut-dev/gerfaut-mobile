@@ -70,10 +70,19 @@ class MainActivity : FlutterFragmentActivity() {
     // debuggable build keeps them: the Flutter tool hands its flags to
     // the app that way, and such a build never leaves a developer's
     // machine.
+    //
+    // The data and the action go in every build. Gerfaut is opened from
+    // a launcher entry, the Live notification, a widget or one of its
+    // own notifications, and reads nothing but the entry it came
+    // through (the component, kept): every one of them is a plain
+    // launch, so the intent becomes one before the embedding or a
+    // plugin reads it, whatever another app put in it.
     private fun dropExtras(intent: Intent) {
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
             intent.replaceExtras(null as Bundle?)
         }
+        intent.data = null
+        intent.action = Intent.ACTION_MAIN
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -198,6 +207,10 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         dropExtras(intent)
+        // Secure from the window's first frame: the Dart side only
+        // knows whether a lock exists once the vault is read, and takes
+        // the flag off then when nothing calls for it.
+        setSecure(true)
         super.onCreate(savedInstanceState)
         // Another app's window drawn over this one could hide what a
         // button does and let the tap through to it. From Android 12 the
@@ -444,8 +457,9 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // FLAG_SECURE blanks this window in screenshots, in screen
-    // recordings and in the task switcher's thumbnail. The Dart side
-    // sets it only while an app lock exists: the thumbnail is taken
+    // recordings and in the task switcher's thumbnail. Every window
+    // starts with it; the Dart side keeps it only while an app lock
+    // exists: the thumbnail is taken
     // before the lock screen draws, so the lock alone leaves a balance
     // readable there; without a lock the user keeps the right to
     // capture their own screen.

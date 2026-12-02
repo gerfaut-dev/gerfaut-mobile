@@ -313,6 +313,25 @@ void main() {
   });
 
   group('policyDigest', () {
+    test('a primary path says Spendable only with a coin unlocked', () {
+      String digest({int unlocked = 0, int locked = 0}) {
+        final json = heightLockedPolicyJson();
+        final branch = (json['branches'] as List).first as Map;
+        branch['state'] = {
+          'kind': 'per_coin',
+          'unlocked': unlocked,
+          'waiting': 0,
+          'locked': locked,
+          'next': null,
+        };
+        return policyDigest(_snapshot(json));
+      }
+
+      expect(digest(unlocked: 1), 'Spendable now');
+      expect(digest(locked: 1), 'Spendable locked');
+      expect(digest(), 'No coins yet');
+    });
+
     test('fits the balance card', () {
       expect(policyDigest(_snapshot(multisigPolicyJson())), '2 of 3 keys');
       expect(policyDigest(_snapshot(singleKeyPolicyJson())), 'Single key');

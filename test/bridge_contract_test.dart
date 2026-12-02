@@ -543,7 +543,7 @@ const Map<String, String> _lenient = {
   'TorRoute': 'via',
   'TorSettings': 'mode',
   'TorStatus': 'mode socks_proxy running bootstrapped bootstrap_percent embedded_available system_socks_trusted',
-  'TxExtras': 'size_bytes vsize weight_wu version locktime rbf_signaled segwit taproot is_coinbase sigops raw_hex',
+  'TxExtras': 'size_bytes vsize weight_wu version locktime segwit taproot is_coinbase sigops raw_hex',
   'TxInputPreview': 'value_sats address',
   'TxIo': 'change',
   'TxOutputPreview': 'change',
