@@ -26,7 +26,7 @@ import 'price_credit.dart';
 /// as money that does not exist. Every amount becomes fiat here, and
 /// every widget that shows one names its network, so no screen can
 /// leave the rule out.
-String? _fiatValueOf(WidgetRef ref, int sats, {required Network network}) {
+String? fiatValueOf(WidgetRef ref, int sats, {required Network network}) {
   if (!ref.watch(fiatEnabledProvider) || ref.watch(maskedProvider)) {
     return null;
   }
@@ -99,7 +99,7 @@ class _FiatTextState extends ConsumerState<FiatText> {
       _awaited = false;
       return const SizedBox.shrink();
     }
-    final fiat = _fiatValueOf(ref, widget.sats, network: widget.network);
+    final fiat = fiatValueOf(ref, widget.sats, network: widget.network);
     if (fiat == null) {
       _awaited = true;
       return const SizedBox.shrink();
@@ -196,7 +196,7 @@ class BalanceAmount extends ConsumerWidget {
           ? ExcludeSemantics(child: dash)
           : Semantics(label: syncingWords, excludeSemantics: true, child: dash);
       // Whether the figure, once known, will have a value under it.
-      if (_fiatValueOf(ref, 0, network: network) == null) return said;
+      if (fiatValueOf(ref, 0, network: network) == null) return said;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

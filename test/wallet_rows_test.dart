@@ -160,6 +160,76 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('an open sheet follows a sync: updated while the coin is '
+      'unspent, closed once it is spent', (tester) async {
+    final bridge = _bridge();
+    await _pump(tester, bridge);
+    await _openTab(tester, 'UTXOs');
+    await tester.tap(find.byType(UtxoRow).last);
+    await tester.pumpAndSettle();
+    expect(find.text('In mempool'), findsOneWidget);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WalletHomeScreen)),
+    );
+    final pending = bridge.utxoMap['w1']!.last;
+    bridge.utxoMap['w1'] = [
+      bridge.utxoMap['w1']!.first,
+      UtxoInfo(
+        txid: pending.txid,
+        vout: pending.vout,
+        address: pending.address,
+        valueSats: pending.valueSats,
+        status: const TxStatus.confirmed(height: 200000),
+        confirmations: 7,
+        keychain: pending.keychain,
+        derivationIndex: pending.derivationIndex,
+      ),
+    ];
+    container.invalidate(utxosProvider('w1'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UtxoSheet), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(UtxoSheet),
+        matching: find.text('7 blocks'),
+      ),
+      findsOneWidget,
+    );
+
+    bridge.utxoMap['w1'] = [bridge.utxoMap['w1']!.first];
+    container.invalidate(utxosProvider('w1'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UtxoSheet), findsNothing);
+  });
+
+  testWidgets('a row says the fiat value it shows', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(tester, _bridge());
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WalletHomeScreen)),
+    );
+    container.read(fiatEnabledProvider.notifier).set(true);
+    await container.read(priceProvider.future);
+    await tester.pumpAndSettle();
+    // The figure is drawn, then heard right after the amount it values.
+    expect(find.textContaining('€'), findsWidgets);
+    expect(
+      find.bySemanticsLabel(
+        RegExp(r'^Received, 0\.00123456 BTC, [^,]*€[^,]*, Confirmed'),
+      ),
+      findsOneWidget,
+    );
+    await _openTab(tester, 'UTXOs');
+    expect(
+      find.bySemanticsLabel(
+        RegExp(r'^0\.00654321 BTC, [^,]*€[^,]*, Confirmed'),
+      ),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
   testWidgets('a coin with no address says so in its sheet', (tester) async {
     await _pump(tester, _bridge());
     await _openTab(tester, 'UTXOs');
@@ -192,8 +262,11 @@ void main() {
       ),
       findsOneWidget,
     );
+    // Until it is mined, the start of its txid tells it from another.
     expect(
-      find.bySemanticsLabel('Sent, -0.00123456 BTC, Pending'),
+      find.bySemanticsLabel(
+        RegExp(r'^Sent, -0\.00123456 BTC, Pending, starting [0-9a-f]{8}$'),
+      ),
       findsOneWidget,
     );
     semantics.dispose();

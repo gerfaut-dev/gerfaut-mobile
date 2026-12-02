@@ -8,6 +8,7 @@ import '../src/state.dart';
 import '../theme/tokens.dart';
 import '../widgets/address_chip.dart';
 import '../widgets/amounts.dart';
+import '../widgets/confirmation_pie.dart';
 import '../widgets/fitted_text.dart';
 import '../widgets/icon_chip.dart';
 import '../widgets/list_row.dart';
@@ -22,25 +23,51 @@ import '../widgets/status_pill.dart';
 /// The state glyph's own box: the 14 dp glyph centred in 16.
 const double _glyphBox = 16;
 
-/// The amount as said: unsigned when it comes in, signed when it goes,
-/// and never the figure while amounts are hidden.
-String _spokenAmount(WidgetRef ref, int sats) {
+/// Between the glyph and the date: 6 rather than 8, so that the glyph,
+/// whose 14 dp leave a dot of air in its box, reads as the date's own
+/// mark rather than a column of its own.
+const double _glyphGap = 6;
+
+/// Between the amount and the chevron, which carries its own air.
+const double _chevronGap = 2;
+
+/// The narrowest a transaction's date gets before the amount gives way:
+/// a date on two lines still reads at this width, at a large text size.
+const double _dateFloor = 64;
+
+/// The amount as said, then its fiat value as the row shows it:
+/// unsigned when it comes in, signed when it goes, and never the figure
+/// while amounts are hidden.
+String _spokenAmount(WidgetRef ref, int sats, Network network) {
   if (ref.watch(maskedProvider)) return maskedSpoken;
   final unit = ref.watch(unitProvider);
-  return sats >= 0 ? formatAmount(sats, unit) : formatAmountSigned(sats, unit);
+  final amount = sats >= 0
+      ? formatAmount(sats, unit)
+      : formatAmountSigned(sats, unit);
+  final fiat = fiatValueOf(ref, sats, network: network);
+  return fiat == null ? amount : '$amount, $fiat';
 }
 
-/// An amount held to 60 % of its line: the figure keeps its full size
-/// up to that, then scales down rather than push the line past its
-/// edge — the widest amount on a narrow phone at a large text size.
-Widget _capped(BoxConstraints line, Widget amount) => ConstrainedBox(
-  constraints: BoxConstraints(maxWidth: line.maxWidth * 0.6),
-  child: FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: Alignment.centerRight,
-    child: amount,
-  ),
-);
+/// The start of a coin's txid and its output: enough to tell two coins
+/// on the same address apart by ear.
+String _spokenOutpoint(UtxoInfo utxo) =>
+    '${utxo.txid.substring(0, 8)}, output ${utxo.vout}';
+
+/// An amount held to 60 % of its line, and short of [keep]: the figure
+/// keeps its full size up to that, then scales down rather than push
+/// the line past its edge or squeeze what sits beside it — the widest
+/// amount on a narrow phone at a large text size.
+Widget _capped(BoxConstraints line, Widget amount, {double keep = 0}) =>
+    ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: (line.maxWidth - keep).clamp(0, line.maxWidth * 0.6),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerRight,
+        child: amount,
+      ),
+    );
 
 /// The state glyph in its fixed box.
 class _Glyph extends StatelessWidget {
@@ -71,9 +98,22 @@ class TxRow extends ConsumerWidget {
   final Network network;
   final VoidCallback onOpen;
 
-  /// Where a row's text starts, past the chip: the separator's indent.
-  static const double textStart =
+  /// The separator's indent: just past the chip, under the glyph, so no
+  /// rule runs from edge to edge.
+  static const double separatorStart =
       GerfautSpacing.md + IconChip.side + GerfautSpacing.sm;
+
+  /// Everything on the line but the date and the amount, then the date's
+  /// floor: what the amount must leave.
+  static const double _keep =
+      IconChip.side +
+      GerfautSpacing.sm +
+      _glyphBox +
+      _glyphGap +
+      GerfautSpacing.sm +
+      _chevronGap +
+      ListRowChevron.size +
+      _dateFloor;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -83,9 +123,10 @@ class TxRow extends ConsumerWidget {
     final timestamp = tx.status.confirmed ? tx.status.timestamp : null;
     final sentence = [
       incoming ? 'Received' : 'Sent',
-      _spokenAmount(ref, tx.netSats),
+      _spokenAmount(ref, tx.netSats, network),
       spokenStatus(tx.status, confirmations: tx.confirmations),
-      if (timestamp != null) formatTimestamp(timestamp),
+      // Until it is mined, its txid is what tells it from another.
+      timestamp != null ? formatTimestamp(timestamp) : spokenTxid(tx.txid),
     ].join(', ');
     return ListRow(
       label: sentence,
@@ -108,14 +149,15 @@ class TxRow extends ConsumerWidget {
             // Right after the chip, whose width is fixed: the glyph never
             // moves with the date or the amount.
             _Glyph(status: tx.status, confirmations: tx.confirmations),
-            const SizedBox(width: 6),
+            const SizedBox(width: _glyphGap),
             Expanded(child: _TxWhen(tx: tx)),
             const SizedBox(width: GerfautSpacing.sm),
             _capped(
               line,
               ListAmount(sats: tx.netSats, network: network, pending: pending),
+              keep: _keep,
             ),
-            const SizedBox(width: 2),
+            const SizedBox(width: _chevronGap),
             const ListRowChevron(),
           ],
         ),
@@ -198,13 +240,19 @@ class _TxWhen extends StatelessWidget {
 /// the sheet the row opens: two 48 dp chips stacked made every row more
 /// than twice as high.
 class UtxoRow extends ConsumerWidget {
-  const UtxoRow({super.key, required this.utxo, required this.network});
+  const UtxoRow({
+    super.key,
+    required this.walletId,
+    required this.utxo,
+    required this.network,
+  });
 
+  final String walletId;
   final UtxoInfo utxo;
   final Network network;
 
-  /// Where a row's text starts, past the glyph: the separator's indent.
-  static const double textStart =
+  /// The separator's indent: where the row's text starts, past the glyph.
+  static const double separatorStart =
       GerfautSpacing.md + _glyphBox + GerfautSpacing.sm;
 
   @override
@@ -213,11 +261,13 @@ class UtxoRow extends ConsumerWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final address = utxo.address;
     final sentence = [
-      _spokenAmount(ref, utxo.valueSats),
+      _spokenAmount(ref, utxo.valueSats, network),
       spokenStatus(utxo.status, confirmations: utxo.confirmations),
-      // The age adds to the state only once the coin is in a block.
-      if (utxo.status.confirmed) formatBlocks(utxo.confirmations),
+      // Under six, the state already counts the same blocks.
+      if (utxo.confirmations >= settledConfirmations)
+        formatBlocks(utxo.confirmations),
       address != null ? truncateMiddle(address, head: 6, tail: 4) : _noAddress,
+      _spokenOutpoint(utxo),
     ].join(', ');
     final Widget name;
     if (address != null) {
@@ -253,7 +303,12 @@ class UtxoRow extends ConsumerWidget {
         context: context,
         showDragHandle: true,
         isScrollControlled: true,
-        builder: (context) => UtxoSheet(utxo: utxo, network: network),
+        builder: (context) => UtxoSheet(
+          walletId: walletId,
+          outpoint: utxo.outpoint,
+          opened: utxo,
+          network: network,
+        ),
       ),
       child: LayoutBuilder(
         builder: (context, line) => Row(
@@ -266,7 +321,7 @@ class UtxoRow extends ConsumerWidget {
               line,
               StackedAmount(sats: utxo.valueSats, network: network),
             ),
-            const SizedBox(width: 2),
+            const SizedBox(width: _chevronGap),
             const ListRowChevron(),
           ],
         ),
@@ -279,14 +334,39 @@ class UtxoRow extends ConsumerWidget {
 const String _noAddress = 'No address';
 
 /// The coin in full: what its row had to cut, and the chips that copy.
-class UtxoSheet extends StatelessWidget {
-  const UtxoSheet({super.key, required this.utxo, required this.network});
+///
+/// It follows the wallet's coins while it is open: a sync that moves
+/// the coin into a block updates it, and one that finds it spent, or
+/// gone with its block, closes the sheet rather than keep showing an
+/// output that is no longer unspent.
+class UtxoSheet extends ConsumerWidget {
+  const UtxoSheet({
+    super.key,
+    required this.walletId,
+    required this.outpoint,
+    required this.opened,
+    required this.network,
+  });
 
-  final UtxoInfo utxo;
+  final String walletId;
+  final String outpoint;
+
+  /// The coin as its row showed it, until the list says otherwise.
+  final UtxoInfo opened;
   final Network network;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final coins = ref.watch(utxosProvider(walletId)).value;
+    final utxo = coins == null
+        ? opened
+        : coins.where((c) => c.outpoint == outpoint).firstOrNull;
+    if (utxo == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) Navigator.of(context).maybePop();
+      });
+      return const SizedBox.shrink();
+    }
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final address = utxo.address;
     final fieldName = tokens.label.copyWith(color: tokens.textMuted);
@@ -370,9 +450,7 @@ class UtxoSheet extends StatelessWidget {
               identifier(
                 utxo.outpoint,
                 'outpoint',
-                // The start of the txid and the output: enough to tell
-                // two coins apart by ear.
-                spoken: '${utxo.txid.substring(0, 8)}, output ${utxo.vout}',
+                spoken: _spokenOutpoint(utxo),
               ),
             ),
             field(

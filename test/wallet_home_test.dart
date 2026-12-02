@@ -1458,16 +1458,21 @@ void _utxoTests() {
       expect(find.text('No address'), findsOneWidget);
       // Each row is one button, read as one sentence: the amount, the
       // state in its word (a settled coin keeps "Confirmed" even though
-      // its check is quiet), its age once mined, the address short.
+      // its check is quiet), its age once settled, the address short and
+      // the start of its outpoint, which tells two coins on one address apart.
       expect(
         find.bySemanticsLabel(
-          RegExp(r'^0\.00100000 BTC, Confirmed, 6 blocks, tb1q6r…pvkl$'),
+          RegExp(
+            r'^0\.00100000 BTC, Confirmed, 6 blocks, tb1q6r…pvkl, [0-9a-f]{8}, output \d+$',
+          ),
         ),
         findsOneWidget,
       );
       expect(
         find.bySemanticsLabel(
-          RegExp(r'^0\.00050000 BTC, Pending, No address$'),
+          RegExp(
+            r'^0\.00050000 BTC, Pending, No address, [0-9a-f]{8}, output \d+$',
+          ),
         ),
         findsOneWidget,
       );

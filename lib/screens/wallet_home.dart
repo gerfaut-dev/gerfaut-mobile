@@ -765,12 +765,12 @@ class _TxList extends ConsumerWidget {
       storage: 'transactions',
       rows: SliverList.separated(
         itemCount: sorted.length + (truncated ? 1 : 0),
-        // The hairline starts where a row's text does, past the chip: a
+        // The hairline starts just past the chip, under the glyph: a
         // rule from edge to edge under every row boxed each one in.
         separatorBuilder: (_, _) => Divider(
           height: 1,
           thickness: 1,
-          indent: TxRow.textStart,
+          indent: TxRow.separatorStart,
           color: tokens.border,
         ),
         itemBuilder: (context, index) {
@@ -893,11 +893,11 @@ class _UtxoList extends ConsumerWidget {
         separatorBuilder: (_, _) => Divider(
           height: 1,
           thickness: 1,
-          indent: UtxoRow.textStart,
+          indent: UtxoRow.separatorStart,
           color: tokens.border,
         ),
         itemBuilder: (context, index) =>
-            UtxoRow(utxo: value[index], network: network),
+            UtxoRow(walletId: walletId, utxo: value[index], network: network),
       ),
     );
   }

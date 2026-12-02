@@ -62,12 +62,14 @@ class ListRow extends StatelessWidget {
 class ListRowChevron extends StatelessWidget {
   const ListRowChevron({super.key});
 
+  static const double size = 16;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     return Icon(
       LucideIcons.chevronRight,
-      size: 16,
+      size: size,
       color: tokens.textMuted.withValues(alpha: 0.6),
     );
   }
