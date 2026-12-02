@@ -407,11 +407,11 @@ class MainActivity : FlutterFragmentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return "none"
         val activities = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val usage = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        // Three days: a bucket is decided again at least that often.
+        // As far back as Android keeps the events, about ten days.
         val now = System.currentTimeMillis()
         val changes = mutableListOf<Int>()
         try {
-            val events = usage.queryEventsForSelf(now - 3 * 24 * 3600 * 1000L, now)
+            val events = usage.queryEventsForSelf(now - 10 * 24 * 3600 * 1000L, now)
             val event = UsageEvents.Event()
             while (events.getNextEvent(event)) {
                 if (event.eventType == UsageEvents.Event.STANDBY_BUCKET_CHANGED) {
@@ -419,11 +419,14 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
         } catch (_: RuntimeException) {
-            // Unread, the bucket now stands for it.
+            // Unread, the last bucket kept stands for it.
         }
+        val kept = getSharedPreferences(HOLD_PREFS, Context.MODE_PRIVATE)
+        BackgroundHold.lastAway(changes)?.let { kept.edit().putInt(HOLD_AWAY, it).apply() }
         return BackgroundHold.of(
             restricted = activities.isBackgroundRestricted,
             changes = changes,
+            remembered = if (kept.contains(HOLD_AWAY)) kept.getInt(HOLD_AWAY, 0) else null,
             current = usage.appStandbyBucket,
             restrictedBucket = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
         )
@@ -1182,6 +1185,10 @@ class MainActivity : FlutterFragmentActivity() {
         const val BIOMETRICS_CHANNEL = "gerfaut/biometrics"
         const val SCREEN_CHANNEL = "gerfaut/screen"
         const val DISGUISE_MARKER = "disguised"
+
+        // The last bucket Android put the app in while away (BackgroundHold).
+        const val HOLD_PREFS = "gerfaut_background_hold"
+        const val HOLD_AWAY = "away_bucket"
 
         // The face a swap under way is heading for, between setDisguised()
         // and reopen(). Kept by the process, not the activity: one rebuilt
