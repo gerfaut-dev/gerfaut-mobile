@@ -73,6 +73,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- With a keyboard plugged in, moving the focus no longer draws a lime frame around the whole screen that stayed until Gerfaut closed. The focused button or row still shows Gerfaut's own focus ring.
 - When the background check finds a transaction while Gerfaut sits in the background, the transaction and the new balance are on screen as soon as you come back. They used to show only after a sync from the app, by hand or 10 minutes later, and that sync sent no notification because the check had already told you.
 - The Tor card in Settings › Network says whether your connections go through Tor right now, in the words the home screen's Tor pill reads out, such as "Connections go through the built-in Tor." or "Your server is reached directly, without Tor." It used to say "Running through the built-in Tor." whenever the built-in Tor was up, even once the server in use no longer went through Tor, such as after you turned "Through Tor" off. The card and the pill read it again as soon as a setting is saved, and a count of Tor starting no longer stays on screen once Tor is up.
 - After a restore, a payment to an address handed out on the other device, or a little past it, shows at the first sync. A rescan reads those addresses too. Before, the payment only showed at the next sync.
