@@ -68,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The Tor card in Settings › Network says whether your connections go through Tor right now, in the words the home screen's Tor pill reads out, such as "Connections go through the built-in Tor." or "Your server is reached directly, without Tor." It used to say "Running through the built-in Tor." whenever the built-in Tor was up, even once the server in use no longer went through Tor, such as after you turned "Through Tor" off. The card and the pill read it again as soon as a setting is saved, and a count of Tor starting no longer stays on screen once Tor is up.
 - After a restore, a payment to an address handed out on the other device, or a little past it, shows at the first sync. A rescan reads those addresses too. Before, the payment only showed at the next sync.
 - Over Electrum, a watched address now fails to sync when its server lists the transaction that paid a coin you spent, then refuses to send it. Before, the spend showed as a payment received for its change.
 - Over Electrum, a server that answers out of order and refuses one request no longer fails the sync with "unexpected response". The transaction it will not prove shows as unconfirmed.
