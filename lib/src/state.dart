@@ -41,6 +41,17 @@ final settingsProvider = FutureProvider<Settings>((ref) {
   return ref.watch(bridgeProvider).getSettings();
 });
 
+/// When the background check last looked for transactions, as it wrote
+/// it in the vault; null when none ever did. Read again each time the
+/// app comes back, and when a sync the screens did not start ends.
+final lastBackgroundCheckProvider = FutureProvider.autoDispose<DateTime?>((
+  ref,
+) async {
+  ref.watch(appInFrontProvider);
+  final settings = await ref.watch(bridgeProvider).getSettings();
+  return AppPrefs(settings.appPrefs).lastCheck;
+});
+
 /// Public servers offered for a network, in the order the settings list
 /// them. A fixed catalogue: it only changes with the app.
 final publicServersProvider =
@@ -968,6 +979,13 @@ class SyncController extends Notifier<WalletSyncs> {
   /// The ticket of the last sync this app started.
   int _tickets = 0;
 
+  /// The wallets a sync or rescan of this app runs on now. The core
+  /// takes over their state as soon as it says the sync runs, ticket
+  /// and all, so its word alone cannot say whose sync just ended.
+  /// Counted: a rescan may start while the app's own sync of the wallet
+  /// runs, once the core has taken that sync's ticket.
+  final Map<String, int> _ownRuns = {};
+
   @override
   WalletSyncs build() {
     ref.onDispose(() {
@@ -1017,13 +1035,37 @@ class SyncController extends Notifier<WalletSyncs> {
         .read(bridgeProvider)
         .syncChanges()
         .listen(
-          (told) => _apply(_toldBy(told)),
+          _heard,
           onError: (_) {},
           // The core's side never ends but on a failure: the next time
           // the app comes on screen listens anew.
           onDone: lost,
         );
   }
+
+  /// One word of the core. A sync this app did not start, the
+  /// background check's or Live's, wrote what it found to the vault and
+  /// told nobody here: once the core says it ended, the wallet is read
+  /// again, so a payment just notified is on screen without a pull.
+  /// The app's own syncs read theirs again as they end ([_run],
+  /// [syncAll]); a wallet only listed as idle, as the core does first
+  /// for every wallet, had no sync to end.
+  void _heard(WalletSync told) {
+    final id = told.walletId;
+    final change = _toldBy(told);
+    final ended = change is CoreSyncSettled && state.of(id) is WalletSyncing;
+    _apply(change);
+    if (ended && !_ownRuns.containsKey(id) && state.syncingAll == null) {
+      _invalidateWallet(id);
+      ref.invalidate(lastBackgroundCheckProvider);
+    }
+  }
+
+  /// Back on screen after a trip away: what is on screen is read again
+  /// from the vault, without the network, in case a word of the core
+  /// went unheard meanwhile (its changes stopped, the app's listener
+  /// came back after the sync ended).
+  void readAgain() => _invalidateWallet(null);
 
   /// The wallet is gone from the vault: where its sync stood, and the
   /// failure it showed, go with it.
@@ -1052,6 +1094,7 @@ class SyncController extends Notifier<WalletSyncs> {
     if (refused(state)) return null;
     final ticket = ++_tickets;
     _apply(SyncStarted(id, ticket));
+    _ownRuns.update(id, (runs) => runs + 1, ifAbsent: () => 1);
     String? failure;
     try {
       final report = await operation(ref.read(bridgeProvider));
@@ -1063,6 +1106,7 @@ class SyncController extends Notifier<WalletSyncs> {
       failure = syncFailure(error);
       rethrow;
     } finally {
+      if (_ownRuns.update(id, (runs) => runs - 1) == 0) _ownRuns.remove(id);
       _apply(SyncEnded(id, ticket, failure));
       _invalidateWallet(id);
     }

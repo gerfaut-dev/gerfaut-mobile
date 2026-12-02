@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- When you turn on New transactions while Check for transactions is Off, Gerfaut asks right away how to check while it is closed: Live, Every 15 min or Off. With Off, it only tells you about a transaction while it is open.
+- Under Check for transactions, a line says when the background check last ran, such as "Last background check: 12 min ago". When Android holds the checks back, because you seldom open Gerfaut or its battery use is restricted, an amber line says so, with a button that leads to the fix.
+- On Android, when the system stops Live and refuses to start it again, one notification says so. Opening Gerfaut starts Live again.
+- Tapping a transaction notification opens the wallet it names, on its Transactions tab. When Gerfaut is locked, the wallet opens once you unlock it.
 - In Settings › Network, a "Through Tor" switch under the Public API server picker, shown while "Automatic" is chosen and off by default. On, Gerfaut reaches the same public servers at their .onion addresses for syncs, Live watch, the price and update checks, and nothing goes out while Tor is out of reach. A named server stays in the clear and hides the switch.
 - A Copy diagnostics button in Settings › About, beside Report a problem, opens a short text to paste into a bug report: the app and core versions, the system, the language, the network, the kind of server, where Tor stands, the script type and sync state of each wallet, and the codes of the last errors. It names no wallet, key, address, amount or server. You read it whole before you copy it, and nothing is sent or written to a file. The button stays after the beta.
 - The home screen shows what all the wallets of the network hold together, under "All wallets", above the cards, with its fiat value when that is on. A coin that two wallets watch counts once. It is hidden with the balances, shows a dash until a wallet has synced, and says how many wallets have not synced yet. The balance widget shows the same total.
@@ -69,6 +73,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- With a keyboard plugged in, moving the focus no longer draws a lime frame around the whole screen that stayed until Gerfaut closed. The focused button or row still shows Gerfaut's own focus ring.
+- When the background check finds a transaction while Gerfaut sits in the background, the transaction and the new balance are on screen as soon as you come back. They used to show only after a sync from the app, by hand or 10 minutes later, and that sync sent no notification because the check had already told you.
 - The Tor card in Settings › Network says whether your connections go through Tor right now, in the words the home screen's Tor pill reads out, such as "Connections go through the built-in Tor." or "Your server is reached directly, without Tor." It used to say "Running through the built-in Tor." whenever the built-in Tor was up, even once the server in use no longer went through Tor, such as after you turned "Through Tor" off. The card and the pill read it again as soon as a setting is saved, and a count of Tor starting no longer stays on screen once Tor is up.
 - After a restore, a payment to an address handed out on the other device, or a little past it, shows at the first sync. A rescan reads those addresses too. Before, the payment only showed at the next sync.
 - Over Electrum, a watched address now fails to sync when its server lists the transaction that paid a coin you spent, then refuses to send it. Before, the spend showed as a payment received for its change.

@@ -754,6 +754,11 @@ void main() {
       expect(service.permissionAsks, 1);
       expect(bridge.preferences.notifyNewTx, isTrue);
 
+      // With nothing checking, the cadence is put at once; closed on
+      // nothing, the field still takes it.
+      expect(find.text('Check while Gerfaut is closed?'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       await pickQuarterHour();
       expect(bridge.appPrefs['notify.background'], '900');
     });
@@ -808,6 +813,9 @@ void main() {
       );
 
       await tester.tap(newTransactionsSwitch);
+      await tester.pumpAndSettle();
+      // The cadence put with the notice, closed on nothing.
+      await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
       expect(details().onChanged, isNotNull);
 

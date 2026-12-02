@@ -2,6 +2,8 @@ package com.gerfautwallet.gerfaut
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.ActivityNotFoundException
@@ -23,6 +25,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Parcel
 import android.os.PersistableBundle
 import android.os.PowerManager
 import android.os.SystemClock
@@ -66,23 +69,64 @@ class MainActivity : FlutterFragmentActivity() {
     // The engine flags are read from the intent itself, never asked for,
     // and one Dart flag outside the engine's list aborts the process. So
     // a release build takes the extras off the intent before the
-    // embedding or a plugin sees it; nothing in Gerfaut reads them. A
-    // debuggable build keeps them: the Flutter tool hands its flags to
-    // the app that way, and such a build never leaves a developer's
-    // machine.
+    // embedding or a plugin sees it. One is put back: the wallet a tap
+    // on a transaction notice names, which the notifications plugin
+    // reads from the extra "payload" of its own action. It goes back
+    // as a string of a wallet id's shape, under that action only, and
+    // the app opens it only behind the lock, for a wallet the vault
+    // lists: an intent made to look like a tap can at most open one of
+    // the user's own wallets, once they unlock. A debuggable build
+    // keeps every extra: the Flutter tool hands its flags to the app
+    // that way, and such a build never leaves a developer's machine.
     //
-    // The data and the action go in every build. Gerfaut is opened from
-    // a launcher entry, the Live notification, a widget or one of its
-    // own notifications, and reads nothing but the entry it came
-    // through (the component, kept): every one of them is a plain
-    // launch, so the intent becomes one before the embedding or a
-    // plugin reads it, whatever another app put in it.
-    private fun dropExtras(intent: Intent) {
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
-            intent.replaceExtras(null as Bundle?)
-        }
+    // The data, the clip data and the selector go in every build, and
+    // the action becomes a plain launch unless it is a tap's. Gerfaut is
+    // opened from a launcher entry, the Live notification, a widget or
+    // one of its own notifications, and reads nothing but the entry it
+    // came through (the component, kept) and a tap's wallet: the intent
+    // becomes one of those before the embedding or a plugin reads it,
+    // whatever another app put in it. The plugin reads a reply typed in
+    // a notice from the clip data, Gerfaut asks for none, and a forged
+    // one crashes the plugin's reading. [restored]: the activity is made
+    // anew, its tap served already (see NotificationTap.kept).
+    private fun dropExtras(intent: Intent, restored: Boolean = false) {
+        intent.clipData = null
+        intent.selector = null
         intent.data = null
-        intent.action = Intent.ACTION_MAIN
+        val replayed = restored ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            if (intent.action != NotificationTap.ACTION || replayed) {
+                intent.action = Intent.ACTION_MAIN
+            }
+            return
+        }
+        val wallet = NotificationTap.kept(
+            intent.action,
+            replayed = replayed,
+            bytes = { parcelledSize(intent) },
+            payload = { intent.getStringExtra(NotificationTap.PAYLOAD) },
+        )
+        intent.replaceExtras(null as Bundle?)
+        if (wallet == null) {
+            intent.action = Intent.ACTION_MAIN
+        } else {
+            intent.action = NotificationTap.ACTION
+            intent.putExtra(NotificationTap.PAYLOAD, wallet)
+        }
+    }
+
+    // The weight of the intent's extras, written out as they came:
+    // still parcelled, they are copied as bytes, none of them read.
+    private fun parcelledSize(intent: Intent): Int {
+        val extras = intent.extras ?: return 0
+        val parcel = Parcel.obtain()
+        try {
+            extras.writeToParcel(parcel, 0)
+            return parcel.dataSize()
+        } finally {
+            parcel.recycle()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -206,7 +250,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        dropExtras(intent)
+        dropExtras(intent, restored = savedInstanceState != null)
         // Secure from the window's first frame: the Dart side only
         // knows whether a lock exists once the vault is read, and takes
         // the flag off then when nothing calls for it.
@@ -354,6 +398,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "requestBatteryExemption" -> requestBatteryExemption(result)
                     "manufacturer" -> result.success(Build.MANUFACTURER ?: "")
                     "openAppSettings" -> result.success(openAppSettings())
+                    "backgroundLimit" -> result.success(backgroundLimit())
                     else -> result.notImplemented()
                 }
             } catch (error: Exception) {
@@ -400,6 +445,39 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // --- live watch -----------------------------------------------------
+
+    // How far Android holds this app back in the background, which is
+    // what decides how often the periodic check runs (BackgroundHold).
+    // Every question is about the app itself and needs no permission;
+    // before Android 9 none exists.
+    private fun backgroundLimit(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return "none"
+        val activities = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val usage = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        // As far back as Android keeps the events, about ten days.
+        val now = System.currentTimeMillis()
+        val changes = mutableListOf<Int>()
+        try {
+            val events = usage.queryEventsForSelf(now - 10 * 24 * 3600 * 1000L, now)
+            val event = UsageEvents.Event()
+            while (events.getNextEvent(event)) {
+                if (event.eventType == UsageEvents.Event.STANDBY_BUCKET_CHANGED) {
+                    changes.add(event.appStandbyBucket)
+                }
+            }
+        } catch (_: RuntimeException) {
+            // Unread, the last bucket kept stands for it.
+        }
+        val kept = getSharedPreferences(HOLD_PREFS, Context.MODE_PRIVATE)
+        BackgroundHold.lastAway(changes)?.let { kept.edit().putInt(HOLD_AWAY, it).apply() }
+        return BackgroundHold.of(
+            restricted = activities.isBackgroundRestricted,
+            changes = changes,
+            remembered = if (kept.contains(HOLD_AWAY)) kept.getInt(HOLD_AWAY, 0) else null,
+            current = usage.appStandbyBucket,
+            restrictedBucket = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+        )
+    }
 
     private fun isBatteryExempt(): Boolean =
         (getSystemService(Context.POWER_SERVICE) as PowerManager)
@@ -1155,6 +1233,10 @@ class MainActivity : FlutterFragmentActivity() {
         const val BIOMETRICS_CHANNEL = "gerfaut/biometrics"
         const val SCREEN_CHANNEL = "gerfaut/screen"
         const val DISGUISE_MARKER = "disguised"
+
+        // The last bucket Android put the app in while away (BackgroundHold).
+        const val HOLD_PREFS = "gerfaut_background_hold"
+        const val HOLD_AWAY = "away_bucket"
 
         // The face a swap under way is heading for, between setDisguised()
         // and reopen(). Kept by the process, not the activity: one rebuilt

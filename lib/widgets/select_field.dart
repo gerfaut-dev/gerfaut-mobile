@@ -234,11 +234,38 @@ Future<_Picked<T>?> _showAnchored<T>(
   );
 }
 
-/// The options as a sheet from the bottom of a phone screen.
+/// The options of a choice the app puts to the user on its own, as the
+/// sheet of a [GerfautSelect] on a phone: [heading] and one sentence,
+/// [message], say why the question comes now. Answers the option picked,
+/// or null when the sheet is closed on nothing.
+Future<T?> showGerfautChoiceSheet<T>({
+  required BuildContext context,
+  required String heading,
+  required String message,
+  required T value,
+  required List<GerfautSelectItem<T>> items,
+}) async {
+  final picked = await _showSheet<T>(
+    context,
+    GerfautSelect<T>.items(
+      label: heading,
+      value: value,
+      items: items,
+      onChanged: null,
+    ),
+    message: message,
+  );
+  return picked?.value;
+}
+
+/// The options as a sheet from the bottom of a phone screen. With a
+/// [message], the question the app asks on its own: the label is its
+/// heading, and the sentence under it says why.
 Future<_Picked<T>?> _showSheet<T>(
   BuildContext context,
-  GerfautSelect<T> select,
-) {
+  GerfautSelect<T> select, {
+  String? message,
+}) {
   final tokens = Theme.of(context).extension<GerfautTokens>()!;
   final maxHeight = MediaQuery.sizeOf(context).height * _sheetShare;
   return showGerfautSheet<_Picked<T>>(
@@ -279,10 +306,27 @@ Future<_Picked<T>?> _showSheet<T>(
           ),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: Text(
-              select.label.toUpperCase(),
-              style: tokens.label.copyWith(color: tokens.textMuted),
-            ),
+            child: message == null
+                ? Text(
+                    select.label.toUpperCase(),
+                    style: tokens.label.copyWith(color: tokens.textMuted),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(select.label, style: tokens.h2),
+                      ),
+                      const SizedBox(height: GerfautSpacing.xs),
+                      Text(
+                        message,
+                        style: tokens.bodySmall.copyWith(
+                          color: tokens.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
         Flexible(

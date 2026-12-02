@@ -80,7 +80,54 @@ abstract class LivePlatform {
   /// Opens Gerfaut's own page in the system settings, where every maker
   /// keeps its per-app battery switches. False when it did not open.
   Future<bool> openAppSettings();
+
+  /// How far Android holds Gerfaut back in the background right now.
+  Future<BackgroundLimit> backgroundLimit();
 }
+
+/// How far Android holds the app back in the background, which decides
+/// how often it lets the periodic check run. Read without a permission:
+/// an app may always ask about itself.
+enum BackgroundLimit {
+  /// Nothing beyond Doze and the usual delays.
+  none,
+
+  /// The app is seldom opened (standby bucket `rare`): Android runs its
+  /// tasks for ten minutes a day at most, and cuts their network. The
+  /// battery exemption lifts it.
+  rare,
+
+  /// The user, or the system for them, restricted the app's battery use
+  /// (bucket `restricted`, or background restricted): its tasks come
+  /// about once a day, if at all. Only the app's page in the system
+  /// settings lifts it.
+  restricted;
+
+  static BackgroundLimit fromPlatform(String? name) => switch (name) {
+    'rare' => rare,
+    'restricted' => restricted,
+    _ => none,
+  };
+}
+
+/// Whether Android holds the background check back right now, and how:
+/// none when it does not, or the battery exemption already lifts what
+/// it does. Read again each time the app comes back, since both are
+/// changed in the system settings.
+final backgroundHeldProvider = FutureProvider.autoDispose<BackgroundLimit>((
+  ref,
+) async {
+  ref.watch(appInFrontProvider);
+  final platform = ref.watch(livePlatformProvider);
+  return switch (await platform.backgroundLimit()) {
+    BackgroundLimit.none => BackgroundLimit.none,
+    BackgroundLimit.rare =>
+      await platform.isBatteryExempt()
+          ? BackgroundLimit.none
+          : BackgroundLimit.rare,
+    BackgroundLimit.restricted => BackgroundLimit.restricted,
+  };
+});
 
 /// The real thing: a method channel the Android activity answers.
 class SystemLivePlatform implements LivePlatform {
@@ -137,6 +184,12 @@ class SystemLivePlatform implements LivePlatform {
 
   @override
   Future<bool> openAppSettings() => _ask('openAppSettings', false);
+
+  @override
+  Future<BackgroundLimit> backgroundLimit() async =>
+      BackgroundLimit.fromPlatform(
+        await _ask<String?>('backgroundLimit', null),
+      );
 }
 
 /// A system without Live: nothing runs, nothing is wanted, nothing is
@@ -174,6 +227,11 @@ class NoLivePlatform implements LivePlatform {
 
   @override
   Future<String> manufacturer() async => '';
+
+  /// iOS gives no reading of it: the settings say only what it promises,
+  /// in the line under the cadence.
+  @override
+  Future<BackgroundLimit> backgroundLimit() async => BackgroundLimit.none;
 
   @override
   Future<bool> openAppSettings() async {

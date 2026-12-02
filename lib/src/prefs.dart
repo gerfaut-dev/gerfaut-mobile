@@ -14,6 +14,10 @@ abstract final class Pref {
   static const theme = 'mobile.theme';
   static const notifyDetails = 'notify.details';
   static const background = 'notify.background';
+
+  /// When the background check last looked, in Unix seconds. Written by
+  /// that check alone, never shown as a choice.
+  static const lastCheck = 'notify.last_check';
   static const onboardingSeen = 'onboarding.seen';
   static const widgetBalances = 'widgets.balances';
 
@@ -73,6 +77,14 @@ abstract final class AppPref {
     encode: _cadenceStored,
   );
 
+  /// When the background check last looked; none when nothing, or
+  /// nothing readable, is stored, as on a vault from before it was kept.
+  static const lastCheck = VaultPref<DateTime?>(
+    Pref.lastCheck,
+    decode: _moment,
+    encode: _momentStored,
+  );
+
   /// Only an explicit "1" counts as seen: an unreadable preference
   /// shows the tour again rather than swallowing it.
   static const onboardingSeen = VaultPref<bool>(
@@ -115,6 +127,14 @@ abstract final class AppPref {
   static BackgroundCheck _cadence(String? stored) =>
       BackgroundCheck.fromStored(stored) ?? BackgroundCheck.off;
   static String _cadenceStored(BackgroundCheck check) => check.stored;
+  static DateTime? _moment(String? stored) {
+    final seconds = int.tryParse(stored ?? '');
+    if (seconds == null || seconds <= 0) return null;
+    return DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+  }
+
+  static String _momentStored(DateTime? at) =>
+      at == null ? '' : '${at.millisecondsSinceEpoch ~/ 1000}';
 }
 
 /// The preferences of this app alone that a background isolate acts
@@ -125,6 +145,8 @@ extension type const AppPrefs(Map<String, String> raw) {
   bool get notifyDetails => AppPref.notifyDetails.read(raw);
 
   BackgroundCheck get background => AppPref.background.read(raw);
+
+  DateTime? get lastCheck => AppPref.lastCheck.read(raw);
 
   bool get widgetBalances => AppPref.widgetBalances.read(raw);
 }

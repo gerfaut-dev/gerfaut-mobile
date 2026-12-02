@@ -7,7 +7,9 @@ import '../../src/live.dart';
 import '../../src/lock.dart';
 import '../../src/models.dart';
 import '../../src/notifications.dart';
+import '../../src/format.dart';
 import '../../src/platform_features.dart';
+import '../../src/state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/facts.dart';
@@ -36,6 +38,37 @@ class NotificationsSection extends ConsumerWidget {
       return;
     }
     await ref.read(backgroundCheckProvider.notifier).set(check);
+  }
+
+  /// Turns the notice on or off. On while nothing looks in the
+  /// background, it would only ever speak with the app open: the choice
+  /// of how to look is put at once, and closing the sheet keeps Off.
+  Future<void> _turnNotices(
+    BuildContext context,
+    WidgetRef ref,
+    bool on,
+  ) async {
+    await ref.read(notifyNewTxProvider.notifier).set(on);
+    if (!on || !context.mounted) return;
+    if (!ref.read(notifyNewTxProvider)) return;
+    if (ref.read(backgroundCheckProvider) != BackgroundCheck.off) return;
+    final features = ref.read(platformFeaturesProvider);
+    final picked = await showGerfautChoiceSheet<BackgroundCheck>(
+      context: context,
+      heading: 'Check while Gerfaut is closed?',
+      message:
+          'With Off, Gerfaut only tells you about a transaction while it '
+          'is open.',
+      value: BackgroundCheck.off,
+      items: [
+        for (final check in startingChecks(features))
+          backgroundCheckItem(check),
+      ],
+    );
+    if (picked == null || picked == BackgroundCheck.off || !context.mounted) {
+      return;
+    }
+    await _choose(context, ref, picked);
   }
 
   /// Gerfaut's page in the system settings, where its notifications
@@ -81,7 +114,7 @@ class NotificationsSection extends ConsumerWidget {
           value: on && !disguised,
           onChanged: disguised
               ? null
-              : (next) => ref.read(notifyNewTxProvider.notifier).set(next),
+              : (next) => _turnNotices(context, ref, next),
         ),
         if (refused && !disguised) ...[
           const SizedBox(height: GerfautSpacing.sm),
@@ -125,21 +158,21 @@ class NotificationsSection extends ConsumerWidget {
           value: cadence,
           items: [
             for (final check in BackgroundCheck.offeredOn(features))
-              GerfautSelectItem(
-                value: check,
-                title: check.label,
-                subtitle: switch (check) {
-                  BackgroundCheck.live =>
-                    'A connection kept open, told within seconds',
-                  BackgroundCheck.off => 'Only while Gerfaut is open',
-                  _ => null,
-                },
-                // Nothing to schedule while nothing would be said.
-                enabled: on,
-              ),
+              // Nothing to schedule while nothing would be said.
+              backgroundCheckItem(check, enabled: on),
           ],
           onChanged: disguised ? null : (check) => _choose(context, ref, check),
         ),
+        // When the check last looked, and what holds it back: the
+        // reason a notice comes late, said where the cadence is chosen.
+        if (on &&
+            cadence.seconds > 0 &&
+            cadence != BackgroundCheck.live &&
+            !disguised &&
+            !refused) ...[
+          const SizedBox(height: GerfautSpacing.sm),
+          const BackgroundCheckStatus(),
+        ],
         // While the notices are blocked, Live waits for them: the line
         // above says why, and a status would only say it is stopped.
         if (on &&
@@ -171,6 +204,124 @@ class NotificationsSection extends ConsumerWidget {
     );
   }
 }
+
+/// One cadence as the settings list it, in the field's menu and in the
+/// choice put when the notice goes on.
+GerfautSelectItem<BackgroundCheck> backgroundCheckItem(
+  BackgroundCheck check, {
+  bool enabled = true,
+}) => GerfautSelectItem(
+  value: check,
+  title: check.label,
+  subtitle: switch (check) {
+    BackgroundCheck.live => 'A connection kept open, told within seconds',
+    BackgroundCheck.off => 'Only while Gerfaut is open',
+    _ => null,
+  },
+  enabled: enabled,
+);
+
+/// The choice put when the notice goes on with nothing looking in the
+/// background: Live where the phone has it, a check every quarter hour,
+/// or Off as it stands. The longer cadences stay in the field.
+List<BackgroundCheck> startingChecks(PlatformFeatures features) => [
+  for (final check in const [
+    BackgroundCheck.live,
+    BackgroundCheck.quarterHour,
+    BackgroundCheck.off,
+  ])
+    if (check.on(features) == check) check,
+];
+
+/// Under a periodic cadence: when the background check last looked, and,
+/// in amber with the way out, when Android holds it back.
+class BackgroundCheckStatus extends ConsumerWidget {
+  const BackgroundCheckStatus({super.key});
+
+  /// The way out Android leaves: its own battery question for an app it
+  /// runs rarely, the app's page in the system settings for a restricted
+  /// one. Away and back, the reading follows by itself.
+  Future<void> _fix(WidgetRef ref, BackgroundLimit held) async {
+    if (held == BackgroundLimit.rare) {
+      await ref.read(liveProvider.notifier).requestBatteryExemption();
+    } else {
+      final platform = ref.read(livePlatformProvider);
+      await ref
+          .read(lockProvider.notifier)
+          .excursion(
+            platform.openAppSettings,
+            shown: (opened) => opened,
+            leavesApp: true,
+          );
+    }
+    ref.invalidate(backgroundHeldProvider);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    ref.watch(relativeClockProvider);
+    // Nothing drawn until the vault answers: a line that would only say
+    // "no check yet" for a frame is a line that lies.
+    final last = ref.watch(lastBackgroundCheckProvider);
+    final held =
+        ref.watch(backgroundHeldProvider).value ?? BackgroundLimit.none;
+    final heldText = heldLine(held);
+    final muted = tokens.bodySmall.copyWith(color: tokens.textMuted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (last.hasValue)
+          Semantics(
+            liveRegion: true,
+            child: Row(
+              children: [
+                Icon(LucideIcons.history, size: 16, color: tokens.textMuted),
+                const SizedBox(width: GerfautSpacing.sm),
+                Expanded(child: Text(lastCheckLine(last.value), style: muted)),
+              ],
+            ),
+          ),
+        if (heldText != null) ...[
+          const SizedBox(height: GerfautSpacing.xs),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  heldText,
+                  style: tokens.bodySmall.copyWith(color: tokens.pending),
+                ),
+              ),
+              const SizedBox(width: GerfautSpacing.sm),
+              PrimaryButton(
+                label: held == BackgroundLimit.rare ? 'Fix' : 'Open app info',
+                onPressed: () => _fix(ref, held),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// When the background check last looked, in the words of the sync
+/// lines.
+String lastCheckLine(DateTime? at, {DateTime? now}) => at == null
+    ? 'No background check yet'
+    : 'Last background check: '
+          '${relativeTime(at.millisecondsSinceEpoch ~/ 1000, now: now)}';
+
+/// What Android's hold on the app means for the checks; null when it
+/// holds nothing back.
+String? heldLine(BackgroundLimit held) => switch (held) {
+  BackgroundLimit.none => null,
+  BackgroundLimit.rare =>
+    'Android rarely runs background checks for apps you seldom open.',
+  BackgroundLimit.restricted =>
+    'Battery use is restricted for Gerfaut, so background checks may not '
+        'run at all.',
+};
 
 /// Why the notification settings are greyed while the app is disguised.
 const String disguisedNotificationsHint =
