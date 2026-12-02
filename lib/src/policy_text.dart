@@ -259,14 +259,25 @@ String policyDigest(PolicySnapshot snapshot) {
         SpendableNow() =>
           '$name ${branch.role == BranchRole.primary ? 'now' : 'open'}',
         LockedBranch(:final until) => _lockedDigest(name, branch, until),
-        PerCoinBranch(:final next, :final unlocked, :final waiting) =>
+        PerCoinBranch(
+          :final next,
+          :final unlocked,
+          :final waiting,
+          :final locked,
+        ) =>
           next != null
               ? _inDuration(name, next)
               : unlocked > 0
               ? '$name ${branch.role == BranchRole.primary ? 'now' : 'open'}'
               : waiting > 0
               ? '$name waiting for a block'
-              : name,
+              : branch.role != BranchRole.primary
+              ? name
+              // "Spendable" alone would say coins can move: only an
+              // unlocked one says that.
+              : locked > 0
+              ? '$name locked'
+              : 'No coins yet',
         NoCoinsBranch() => switch (_lockDuration(branch)) {
           final int seconds => '$name after ${formatDuration(seconds)}',
           null => 'No coins yet',

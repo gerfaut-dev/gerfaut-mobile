@@ -392,6 +392,42 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a folded box takes the accent only when all it folds is '
+      'the wallet\'s', (tester) async {
+    useWidth(tester, 411);
+    Future<Color?> foldedFill({required bool allMine}) async {
+      await tester.pumpWidget(
+        diagramApp(
+          inputs: [
+            for (var i = 0; i < 12; i++)
+              TxBranch(
+                role: allMine || i == 6
+                    ? TxBranchRole.walletInput
+                    : TxBranchRole.externalInput,
+                label: '$_prev:$i',
+                sats: 1000,
+                mine: allMine || i == 6,
+              ),
+          ],
+          outputs: _sendOutputs,
+          feeSats: 1000,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final box = tester.widget<Container>(boxOfRole(LucideIcons.ellipsis));
+      return (box.decoration! as BoxDecoration).color;
+    }
+
+    final tokens = GerfautTokens.light;
+    // One coin of the wallet among strangers' does not make the rest
+    // the wallet's.
+    expect(await foldedFill(allMine: false), tokens.surface);
+    expect(
+      await foldedFill(allMine: true),
+      tokens.primary.withValues(alpha: 0.04),
+    );
+  });
+
   testWidgets('both sides fold, and each names the side it stands for', (
     tester,
   ) async {

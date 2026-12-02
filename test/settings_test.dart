@@ -1962,6 +1962,52 @@ void main() {
       );
     }
 
+    testWidgets('an Esplora in plain HTTP is said in the clear before Save', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = ownEsplora('http://192.168.1.20:3002/api');
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+
+      expect(bridge.savedBackends, isEmpty);
+      expect(find.text(inTheClear), findsOneWidget);
+    });
+
+    for (final (host, said) in [
+      ('node.local', true),
+      ('abcdef.onion', false),
+      ('ABCDEF.ONION.', false),
+    ]) {
+      testWidgets(
+        'an Electrum at $host with TLS off is ${said ? '' : 'not '}said '
+        'to be in the clear before Save',
+        (tester) async {
+          useTallSurface(tester);
+          final bridge = FakeBridge(
+            settings: Settings(
+              preferences: kPreferences,
+              activeNetwork: Network.mainnet,
+              backends: {
+                Network.mainnet: CustomElectrum(url: 'tcp://$host:50001'),
+              },
+              appPrefs: const {},
+              electrumCerts: const {},
+            ),
+          );
+          await tester.pumpWidget(
+            settingsApp(bridge, section: SettingsSection.network),
+          );
+          await tester.pumpAndSettle();
+
+          expect(bridge.savedBackends, isEmpty);
+          expect(find.text(inTheClear), said ? findsOneWidget : findsNothing);
+        },
+      );
+    }
+
     testWidgets('a server that does not answer is saved anyway', (
       tester,
     ) async {

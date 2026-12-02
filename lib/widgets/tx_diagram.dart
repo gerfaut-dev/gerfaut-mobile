@@ -310,7 +310,8 @@ List<TxBranch> _fold(
       role: TxBranchRole.folded,
       label: '+${rest.length} more $side',
       sats: total,
-      mine: rest.any((branch) => branch.mine),
+      // Tinted as yours only when every branch it folds is.
+      mine: rest.every((branch) => branch.mine),
     ),
   ];
 }

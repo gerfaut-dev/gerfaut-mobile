@@ -104,12 +104,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On the balance widget, a wallet that syncs for the first time shows the dash too, and the total adds up the other wallets. When every wallet is in its first sync, the total is a dash as well, and the balance and network widgets say "Syncing…" where they said "Not synced yet".
 - On a transaction's page and in the Broadcast preview, an OP_RETURN message too long for its row is cut in the middle, so both of its ends show. It used to lose its end behind "…".
 - An OP_RETURN message cut on an emoji keeps the emoji whole. It used to show a broken character.
+- On the Policy page, a primary path says "Spendable" only once one of its coins is unlocked.
+- In a transaction's diagram, a box that folds several outputs is marked as yours only when every output in it is.
+- When the lock comes down again while your PIN or password is being checked, the lock screen asks again without saying it was wrong.
 - In the dark theme, the square behind the icon of an OP_RETURN output, on a transaction's page and in the Broadcast preview, has a faint amber tint, as on the desktop app. It used to take the colour of the card and disappear into it.
 - In the dark theme, a confirmation such as "Copied" shows in a dark box with light text and a thin edge, as on the desktop app. It used to be a light box.
 
 ### Security
 
-- Another app can no longer hand Gerfaut arguments when it opens it. A release build drops the extras of the intent that starts it, and its main screen is reached only through the launcher icons.
+- Another app can no longer hand Gerfaut arguments when it opens it. A release build drops the extras of the intent that starts it, and its main screen is reached only through the launcher icons. Gerfaut now also drops the address and the action such an intent carries, in every build: it opens as from its icon.
+- The home-screen widgets take updates from the system only. Other apps can no longer reach them.
+- With an app lock, Gerfaut's window is hidden from screenshots and the recent apps from its very first frame. It used to show until the vault was read.
+- When Gerfaut cannot tell whether the calculator disguise is on, it acts as if it is, and background notifications stay quiet.
+- In Settings › Network, "No TLS" shows under the form as soon as it describes a server without TLS, before you save it.
 - A transfer from one phone to another no longer copies Gerfaut's data. Android 12 and later make that copy even with backups turned off, so every data domain is now excluded from it, the vault included.
 - An Esplora server on plain `http://`, other than a `.onion` one, now carries the same "in the clear" warning as an Electrum server without TLS: what Gerfaut asks it and what it answers travel unencrypted.
 - A release build no longer writes debug messages to the system log.
