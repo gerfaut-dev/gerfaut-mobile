@@ -11,14 +11,11 @@ import '../src/policy_text.dart';
 import '../src/sentence.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
-import '../widgets/address_chip.dart';
 import '../widgets/amounts.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/count_badge.dart';
 import '../widgets/empty_state.dart';
-import '../widgets/fitted_text.dart';
-import '../widgets/icon_chip.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/mask_unsaved_notice.dart';
 import '../widgets/motion.dart';
@@ -32,6 +29,7 @@ import 'export.dart';
 import 'policy.dart';
 import 'receive.dart';
 import 'tx_detail.dart';
+import 'wallet_rows.dart';
 import '../widgets/toast.dart';
 import '../widgets/readable_width.dart';
 import '../widgets/dialog.dart';
@@ -767,12 +765,12 @@ class _TxList extends ConsumerWidget {
       storage: 'transactions',
       rows: SliverList.separated(
         itemCount: sorted.length + (truncated ? 1 : 0),
-        // The hairline starts where a row's text does, past the chip: a
+        // The hairline starts just past the chip, under the glyph: a
         // rule from edge to edge under every row boxed each one in.
         separatorBuilder: (_, _) => Divider(
           height: 1,
           thickness: 1,
-          indent: GerfautSpacing.md + IconChip.side + GerfautSpacing.sm,
+          indent: TxRow.separatorStart,
           color: tokens.border,
         ),
         itemBuilder: (context, index) {
@@ -811,67 +809,16 @@ class _TxList extends ConsumerWidget {
             );
           }
           final tx = sorted[index];
-          final incoming = tx.netSats >= 0;
-          final pending = !tx.status.confirmed;
-          return InkWell(
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => TxDetailScreen(
-                    walletId: walletId,
-                    txid: tx.txid,
-                    network: network,
-                  ),
+          return TxRow(
+            tx: tx,
+            network: network,
+            onOpen: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => TxDetailScreen(
+                  walletId: walletId,
+                  txid: tx.txid,
+                  network: network,
                 ),
-              );
-            },
-            child: Container(
-              constraints: const BoxConstraints(minHeight: GerfautTouch.target),
-              padding: const EdgeInsets.symmetric(
-                horizontal: GerfautSpacing.md,
-                vertical: GerfautSpacing.sm,
-              ),
-              child: Row(
-                children: [
-                  IconChip(
-                    icon: incoming
-                        ? LucideIcons.arrowDownLeft
-                        : LucideIcons.arrowUpRight,
-                    ink: incoming && !pending
-                        ? tokens.confirmed
-                        : tokens.textMuted,
-                    fill: incoming && !pending
-                        ? tokens.confirmedChip
-                        : tokens.surfaceSunken,
-                    // Said out loud, since the word is not written any
-                    // more: the arrow, the sign and the colour say it
-                    // on screen, and this says it to a screen reader.
-                    semanticLabel: incoming ? 'Received' : 'Sent',
-                  ),
-                  const SizedBox(width: GerfautSpacing.sm),
-                  // One line: the date reads in full, and the state is a
-                  // glyph rather than a pill. "Sent" and "Received" are
-                  // dropped on the phone, where the arrow, the sign and
-                  // the colour already carry the direction three times.
-                  Expanded(child: _TxWhen(tx: tx)),
-                  const SizedBox(width: GerfautSpacing.sm),
-                  StatusGlyph(
-                    status: tx.status,
-                    confirmations: tx.confirmations,
-                  ),
-                  const SizedBox(width: GerfautSpacing.sm),
-                  ListAmount(
-                    sats: tx.netSats,
-                    network: network,
-                    pending: pending,
-                  ),
-                  const SizedBox(width: 2),
-                  Icon(
-                    LucideIcons.chevronRight,
-                    size: 16,
-                    color: tokens.textMuted,
-                  ),
-                ],
               ),
             ),
           );
@@ -881,76 +828,7 @@ class _TxList extends ConsumerWidget {
   }
 }
 
-/// What names a transaction in its row: when it was mined, or its txid
-/// until it is. Neither is ever cut at the end. A date too long for the
-/// row — a narrow phone, a large text size — puts its hour on a second
-/// line, and a txid drops characters from its middle. Past that, what
-/// is left scales down.
-class _TxWhen extends StatelessWidget {
-  const _TxWhen({required this.tx});
-
-  final TxSummary tx;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    final scaler = MediaQuery.textScalerOf(context);
-    final timestamp = tx.status.confirmed ? tx.status.timestamp : null;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (timestamp == null) {
-          final style = tokens.data.copyWith(color: tokens.textMuted);
-          return FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              fitMiddle(
-                tx.txid,
-                constraints.maxWidth,
-                style,
-                scaler,
-                head: 8,
-                tail: 8,
-              ),
-              style: style,
-              maxLines: 1,
-              softWrap: false,
-            ),
-          );
-        }
-        final style = tokens.figureOf(size: 13);
-        final whole = formatTimestamp(timestamp);
-        if (fitsLine(whole, constraints.maxWidth, style, scaler)) {
-          return Text(whole, style: style, maxLines: 1, softWrap: false);
-        }
-        return FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                formatDate(timestamp),
-                style: style,
-                maxLines: 1,
-                softWrap: false,
-              ),
-              Text(
-                formatClock(timestamp),
-                style: style.copyWith(color: tokens.textMuted),
-                maxLines: 1,
-                softWrap: false,
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// UTXOs as dense rows: outpoint, address, status, value in sats.
+/// UTXOs as dense rows, one line each; a row opens the coin in full.
 class _UtxoList extends ConsumerWidget {
   const _UtxoList({
     required this.walletId,
@@ -1015,70 +893,11 @@ class _UtxoList extends ConsumerWidget {
         separatorBuilder: (_, _) => Divider(
           height: 1,
           thickness: 1,
-          indent: GerfautSpacing.md,
+          indent: UtxoRow.separatorStart,
           color: tokens.border,
         ),
-        itemBuilder: (context, index) {
-          final utxo = value[index];
-          return Container(
-            constraints: const BoxConstraints(minHeight: GerfautTouch.target),
-            padding: const EdgeInsets.symmetric(
-              horizontal: GerfautSpacing.md,
-              vertical: GerfautSpacing.sm,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AddressChip(
-                        value: utxo.outpoint,
-                        head: 8,
-                        tail: 6,
-                        kind: 'outpoint',
-                        // The start of the txid and the output: enough to
-                        // tell two coins apart by ear.
-                        spoken:
-                            '${utxo.txid.substring(0, 8)}, output ${utxo.vout}',
-                      ),
-                      // No gap: each chip's touch target reaches past what
-                      // is drawn, and the two meet without overlapping.
-                      if (utxo.address != null)
-                        AddressChip(value: utxo.address!, kind: 'address')
-                      else
-                        // A script with no address form: said, as on
-                        // desktop, rather than left as a gap.
-                        Semantics(
-                          container: true,
-                          label: 'No address',
-                          child: ExcludeSemantics(
-                            child: Text(
-                              'n/a',
-                              style: tokens.data.copyWith(
-                                fontSize: 12,
-                                color: tokens.textMuted,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: GerfautSpacing.sm),
-                // The state as a glyph, as on the transaction list: a pill
-                // on every row painted the whole list green and took the
-                // width the amount needs on a small phone.
-                StatusGlyph(
-                  status: utxo.status,
-                  confirmations: utxo.confirmations,
-                ),
-                const SizedBox(width: GerfautSpacing.sm),
-                StackedAmount(sats: utxo.valueSats, network: network),
-              ],
-            ),
-          );
-        },
+        itemBuilder: (context, index) =>
+            UtxoRow(walletId: walletId, utxo: value[index], network: network),
       ),
     );
   }
