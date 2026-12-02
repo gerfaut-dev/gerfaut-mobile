@@ -49,6 +49,10 @@ class LiveReceiver : BroadcastReceiver() {
         // phone every few minutes for days to be refused costs battery
         // and buys nothing. Opening the app starts Live again at once.
         if (!LiveService.start(app)) {
+            // Said once per run of refusals, at the first: from then on
+            // nothing Live would tell comes until the app is opened, and
+            // the user has to know to open it.
+            if (LiveService.refusals(app) == 0) LiveService.tellStopped(app)
             LiveService.armHeartbeat(app, LiveService.backOff(app))
         }
     }

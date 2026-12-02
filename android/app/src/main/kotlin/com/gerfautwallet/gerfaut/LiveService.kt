@@ -18,6 +18,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
@@ -83,8 +84,10 @@ class LiveService : Service() {
             shutdown()
             return START_NOT_STICKY
         }
-        // Started: the waits stretched by refusals go back to normal.
+        // Started: the waits stretched by refusals go back to normal,
+        // and the word that Live had stopped is no longer true.
         clearBackOff(this)
+        cancelStopped(this)
         if (leaving) {
             // Turned back on while the last stop is still saying what
             // its watch held: that stop ends this service in a moment,
@@ -482,6 +485,17 @@ class LiveService : Service() {
         private const val DART_ENTRY_POINT = "liveMain"
         private const val CHANNEL_ID = "live"
         private const val NOTIFICATION_ID = 0x4C495645
+
+        // "LIVS": the one notice that Live stopped, replaced, never
+        // stacked.
+        private const val STOPPED_NOTIFICATION_ID = 0x4C495653
+
+        // The channel of the transaction notices, which the Dart side
+        // creates under this id (notifications.dart).
+        private const val NOTICES_CHANNEL_ID = "transactions"
+        private const val TEXT_STOPPED =
+            "Android stopped Live and will not let it restart by itself. " +
+                "Open Gerfaut to start it again."
         private const val PREFS = "gerfaut.live"
         private const val PREF_WANTED = "wanted"
         private const val PREF_HELD = "held"
@@ -533,6 +547,64 @@ class LiveService : Service() {
             // that met it was the normal one.
             val doubled = HEARTBEAT_MS shl (refusals + 1).coerceAtMost(MAX_DOUBLINGS)
             return doubled.coerceAtMost(MAX_BACK_OFF_MS)
+        }
+
+        // How many starts Android refused in a row since the last one
+        // that went through.
+        fun refusals(context: Context): Int =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(PREF_REFUSALS, 0)
+
+        // Tells the user, once, that Android refused to bring Live back
+        // and that opening the app does. On the channel of the
+        // transaction notices, the one the user knows and tunes: the
+        // Live channel is silent by design. Says nothing of what is
+        // watched. A tap opens the app, which starts Live again.
+        fun tellStopped(context: Context) {
+            val notices = NotificationManagerCompat.from(context)
+            if (!notices.areNotificationsEnabled()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val manager = context.getSystemService(NotificationManager::class.java)
+                if (manager.getNotificationChannel(NOTICES_CHANNEL_ID) == null) {
+                    // The same channel the app creates, should it not
+                    // have yet: same id, name and importance.
+                    manager.createNotificationChannel(
+                        NotificationChannel(
+                            NOTICES_CHANNEL_ID,
+                            "Transactions",
+                            NotificationManager.IMPORTANCE_DEFAULT,
+                        ),
+                    )
+                }
+            }
+            val builder = NotificationCompat.Builder(context, NOTICES_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Live stopped")
+                .setContentText(TEXT_STOPPED)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(TEXT_STOPPED))
+                .setAutoCancel(true)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { open ->
+                open.setPackage(context.packageName)
+                builder.setContentIntent(
+                    PendingIntent.getActivity(
+                        context,
+                        3,
+                        open,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                )
+            }
+            try {
+                notices.notify(STOPPED_NOTIFICATION_ID, builder.build())
+            } catch (_: SecurityException) {
+                // The permission was taken back between the check and
+                // the post: nothing to say it with.
+            }
+        }
+
+        fun cancelStopped(context: Context) {
+            NotificationManagerCompat.from(context).cancel(STOPPED_NOTIFICATION_ID)
         }
 
         fun clearBackOff(context: Context) {
