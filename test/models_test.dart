@@ -379,6 +379,24 @@ void main() {
       );
     });
 
+    test('the rotation through Tor is read and written back', () {
+      final config = BackendConfig.fromJson({
+        'type': 'public_esplora',
+        'tor': true,
+      });
+      expect((config as PublicEsplora).tor, isTrue);
+      expect(config.server, isNull);
+      expect(
+        jsonEncode(config.toJson()),
+        '{"type":"public_esplora","tor":true}',
+      );
+      // Off is the absence of the key, as a vault from before carries it.
+      expect(
+        jsonEncode(const PublicEsplora().toJson()),
+        '{"type":"public_esplora"}',
+      );
+    });
+
     test('reads a public server entry', () {
       final server = PublicServer.fromJson(const {
         'id': 'electrum:electrum.diynodes.com',

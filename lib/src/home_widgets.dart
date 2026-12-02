@@ -739,7 +739,8 @@ final widgetFeedProvider = Provider<WidgetFeed>((ref) => WidgetFeed(ref));
 /// Whether the background refresh may ask for the price without Tor
 /// being started for it.
 ///
-/// With a .onion node the core sends the price through Tor, and nothing
+/// With a server reached through Tor (a .onion node, or Automatic
+/// through Tor) the core sends the price through Tor, and nothing
 /// at all while Tor cannot be had. Asked from here, that route would
 /// start the built-in client every quarter hour for one figure: a
 /// bootstrap of up to a minute and a half, on battery, behind the

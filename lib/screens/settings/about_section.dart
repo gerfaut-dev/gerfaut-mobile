@@ -61,8 +61,9 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
       setState(() => _updateResult = result);
     } on BridgeException catch (error) {
       if (!mounted) return;
-      // With a .onion node the request only ever leaves through Tor, and
-      // the core says so itself when Tor stood in the way.
+      // With a server reached through Tor the request only ever leaves
+      // through Tor, and the core says so itself when Tor stood in the
+      // way.
       setState(() => _updateFailed = error.kind != 'tor');
     } catch (_) {
       if (mounted) setState(() => _updateFailed = true);
@@ -194,8 +195,9 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
         Padding(
           padding: const EdgeInsets.only(bottom: GerfautSpacing.sm),
           child: Text(
-            'Tor could not be reached, so nothing was asked. Your node is '
-            'a .onion address, and this request only goes through Tor.',
+            'Tor could not be reached, so nothing was asked. Your server '
+            'is reached through Tor, and this request only goes through '
+            'Tor.',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
         ),
@@ -249,7 +251,8 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
         hint:
             'Asks gerfaut-wallet.com for the latest version at most once '
             'a day while Gerfaut is unlocked, and downloads nothing. '
-            'With a .onion node it goes through Tor or not at all, and '
+            'With a server reached through Tor it goes through Tor or not '
+            'at all, and '
             'never while the app is disguised.',
         value: automatic,
         onChanged: (on) => ref.read(updateProvider.notifier).setAutomatic(on),

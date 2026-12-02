@@ -1777,6 +1777,23 @@ void main() {
         find.textContaining('an operator already in the rotation'),
         findsOneWidget,
       );
+      expect(find.textContaining('.onion address'), findsNothing);
+    });
+
+    testWidgets('with Automatic through Tor, says it is the .onion address', (
+      tester,
+    ) async {
+      final bridge = _bridge(
+        prefs: onPrefs,
+        network: Network.mainnet,
+        backends: const {Network.mainnet: PublicEsplora(tor: true)},
+      );
+      await _open(tester, _settings(bridge, platform: FakeLivePlatform()));
+      await _pick(tester, 'Live');
+      expect(
+        find.textContaining('in the rotation, at its .onion address'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('another cadence turns Live off at once', (tester) async {
