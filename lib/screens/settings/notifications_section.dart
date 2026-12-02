@@ -317,7 +317,7 @@ String lastCheckLine(DateTime? at, {DateTime? now}) => at == null
 String? heldLine(BackgroundLimit held) => switch (held) {
   BackgroundLimit.none => null,
   BackgroundLimit.rare =>
-    'Android runs background checks rarely for apps you seldom open.',
+    'Android rarely runs background checks for apps you seldom open.',
   BackgroundLimit.restricted =>
     'Battery use is restricted for Gerfaut, so background checks may not '
         'run at all.',

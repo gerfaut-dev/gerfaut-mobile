@@ -281,7 +281,7 @@ void main() {
       final platform = FakeLivePlatform()..limit = BackgroundLimit.rare;
       await open(tester, platform: platform);
       const line =
-          'Android runs background checks rarely for apps you seldom open.';
+          'Android rarely runs background checks for apps you seldom open.';
       expect(find.text(line), findsOneWidget);
 
       await tester.tap(find.text('Fix'));
