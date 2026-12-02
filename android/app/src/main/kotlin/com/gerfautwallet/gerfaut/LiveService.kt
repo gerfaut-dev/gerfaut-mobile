@@ -662,7 +662,10 @@ class LiveService : Service() {
             leave(context)
         }
 
+        // Live turned off or held by the app: "Live stopped, open Gerfaut
+        // to start it again" would no longer be true.
         private fun leave(context: Context) {
+            cancelStopped(context)
             cancelHeartbeat(context)
             val running = instance ?: return
             running.quit(revert = false)
