@@ -13,6 +13,7 @@ import '../../widgets/buttons.dart';
 import '../../widgets/choice_group.dart';
 import '../../widgets/onion_icon.dart';
 import '../../widgets/section_card.dart';
+import '../../widgets/tor_pill.dart';
 
 /// Where Tor stands right now. Read on demand: nothing is probed or
 /// started until the screen asks.
@@ -23,18 +24,19 @@ final torStatusProvider = FutureProvider.autoDispose<TorStatus>((ref) {
 });
 
 /// The price takes the route of the syncs, as the update check does:
-/// the core sends it through Tor as soon as a node, on any network, is
-/// a .onion address, and not at all while Tor cannot be had.
+/// the core sends it through Tor as soon as a backend, on any network,
+/// goes through Tor (a .onion address, or Automatic through Tor), and
+/// not at all while Tor cannot be had.
 const String priceRoute =
-    'When one of your nodes is a .onion address, the price goes through '
-    'Tor too, or is not fetched while Tor is out of reach.';
+    'When any of your servers is reached through Tor, the price goes '
+    'through Tor too, or is not fetched while Tor is out of reach.';
 
 /// How far the built-in client has started, in the desktop app's words
 /// and in steps of ten.
 String torStartingLine(int percent) =>
     'Starting the built-in Tor… ${percent.clamp(0, 100) ~/ 10 * 10}%';
 
-/// The settings card for how `.onion` backends reach Tor.
+/// The settings card for how the backends that go through Tor reach it.
 class TorSection extends ConsumerStatefulWidget {
   const TorSection({super.key});
 
@@ -46,6 +48,10 @@ class _TorSectionState extends ConsumerState<TorSection> {
   bool _connecting = false;
   String? _error;
   TorRoute? _route;
+
+  /// Whether [_error] is the failure of the last test, which the core
+  /// words a little differently from the transport's.
+  bool _testFailed = false;
 
   /// Reads the status again every second while a connection is tried,
   /// as the desktop app does: a first start of the built-in client then
@@ -62,6 +68,7 @@ class _TorSectionState extends ConsumerState<TorSection> {
     setState(() {
       _error = null;
       _route = null;
+      _testFailed = false;
     });
     final settings = ref.read(settingsProvider).value;
     try {
@@ -71,10 +78,9 @@ class _TorSectionState extends ConsumerState<TorSection> {
             TorSettings(mode: mode, socksProxy: settings?.tor.socksProxy),
           );
       if (!mounted) return;
+      // The home pill and this card read the transport again with the
+      // settings, under the new mode, at once.
       ref.invalidate(settingsProvider);
-      // The home pill says what the transport does under the new mode
-      // at once, as the desktop's row does.
-      ref.invalidate(torActivityProvider);
     } on BridgeException catch (error) {
       if (mounted) setState(() => _error = sentence(error.message));
     }
@@ -85,6 +91,7 @@ class _TorSectionState extends ConsumerState<TorSection> {
       _connecting = true;
       _error = null;
       _route = null;
+      _testFailed = false;
     });
     _polling?.cancel();
     _polling = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -94,7 +101,12 @@ class _TorSectionState extends ConsumerState<TorSection> {
       final route = await ref.read(bridgeProvider).torConnect();
       if (mounted) setState(() => _route = route);
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _error = sentence(error.message));
+      if (mounted) {
+        setState(() {
+          _error = sentence(error.message);
+          _testFailed = true;
+        });
+      }
     } finally {
       _polling?.cancel();
       _polling = null;
@@ -115,11 +127,38 @@ class _TorSectionState extends ConsumerState<TorSection> {
     final status = ref.watch(torStatusProvider).value;
     if (tor == null) return const SizedBox.shrink();
     final embedded = status?.embeddedAvailable ?? false;
+    final activity = ref.watch(torActivityProvider).value;
+    // The built-in client starting: during a test, as the status read
+    // every second counts it; otherwise as the transport counts it, read
+    // every second while it connects. The status alone is read when the
+    // screen opens, and a count taken then would stay on screen.
+    final startingPercent = _connecting
+        ? (status != null && status.running && !status.bootstrapped
+              ? status.bootstrapPercent
+              : null)
+        : switch (activity) {
+            TorConnecting(:final percent) => percent,
+            _ => null,
+          };
+    // What the connections do now, as the home pill says it: from the
+    // transport, never from a client that runs or a test that went
+    // through. A built-in Tor still up after the backend left it says
+    // nothing of where the syncs go. Left out only where a line below
+    // already says it: the start being counted, or the failure of the
+    // test just run.
+    final said = switch (activity) {
+      TorConnecting() => startingPercent != null,
+      TorFailed() => _testFailed,
+      _ => false,
+    };
+    final now = activity == null || said ? null : torActivityDetail(activity);
     // With a Tor of its own, the line under the choice says which one
     // each mode uses: the intro does not say it a second time.
     final intro = embedded
-        ? 'An address ending in .onion goes through Tor.'
-        : 'An address ending in .onion goes through Tor. This build has no '
+        ? 'A .onion address goes through Tor, and so do the public '
+              'servers with Through Tor on.'
+        : 'A .onion address goes through Tor, and so do the public '
+              'servers with Through Tor on. This build has no '
               'Tor of its own: choose System below, with a Tor app such as '
               'Orbot running on this device.';
 
@@ -177,16 +216,18 @@ class _TorSectionState extends ConsumerState<TorSection> {
             'Only the built-in Tor. The first connection takes a little '
                 'longer while it starts.',
         }, style: tokens.bodySmall.copyWith(color: tokens.textMuted)),
-        if (status != null && status.running) ...[
+        if (now != null) ...[
+          const SizedBox(height: GerfautSpacing.sm),
+          Text(now, style: tokens.bodySmall.copyWith(color: tokens.textMuted)),
+        ],
+        if (startingPercent != null) ...[
           const SizedBox(height: GerfautSpacing.sm),
           // A live region, read out in steps of ten: one fed every
           // second would have TalkBack say every step of the way.
           Semantics(
-            liveRegion: !status.bootstrapped,
+            liveRegion: true,
             child: Text(
-              status.bootstrapped
-                  ? 'Running through the ${status.via?.label ?? 'Tor'}.'
-                  : torStartingLine(status.bootstrapPercent),
+              torStartingLine(startingPercent),
               style: tokens.bodySmall.copyWith(color: tokens.textMuted),
             ),
           ),

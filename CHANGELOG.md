@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Under Check for transactions, a line says when the background check last ran, such as "Last background check: 12 min ago". When Android holds the checks back, because you seldom open Gerfaut or its battery use is restricted, an amber line says so, with a button that leads to the fix.
 - On Android, when the system stops Live and refuses to start it again, one notification says so. Opening Gerfaut starts Live again.
 - Tapping a transaction notification opens the wallet it names, on its Transactions tab. When Gerfaut is locked, the wallet opens once you unlock it.
+- In Settings › Network, a "Through Tor" switch under the Public API server picker, shown while "Automatic" is chosen and off by default. On, Gerfaut reaches the same public servers at their .onion addresses for syncs, Live watch, the price and update checks, and nothing goes out while Tor is out of reach. A named server stays in the clear and hides the switch.
 - A Copy diagnostics button in Settings › About, beside Report a problem, opens a short text to paste into a bug report: the app and core versions, the system, the language, the network, the kind of server, where Tor stands, the script type and sync state of each wallet, and the codes of the last errors. It names no wallet, key, address, amount or server. You read it whole before you copy it, and nothing is sent or written to a file. The button stays after the beta.
 - The home screen shows what all the wallets of the network hold together, under "All wallets", above the cards, with its fiat value when that is on. A coin that two wallets watch counts once. It is hidden with the balances, shows a dash until a wallet has synced, and says how many wallets have not synced yet. The balance widget shows the same total.
 - A Tor pill next to the logo on the home screen says whether connections go through Tor right now: "Tor on", "Tor 40%" while it connects, "Tor failed", "Tor not started", or "Tor off" when the server is reached directly. It reads what the connection does, not the setting, and a tap opens Settings › Network.
@@ -73,6 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - When the background check finds a transaction while Gerfaut sits in the background, the transaction and the new balance are on screen as soon as you come back. They used to show only after a sync from the app, by hand or 10 minutes later, and that sync sent no notification because the check had already told you.
+- The Tor card in Settings › Network says whether your connections go through Tor right now, in the words the home screen's Tor pill reads out, such as "Connections go through the built-in Tor." or "Your server is reached directly, without Tor." It used to say "Running through the built-in Tor." whenever the built-in Tor was up, even once the server in use no longer went through Tor, such as after you turned "Through Tor" off. The card and the pill read it again as soon as a setting is saved, and a count of Tor starting no longer stays on screen once Tor is up.
 - After a restore, a payment to an address handed out on the other device, or a little past it, shows at the first sync. A rescan reads those addresses too. Before, the payment only showed at the next sync.
 - Over Electrum, a watched address now fails to sync when its server lists the transaction that paid a coin you spent, then refuses to send it. Before, the spend showed as a payment received for its change.
 - Over Electrum, a server that answers out of order and refuses one request no longer fails the sync with "unexpected response". The transaction it will not prove shows as unconfirmed.
@@ -108,12 +110,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On the balance widget, a wallet that syncs for the first time shows the dash too, and the total adds up the other wallets. When every wallet is in its first sync, the total is a dash as well, and the balance and network widgets say "Syncing…" where they said "Not synced yet".
 - On a transaction's page and in the Broadcast preview, an OP_RETURN message too long for its row is cut in the middle, so both of its ends show. It used to lose its end behind "…".
 - An OP_RETURN message cut on an emoji keeps the emoji whole. It used to show a broken character.
+- On the Policy page, a primary path says "Spendable" only once one of its coins is unlocked.
+- In a transaction's diagram, a box that folds several outputs is marked as yours only when every output in it is.
+- When the lock comes down again while your PIN or password is being checked, the lock screen asks again without saying it was wrong.
 - In the dark theme, the square behind the icon of an OP_RETURN output, on a transaction's page and in the Broadcast preview, has a faint amber tint, as on the desktop app. It used to take the colour of the card and disappear into it.
 - In the dark theme, a confirmation such as "Copied" shows in a dark box with light text and a thin edge, as on the desktop app. It used to be a light box.
 
 ### Security
 
-- Another app can no longer hand Gerfaut arguments when it opens it. A release build drops the extras of the intent that starts it, and its main screen is reached only through the launcher icons.
+- Another app can no longer hand Gerfaut arguments when it opens it. A release build drops the extras of the intent that starts it, and its main screen is reached only through the launcher icons. Gerfaut now also drops the address and the action such an intent carries, in every build: it opens as from its icon.
+- The home-screen widgets take updates from the system only. Other apps can no longer reach them.
+- With an app lock, Gerfaut's window is hidden from screenshots and the recent apps from its very first frame. It used to show until the vault was read.
+- When Gerfaut cannot tell whether the calculator disguise is on, it acts as if it is, and background notifications stay quiet.
+- In Settings › Network, "No TLS" shows under the form as soon as it describes a server without TLS, before you save it.
 - A transfer from one phone to another no longer copies Gerfaut's data. Android 12 and later make that copy even with backups turned off, so every data domain is now excluded from it, the vault included.
 - An Esplora server on plain `http://`, other than a `.onion` one, now carries the same "in the clear" warning as an Electrum server without TLS: what Gerfaut asks it and what it answers travel unencrypted.
 - A release build no longer writes debug messages to the system log.

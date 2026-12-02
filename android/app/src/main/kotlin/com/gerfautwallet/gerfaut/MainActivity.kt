@@ -79,23 +79,41 @@ class MainActivity : FlutterFragmentActivity() {
     // keeps every extra: the Flutter tool hands its flags to the app
     // that way, and such a build never leaves a developer's machine.
     //
-    // The clip data goes in every build: the plugin reads a reply typed
-    // in a notice from it, Gerfaut asks for none, and a forged one
-    // crashes the plugin's reading. [restored]: the activity is made
+    // The data, the clip data and the selector go in every build, and
+    // the action becomes a plain launch unless it is a tap's. Gerfaut is
+    // opened from a launcher entry, the Live notification, a widget or
+    // one of its own notifications, and reads nothing but the entry it
+    // came through (the component, kept) and a tap's wallet: the intent
+    // becomes one of those before the embedding or a plugin reads it,
+    // whatever another app put in it. The plugin reads a reply typed in
+    // a notice from the clip data, Gerfaut asks for none, and a forged
+    // one crashes the plugin's reading. [restored]: the activity is made
     // anew, its tap served already (see NotificationTap.kept).
     private fun dropExtras(intent: Intent, restored: Boolean = false) {
         intent.clipData = null
         intent.selector = null
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) return
+        intent.data = null
+        val replayed = restored ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            if (intent.action != NotificationTap.ACTION || replayed) {
+                intent.action = Intent.ACTION_MAIN
+            }
+            return
+        }
         val wallet = NotificationTap.kept(
             intent.action,
-            replayed = restored ||
-                intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0,
+            replayed = replayed,
             bytes = { parcelledSize(intent) },
             payload = { intent.getStringExtra(NotificationTap.PAYLOAD) },
         )
         intent.replaceExtras(null as Bundle?)
-        if (wallet != null) intent.putExtra(NotificationTap.PAYLOAD, wallet)
+        if (wallet == null) {
+            intent.action = Intent.ACTION_MAIN
+        } else {
+            intent.action = NotificationTap.ACTION
+            intent.putExtra(NotificationTap.PAYLOAD, wallet)
+        }
     }
 
     // The weight of the intent's extras, written out as they came:
@@ -233,6 +251,10 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         dropExtras(intent, restored = savedInstanceState != null)
+        // Secure from the window's first frame: the Dart side only
+        // knows whether a lock exists once the vault is read, and takes
+        // the flag off then when nothing calls for it.
+        setSecure(true)
         super.onCreate(savedInstanceState)
         // Another app's window drawn over this one could hide what a
         // button does and let the tap through to it. From Android 12 the
@@ -513,8 +535,9 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // FLAG_SECURE blanks this window in screenshots, in screen
-    // recordings and in the task switcher's thumbnail. The Dart side
-    // sets it only while an app lock exists: the thumbnail is taken
+    // recordings and in the task switcher's thumbnail. Every window
+    // starts with it; the Dart side keeps it only while an app lock
+    // exists: the thumbnail is taken
     // before the lock screen draws, so the lock alone leaves a balance
     // readable there; without a lock the user keeps the right to
     // capture their own screen.

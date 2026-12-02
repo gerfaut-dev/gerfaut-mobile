@@ -91,6 +91,12 @@ final torActivityProvider = FutureProvider.autoDispose<TorActivity>((
   ref,
 ) async {
   final bridge = ref.watch(bridgeProvider);
+  // Read again at once after any write of the settings, a backend saved
+  // without Tor or another network among them: the next tick would come
+  // within seconds, and those seconds would say Tor of syncs that
+  // already go out without it. Once per write: the settings are kept
+  // while they are read again.
+  ref.watch(settingsProvider.select((settings) => settings.value));
   TorActivity? activity;
   try {
     return activity = await bridge.torActivity();
