@@ -1962,6 +1962,52 @@ void main() {
       );
     }
 
+    testWidgets('an Esplora in plain HTTP is said in the clear before Save', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = ownEsplora('http://192.168.1.20:3002/api');
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+
+      expect(bridge.savedBackends, isEmpty);
+      expect(find.text(inTheClear), findsOneWidget);
+    });
+
+    for (final (host, said) in [
+      ('node.local', true),
+      ('abcdef.onion', false),
+      ('ABCDEF.ONION.', false),
+    ]) {
+      testWidgets(
+        'an Electrum at $host with TLS off is ${said ? '' : 'not '}said '
+        'to be in the clear before Save',
+        (tester) async {
+          useTallSurface(tester);
+          final bridge = FakeBridge(
+            settings: Settings(
+              preferences: kPreferences,
+              activeNetwork: Network.mainnet,
+              backends: {
+                Network.mainnet: CustomElectrum(url: 'tcp://$host:50001'),
+              },
+              appPrefs: const {},
+              electrumCerts: const {},
+            ),
+          );
+          await tester.pumpWidget(
+            settingsApp(bridge, section: SettingsSection.network),
+          );
+          await tester.pumpAndSettle();
+
+          expect(bridge.savedBackends, isEmpty);
+          expect(find.text(inTheClear), said ? findsOneWidget : findsNothing);
+        },
+      );
+    }
+
     testWidgets('a server that does not answer is saved anyway', (
       tester,
     ) async {
@@ -2754,6 +2800,202 @@ void main() {
     });
   });
 
+  group('Automatic through Tor', () {
+    FakeBridge withBackend(BackendConfig config) {
+      return FakeBridge(
+        settings: Settings(
+          preferences: kPreferences,
+          activeNetwork: Network.mainnet,
+          backends: {Network.mainnet: config},
+          appPrefs: const {},
+        ),
+      );
+    }
+
+    final Finder torSwitch = find.descendant(
+      of: find.widgetWithText(SettingSwitch, 'Through Tor'),
+      matching: find.byType(GerfautSwitch),
+    );
+
+    bool torOn(WidgetTester tester) =>
+        tester.widget<GerfautSwitch>(torSwitch).value;
+
+    Future<void> open(WidgetTester tester, FakeBridge bridge) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pickServer(WidgetTester tester, String label) async {
+      await tester.tap(find.byType(GerfautSelect<String?>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> save(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Save backend'));
+      await tester.tap(find.text('Save backend'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('off by default; turned on, the save carries it', (
+      tester,
+    ) async {
+      final bridge = FakeBridge();
+      await open(tester, bridge);
+
+      expect(torOn(tester), isFalse);
+      expect(find.text(throughTorHint), findsOneWidget);
+      // Only the save writes it: the switch is the form's.
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      expect(torOn(tester), isTrue);
+      expect(bridge.savedBackends, isEmpty);
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+        'tor': true,
+      });
+    });
+
+    testWidgets('turned off, the save drops the field', (tester) async {
+      final bridge = withBackend(const PublicEsplora(tor: true));
+      await open(tester, bridge);
+
+      expect(torOn(tester), isTrue);
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+      });
+    });
+
+    /// The built-in Tor stays up once started, after the backend has
+    /// left it for the clear. The card says where the syncs go, from
+    /// the transport, as soon as the save lands: the person must not
+    /// read Tor while they go out without it.
+    testWidgets('turned off, the Tor card says at once that the server '
+        'is reached without Tor', (tester) async {
+      final bridge = withBackend(const PublicEsplora(tor: true))
+        ..torActivityAnswer = const TorOn(TorVia.embedded)
+        ..onTorStatus = (tor) => TorStatus(
+          mode: tor.mode,
+          socksProxy: '127.0.0.1:9050',
+          via: TorVia.embedded,
+          socks: null,
+          running: true,
+          bootstrapped: true,
+          bootstrapPercent: 100,
+          error: null,
+          embeddedAvailable: true,
+        );
+      bridge.onSetBackend = (_, config) {
+        if (config case PublicEsplora(tor: false)) {
+          bridge.torActivityAnswer = const TorOff();
+        }
+      };
+      await open(tester, bridge);
+      expect(
+        find.text('Connections go through the built-in Tor.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      await save(tester);
+
+      expect(
+        find.text('Your server is reached directly, without Tor.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('through the built-in Tor'), findsNothing);
+    });
+
+    testWidgets('a save that changes something else keeps it on', (
+      tester,
+    ) async {
+      final bridge = withBackend(const PublicEsplora(tor: true));
+      await open(tester, bridge);
+
+      // Another source, then back: the form is rebuilt, the switch
+      // with it.
+      await tester.tap(find.text('My own Esplora'));
+      await tester.pumpAndSettle();
+      expect(find.text('Through Tor'), findsNothing);
+      await tester.tap(find.text('Public API'));
+      await tester.pumpAndSettle();
+      // A named server hides it; Automatic shows it as it was saved.
+      await pickServer(tester, 'blockstream.info');
+      expect(find.text('Through Tor'), findsNothing);
+      await pickServer(tester, 'Automatic');
+      expect(torOn(tester), isTrue);
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+        'tor': true,
+      });
+    });
+
+    testWidgets('a named server is saved without it', (tester) async {
+      final bridge = withBackend(const PublicEsplora(tor: true));
+      await open(tester, bridge);
+
+      await pickServer(tester, 'blockstream.info');
+      expect(find.text('Through Tor'), findsNothing);
+      expect(find.text(throughTorHint), findsNothing);
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+        'server': 'blockstream.info',
+      });
+    });
+
+    testWidgets('read as one switch, with its line and its state', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await open(tester, withBackend(const PublicEsplora(tor: true)));
+
+      final node = tester.getSemantics(
+        find.widgetWithText(SettingSwitch, 'Through Tor'),
+      );
+      expect(node.label, contains('Through Tor'));
+      expect(node.label, contains(throughTorHint));
+      expect(node.flagsCollection.isToggled, Tristate.isTrue);
+      handle.dispose();
+    });
+
+    testWidgets("the core's refusal is said under the button", (tester) async {
+      final bridge = FakeBridge()
+        ..onSetBackend = (_, _) => throw coreFailure(
+          'invalid_input',
+          'regtest has no public server reached through Tor',
+        );
+      await open(tester, bridge);
+
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      await save(tester);
+
+      expect(
+        find.text('Regtest has no public server reached through Tor.'),
+        findsOneWidget,
+      );
+      expect(find.text('Setting saved'), findsNothing);
+      expect(bridge.savedBackends, isEmpty);
+      // The switch keeps what was asked, to be turned off or tried again.
+      expect(torOn(tester), isTrue);
+    });
+  });
+
   group('the Tor card', () {
     FakeBridge withTor(TorMode mode) {
       return FakeBridge(
@@ -2936,6 +3178,71 @@ void main() {
       expect(find.text('Reached through the built-in Tor.'), findsOneWidget);
     });
 
+    /// The status is read when the screen opens; a sync may finish
+    /// starting Tor after that. The count it read then is not left on
+    /// screen under a line that says Tor is up.
+    testWidgets('a start counted when the screen opened is not left '
+        'under Tor at work', (tester) async {
+      useTallSurface(tester);
+      final bridge = withTor(TorMode.auto)
+        ..torActivityAnswer = const TorOn(TorVia.embedded)
+        ..onTorStatus = (tor) => TorStatus(
+          mode: tor.mode,
+          socksProxy: '127.0.0.1:9050',
+          via: TorVia.embedded,
+          socks: null,
+          running: true,
+          bootstrapped: false,
+          bootstrapPercent: 40,
+          error: null,
+          embeddedAvailable: true,
+        );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Connections go through the built-in Tor.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Starting the built-in Tor'), findsNothing);
+    });
+
+    /// The test's failure comes with the core's prefix, the
+    /// transport's without: the same failure is said once.
+    testWidgets('a failed test is said once', (tester) async {
+      useTallSurface(tester);
+      final bridge = withTor(TorMode.system)
+        ..torActivityAnswer = const TorFailed(
+          'no Tor proxy answers at 127.0.0.1:9050',
+        )
+        ..onTorConnect = () => throw const BridgeException(
+          'tor',
+          'tor: no Tor proxy answers at 127.0.0.1:9050',
+        );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No Tor proxy answers at 127.0.0.1:9050.'),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(find.text('Test the connection'));
+      await tester.tap(find.text('Test the connection'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Tor: no Tor proxy answers at 127.0.0.1:9050.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('No Tor proxy answers at 127.0.0.1:9050.'),
+        findsNothing,
+      );
+    });
+
     testWidgets('a build without its own Tor says what to choose', (
       tester,
     ) async {
@@ -2962,10 +3269,11 @@ void main() {
       // follows the node through Tor, as the update check does.
       expect(
         find.text(
-          'An address ending in .onion goes through Tor. This build has no '
+          'A .onion address goes through Tor, and so do the public '
+          'servers with Through Tor on. This build has no '
           'Tor of its own: choose System below, with a Tor app such as '
-          'Orbot running on this device. When one of your nodes is a '
-          '.onion address, the price goes through Tor too, or is not '
+          'Orbot running on this device. When any of your servers is '
+          'reached through Tor, the price goes through Tor too, or is not '
           'fetched while Tor is out of reach.',
         ),
         findsOneWidget,

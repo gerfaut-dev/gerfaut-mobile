@@ -6,8 +6,8 @@
 // most once a day, never within a day of the first session, and a day
 // Tor is needed and not running does not count), which release is
 // worth announcing (never a pre-release) and which one the user closed.
-// The request takes the route the syncs take: with a .onion node
-// configured it goes through Tor, and with Tor out of reach it does not
+// The request takes the route the syncs take: with a server reached
+// through Tor it goes through Tor, and with Tor out of reach it does not
 // go at all. The check of a session never starts the built-in Tor for
 // itself, as the price widget does not: it
 // waits for the one a sync or Live brought up, and the next return to

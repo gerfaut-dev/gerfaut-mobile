@@ -21,6 +21,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -585,17 +586,32 @@ class LockController extends Notifier<LockState> {
   /// screen draws, so the lock alone would leave a balance readable
   /// there. Disguised and locked, what shows is the calculator, and a
   /// blank card titled "Calculator" in the switcher would say the app
-  /// has something to hide: that face is left plain. The wallet is
-  /// still never photographed, since it only ever shows unlocked, and
-  /// the flag is back before it draws. Without a lock nothing is
-  /// hidden, and screenshots stay possible.
+  /// has something to hide: that face is left plain, once the
+  /// calculator has drawn its first frame, so what the window showed
+  /// before it is never captured. The wallet is still never
+  /// photographed, since it only ever shows unlocked, and the flag is
+  /// back before it draws. Without a lock nothing is hidden, and
+  /// screenshots stay possible.
+  ///
+  /// The platform opens every window secure; the first reading of the
+  /// settings always answers it, as nothing has been asked before.
   void _guardWindow() {
     if (!state.loaded) return;
     final disguised = ref.read(disguiseProvider).disguised;
     final secure = state.lock != null && !(disguised && state.locked);
     if (secure == _secure) return;
     _secure = secure;
-    unawaited(ref.read(windowGuardProvider).setSecure(secure));
+    final guard = ref.read(windowGuardProvider);
+    if (secure || state.lock == null) {
+      unawaited(guard.setSecure(secure));
+      return;
+    }
+    final scheduler = SchedulerBinding.instance;
+    scheduler.addPostFrameCallback((_) {
+      // Secured again before the calculator drew: it stays so.
+      if (_secure == false) unawaited(guard.setSecure(false));
+    });
+    scheduler.ensureVisualUpdate();
   }
 
   /// Tries the secret. The verdict carries the delay the core imposes
@@ -605,9 +621,7 @@ class LockController extends Notifier<LockState> {
     final verdict = await ref.read(bridgeProvider).verifyAppLock(secret);
     // The lock came down again while the secret was checked: the
     // screen says nothing opened, and asks again.
-    if (asked != _epoch) {
-      return const LockVerdict(unlocked: false, failures: 0, retryAfterSecs: 0);
-    }
+    if (asked != _epoch) return LockVerdict.stale;
     if (verdict.unlocked) {
       state = state.copyWith(locked: false);
       _guardWindow();

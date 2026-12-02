@@ -727,7 +727,7 @@ class TxExtras {
       weightWu: json['weight_wu'] as int? ?? 0,
       version: json['version'] as int? ?? 0,
       locktime: json['locktime'] as int? ?? 0,
-      rbfSignaled: json['rbf_signaled'] as bool? ?? false,
+      rbfSignaled: json['rbf_signaled'] as bool,
       segwit: json['segwit'] as bool? ?? false,
       taproot: json['taproot'] as bool? ?? false,
       isCoinbase: json['is_coinbase'] as bool? ?? false,
@@ -1832,7 +1832,10 @@ sealed class BackendConfig {
 
   factory BackendConfig.fromJson(Map<String, dynamic> json) {
     return switch (json['type'] as String) {
-      'public_esplora' => PublicEsplora(server: json['server'] as String?),
+      'public_esplora' => PublicEsplora(
+        server: json['server'] as String?,
+        tor: json['tor'] as bool? ?? false,
+      ),
       'custom_esplora' => CustomEsplora(
         url: json['url'] as String,
         ownNode: json['own_node'] as bool? ?? false,
@@ -1852,17 +1855,26 @@ sealed class BackendConfig {
 /// the public Esplora instances are rotated through; with one, that
 /// server answers alone.
 class PublicEsplora extends BackendConfig {
-  const PublicEsplora({this.server});
+  const PublicEsplora({this.server, this.tor = false});
 
   /// Identifier of the chosen server, null for the automatic rotation.
   final String? server;
 
+  /// The automatic rotation goes to the same operators at their .onion
+  /// addresses, through Tor and never in the clear. The core refuses it
+  /// with a chosen [server].
+  ///
+  /// Sent back with every save: the core takes a config without it for
+  /// one where it is off.
+  final bool tor;
+
   @override
   Map<String, dynamic> toJson() => {
     'type': 'public_esplora',
-    // Omitted when unset, so an automatic configuration serializes
-    // exactly as every stored vault already carries it.
+    // Both omitted when unset, so an automatic configuration in the
+    // clear serializes exactly as every stored vault already carries it.
     if (server != null) 'server': server,
+    if (tor) 'tor': true,
   };
 }
 
@@ -2027,7 +2039,17 @@ class LockVerdict {
     required this.unlocked,
     required this.failures,
     required this.retryAfterSecs,
+    this.superseded = false,
   });
+
+  /// No answer to give: the lock came down again while the secret was
+  /// checked, so nothing opened, whether the secret was right or not.
+  static const LockVerdict stale = LockVerdict(
+    unlocked: false,
+    failures: 0,
+    retryAfterSecs: 0,
+    superseded: true,
+  );
 
   factory LockVerdict.fromJson(Map<String, dynamic> json) {
     return LockVerdict(
@@ -2044,6 +2066,10 @@ class LockVerdict {
 
   /// Seconds before the next attempt is looked at; zero when it can be.
   final int retryAfterSecs;
+
+  /// Set by the app, never by the core: see [stale]. The screen asks
+  /// again without calling the secret wrong.
+  final bool superseded;
 }
 
 /// One server's certificate, and the key an acceptance is recorded

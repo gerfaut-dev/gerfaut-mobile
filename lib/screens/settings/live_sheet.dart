@@ -144,13 +144,12 @@ class _LiveSheetState extends ConsumerState<LiveSheet> {
   List<Widget> _explain(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final settings = ref.watch(settingsProvider).value;
-    final automatic =
-        settings != null &&
-        settings.activeNetwork == Network.mainnet &&
-        switch (settings.backendFor(Network.mainnet)) {
-          PublicEsplora(:final server) => server == null,
-          _ => false,
-        };
+    final mainnet =
+        settings != null && settings.activeNetwork == Network.mainnet
+        ? settings.backendFor(Network.mainnet)
+        : null;
+    final automatic = mainnet is PublicEsplora && mainnet.server == null;
+    final overTor = automatic && mainnet.tor;
     return [
       Text('Live watch', style: tokens.h2),
       const SizedBox(height: GerfautSpacing.sm),
@@ -176,11 +175,13 @@ class _LiveSheetState extends ConsumerState<LiveSheet> {
             'where, and when. Nothing goes to Gerfaut.',
       ),
       if (automatic)
-        const _Fact(
+        _Fact(
           title: 'With the Automatic backend',
           body:
               'The live connection goes to an Electrum server of an '
-              'operator already in the rotation. No new party is involved.',
+              'operator already in the rotation'
+              '${overTor ? ', at its .onion address' : ''}. '
+              'No new party is involved.',
         ),
       const _Fact(
         title: 'What can stop it',

@@ -172,13 +172,15 @@
                 android:name="flutter_deeplinking_enabled"
                 android:value="false" />
         </activity-alias>
-        <!-- The three home-screen widgets. Exported, as the launcher
-             delivers APPWIDGET_UPDATE from outside the app; the data
-             they draw is only what the app chose to publish for them. -->
+        <!-- The three home-screen widgets. Not exported: the system
+             server delivers APPWIDGET_UPDATE whatever the flag says,
+             and the app's own updates and taps are explicit intents of
+             this app, so no other app can reach them. The data they
+             draw is only what the app chose to publish for them. -->
         <receiver
             android:name=".PriceWidgetProvider"
             android:label="@string/widget_price_label"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -189,7 +191,7 @@
         <receiver
             android:name=".BalanceWidgetProvider"
             android:label="@string/widget_balance_label"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -200,7 +202,7 @@
         <receiver
             android:name=".NetworkWidgetProvider"
             android:label="@string/widget_network_label"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

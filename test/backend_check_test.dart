@@ -192,6 +192,28 @@ void main() {
     expect(find.text('Block 912 345 · through Tor · 14.2 s'), findsOneWidget);
   });
 
+  testWidgets('the rotation through Tor says the longer wait too', (
+    tester,
+  ) async {
+    final bridge = _pointedAt(const PublicEsplora(tor: true));
+    final gate = Completer<void>();
+    bridge.checkBackendGate = gate;
+    await _open(tester, bridge);
+    await tester.tap(find.text('Save backend'));
+    await tester.pump();
+    await tester.pump();
+
+    // No host on screen ends in .onion, yet every one it tries does.
+    expect(
+      find.text(
+        'Testing the connection through Tor. This can take a minute or two.',
+      ),
+      findsOneWidget,
+    );
+    gate.complete();
+    await tester.pumpAndSettle();
+  });
+
   group('a failure says what to do, in amber', () {
     for (final (what, backend, check, sentence) in [
       (
