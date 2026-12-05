@@ -31,7 +31,7 @@ import 'state.dart';
 /// releases with. The same as `version` in pubspec.yaml, which the
 /// build stamps on the APK: a test fails the moment the two part, so a
 /// release never announces itself to the people already running it.
-const String appVersion = '0.1.0';
+const String appVersion = '0.1.1';
 
 /// Where "View release" and "Get" go: the Android card of the download
 /// page of the site. The one place to change when the app is listed on a
