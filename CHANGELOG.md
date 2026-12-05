@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-06
+
 ### Added
 
 - When you turn on New transactions while Check for transactions is Off, Gerfaut asks right away how to check while it is closed: Live, Every 15 min or Off. With Off, it only tells you about a transaction while it is open.
