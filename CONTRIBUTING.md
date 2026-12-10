@@ -1,6 +1,6 @@
 # Contributing to Gerfaut
 
-Thank you for your interest in Gerfaut. The project is in early development and moving fast; expect significant changes until the first release.
+Thank you for your interest in Gerfaut. The project is in early development and moving fast; expect significant changes from one release to the next.
 
 ## Before you start
 
