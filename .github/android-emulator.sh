@@ -30,12 +30,10 @@ case "${1:-}" in
     image="${SYSTEM_IMAGE:?SYSTEM_IMAGE is not set}"
     tools="$sdk/cmdline-tools/latest/bin"
 
-    if [ ! -w /dev/kvm ]; then
-      echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
-        sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
-      sudo udevadm control --reload-rules
-      sudo udevadm trigger --name-match=kvm
-    fi
+    [ -e /dev/kvm ] || { echo "::error::no /dev/kvm on this machine: the emulator would crawl"; exit 1; }
+    # A runner's user is not in the kvm group; a udev rule would apply
+    # later than this check, the mode set here applies at once.
+    [ -w /dev/kvm ] || sudo chmod 0666 /dev/kvm
     [ -w /dev/kvm ] || { echo "::error::/dev/kvm is not writable: the emulator would crawl"; exit 1; }
 
     if [ ! -d "$sdk/${image//;//}" ]; then
