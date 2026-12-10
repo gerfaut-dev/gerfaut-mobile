@@ -25,8 +25,8 @@ mkdir -p "$ANDROID_AVD_HOME"
 avd_home="$ANDROID_AVD_HOME"
 port="${EMULATOR_PORT:-5554}"
 serial="emulator-$port"
-log="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/android-emulator.log"
-pidfile="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/android-emulator.pid"
+log="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/android-emulator-$port.log"
+pidfile="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/android-emulator-$port.pid"
 adb="$sdk/platform-tools/adb"
 
 case "${1:-}" in
@@ -36,8 +36,9 @@ case "${1:-}" in
 
     [ -e /dev/kvm ] || { echo "::error::no /dev/kvm on this machine: the emulator would crawl"; exit 1; }
     # A runner's user is not in the kvm group; a udev rule would apply
-    # later than this check, the mode set here applies at once.
-    [ -w /dev/kvm ] || sudo chmod 0666 /dev/kvm
+    # later than this check, the mode set here applies at once. Never a
+    # password prompt: where sudo asks for one, the check below fails.
+    [ -w /dev/kvm ] || sudo -n chmod 0666 /dev/kvm || true
     [ -w /dev/kvm ] || { echo "::error::/dev/kvm is not writable: the emulator would crawl"; exit 1; }
 
     if [ ! -d "$sdk/${image//;//}" ]; then

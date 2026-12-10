@@ -161,15 +161,19 @@ jobs:
           path: gerfaut-core
           persist-credentials: false
 
-      # The image under the runner's ANDROID_HOME. The AVD may be saved
-      # with a run's data in it: every boot wipes that data.
+      # The image under the runner's ANDROID_HOME, and the AVD without its
+      # disks, which every boot makes again from the image.
       - name: Cache the system image and the AVD
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             /usr/local/lib/android/sdk/system-images/android-36/google_apis/x86_64
             ~/.android/avd
-          key: avd-${{ runner.os }}-${{ env.SYSTEM_IMAGE }}-pixel_6
+            !~/.android/avd/*.avd/*.img
+            !~/.android/avd/*.avd/*.qcow2
+            !~/.android/avd/*.avd/*.lock
+            !~/.android/avd/*.avd/snapshots
+          key: avd-${{ runner.os }}-${{ env.SYSTEM_IMAGE }}-pixel_6-v2
 
       - uses: ./gerfaut-mobile/.github/actions/flutter
       - run: flutter pub get
