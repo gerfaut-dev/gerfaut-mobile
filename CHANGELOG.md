@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Removed
 
 - The iOS target, its CI jobs and the TestFlight workflow.
+- The additional app store permission of `APP_STORE_EXCEPTION.md`. The code is under the AGPL-3.0 alone; copies of earlier versions keep the permission they came with.
 
 ## [0.1.1] - 2026-12-06
 
@@ -27,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In "Add a wallet", a line under "Import a file" says which files it reads: a descriptor, extended public key or address in a .txt or .desc file, a wallet export in .json, or a BSMS record in .bsms.
 - On the Broadcast screen, a line under "Import a file" says which files it reads: a PSBT in .psbt, a signed transaction in .txn or .tx, or either one as text in .txt or .hex.
 - A wallet can wear the shape of a signing device: the icon sheet has a Devices section with 25 drawings, from sticks and small screens to cards, keypads and self-built boards, beside the seven symbols. The sheet scrolls when the icons do not fit.
+- An additional permission under section 7 of the AGPL-3.0, in `APP_STORE_EXCEPTION.md`, to distribute Gerfaut through app stores such as Apple's App Store and TestFlight, as long as the source stays available under the AGPL-3.0.
 - The home screen says when its wallets last synced, on a line above the list, such as "Synced 2 min ago · mempool.space". With several wallets, it dates the one synced longest ago. After 30 minutes the line turns amber behind a clock. After a failed sync it reads "Sync failed · last sync 2 min ago" at once. On a wallet's page, the line turns amber after 30 minutes too.
 - While Gerfaut is open on screen, it syncs your wallets again every 10 minutes. It used to sync once when it opened, then only when Live heard a transaction. A sync that fails is tried again 10 minutes later.
 - On a wallet's page, the wallet's icon sits next to its name. Tap the icon to choose another one, without going through the Wallets settings.

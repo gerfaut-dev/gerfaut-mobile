@@ -37,7 +37,7 @@ import 'package:gerfaut/theme/tokens.dart';
 import '../test/fakes.dart';
 
 // Any value turns the pictures on; bool.fromEnvironment reads only
-// "true", and CI passes 1.
+// "true", and 1 is the usual value.
 const bool _shots = String.fromEnvironment('GERFAUT_SHOTS') != '';
 
 /// A foldable's inner display: 2007 by 2853 pixels at 3 pixels a point.
