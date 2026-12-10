@@ -4272,6 +4272,7 @@ class PolicyBranch {
     required this.state,
     required this.spendableNow,
     required this.tone,
+    this.coins = const [],
   });
 
   factory PolicyBranch.fromJson(Map<String, dynamic> json) {
@@ -4289,6 +4290,11 @@ class PolicyBranch {
       state: BranchState.fromJson(json['state'] as Map<String, dynamic>),
       spendableNow: json['spendable_now'] as bool,
       tone: BranchTone.fromId(json['tone'] as String),
+      // Absent from a snapshot written before coins were read one by
+      // one: no coin then has a standing of its own.
+      coins: (json['coins'] as List? ?? const [])
+          .map((c) => CoinStanding.fromJson(c as Map<String, dynamic>))
+          .toList(),
     );
   }
 
@@ -4308,6 +4314,75 @@ class PolicyBranch {
   final List<PolicyTimelock> timelocks;
   final BranchState state;
   final bool spendableNow;
+
+  /// The colour [state] is shown in, the core's call.
+  final BranchTone tone;
+
+  /// Where each coin of the wallet stands on this branch, the reading
+  /// [state] sums up. Empty when the branch has no timelock, needs a
+  /// hash preimage, or the wallet holds no coin.
+  final List<CoinStanding> coins;
+
+  /// Where the coin [outpoint] (`txid:vout`) stands on this branch;
+  /// null when the branch reads no coin on its own, or not this one.
+  CoinStanding? coin(String outpoint) =>
+      coins.where((c) => c.outpoint == outpoint).firstOrNull;
+}
+
+/// Where one coin stands on one branch.
+sealed class CoinState {
+  const CoinState();
+
+  factory CoinState.fromJson(Map<String, dynamic> json) {
+    return switch (json['kind'] as String) {
+      'unlocked' => const UnlockedCoin(),
+      'waiting' => const WaitingCoin(),
+      // Every figure of the countdown is null before the first sync.
+      'locked' => LockedCoin(
+        until: Remaining.fromJson(json['until'] as Map<String, dynamic>),
+      ),
+      final other => throw FormatException('unknown coin state: $other'),
+    };
+  }
+}
+
+/// The branch can spend the coin now.
+class UnlockedCoin extends CoinState {
+  const UnlockedCoin();
+}
+
+/// The coin is not confirmed yet, or has no block time for a time
+/// lock: its count has not started.
+class WaitingCoin extends CoinState {
+  const WaitingCoin();
+}
+
+/// The branch can spend the coin once [until] has passed.
+class LockedCoin extends CoinState {
+  const LockedCoin({required this.until});
+
+  final Remaining until;
+}
+
+/// One coin as one branch sees it.
+class CoinStanding {
+  const CoinStanding({
+    required this.outpoint,
+    required this.state,
+    required this.tone,
+  });
+
+  factory CoinStanding.fromJson(Map<String, dynamic> json) {
+    return CoinStanding(
+      outpoint: json['outpoint'] as String,
+      state: CoinState.fromJson(json['state'] as Map<String, dynamic>),
+      tone: BranchTone.fromId(json['tone'] as String),
+    );
+  }
+
+  /// `txid:vout`, as the wallet's coins name it.
+  final String outpoint;
+  final CoinState state;
 
   /// The colour [state] is shown in, the core's call.
   final BranchTone tone;
