@@ -174,14 +174,6 @@ jobs:
         working-directory: gerfaut-mobile/rust
         run: cargo test
 
-      # Cargo only warns when a [patch] no longer matches what the
-      # dependencies ask for, and records it in Cargo.lock: the copy of
-      # sysinfo would stop applying once arti asks for another version,
-      # with every other step green.
-      - name: Check that every patch applies
-        working-directory: gerfaut-mobile/rust
-        run: if grep -n '^\[\[patch.unused\]\]' Cargo.lock; then exit 1; fi
-
   # The generated half of the bridge: rust/src/frb_generated.rs,
   # lib/src/rust/ and the Dart signatures in it are written by
   # flutter_rust_bridge_codegen from rust/src/api/, at the version

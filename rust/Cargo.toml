@@ -31,15 +31,6 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
 [lints.clippy]
 allow_attributes_without_reason = "warn"
 
-# Cargo only honours [patch] in the root manifest.
-[patch.crates-io]
-# sysinfo 0.38.4 as published, with one function kept off iOS, where
-# it does not compile (patches/sysinfo-0.38.4/src/unix/apple/process.rs,
-# the only change). arti's memory quota asks for 0.38; upstream fixed it
-# in 0.39.4. Every other target compiles the same code as before. Drop
-# this, and the folder, once arti asks for a sysinfo of 0.39.4 or later.
-sysinfo = { path = "patches/sysinfo-0.38.4" }
-
 [dev-dependencies]
 # To run the bridge's async functions in a test.
 tokio = { version = "1", features = ["macros", "rt"] }
