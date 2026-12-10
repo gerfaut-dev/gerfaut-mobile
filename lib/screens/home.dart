@@ -5,7 +5,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../src/format.dart';
 import '../src/live.dart';
 import '../src/models.dart';
-import '../src/platform_features.dart';
 import '../src/state.dart';
 import '../src/sync_refresh.dart';
 import '../theme/tokens.dart';
@@ -218,18 +217,17 @@ class HomeScreen extends ConsumerWidget {
               ),
               // A transaction belongs to the workspace network, not to
               // one wallet: broadcasting starts from here.
-              if (ref.watch(platformFeaturesProvider).broadcast)
-                OverflowMenuItem(
-                  icon: LucideIcons.radio,
-                  label: 'Broadcast',
-                  onSelected: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const BroadcastScreen(),
-                      ),
-                    );
-                  },
-                ),
+              OverflowMenuItem(
+                icon: LucideIcons.radio,
+                label: 'Broadcast',
+                onSelected: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const BroadcastScreen(),
+                    ),
+                  );
+                },
+              ),
               OverflowMenuItem(
                 icon: LucideIcons.settings,
                 label: 'Settings',

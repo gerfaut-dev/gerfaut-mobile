@@ -11,7 +11,6 @@ import 'package:gerfaut/src/background.dart';
 import 'package:gerfaut/src/live.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/notifications.dart';
-import 'package:gerfaut/src/platform_features.dart';
 import 'package:gerfaut/src/prefs.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
@@ -118,13 +117,13 @@ void main() {
       expect(bridge.appPrefs['notify.last_check'], stored);
     });
 
-    test('on iOS, when the open app had synced recently enough', () async {
+    test('runs every turn it is given, however recent the last sync', () async {
       final bridge = FakeBridge(
         wallets: [
           makeMeta(
             lastSync: SyncStamp(
-              at: at.millisecondsSinceEpoch ~/ 1000 - 120,
-              tipHeight: 1,
+              at: at.millisecondsSinceEpoch ~/ 1000 - 20 * 60,
+              tipHeight: 100,
               backend: 'mempool.space',
             ),
           ),
@@ -133,19 +132,11 @@ void main() {
           preferences: _noticeOn,
           activeNetwork: Network.mainnet,
           backends: const {},
-          appPrefs: {'notify.background': '900'},
+          appPrefs: {'notify.background': '3600'},
         ),
       );
-      await runBackgroundCheck(
-        bridge: bridge,
-        service: FakeNotifications(),
-        bootstrap: () async {},
-        isDisguised: () async => false,
-        features: PlatformFeatures.ios,
-        now: at,
-      );
-      expect(bridge.syncAllCalls, 0);
-      expect(bridge.appPrefs['notify.last_check'], stored);
+      await run(bridge);
+      expect(bridge.syncAllCalls, 1);
     });
 
     test('not when it had nothing to do', () async {

@@ -112,7 +112,7 @@ abstract final class GerfautMotion {
       CurvedAnimation(parent: parent, curve: ease, reverseCurve: ease.flipped);
 
   /// The one place that reads whether the device asks for less motion
-  /// (Android's "Remove animations", iOS's "Reduce motion"). Then nothing
+  /// (Android's "Remove animations"). Then nothing
   /// travels, nothing loops and a sequence jumps to its end; fades,
   /// colour changes and the press stay.
   static bool reduced(BuildContext context) =>
