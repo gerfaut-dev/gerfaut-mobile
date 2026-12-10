@@ -2,19 +2,15 @@
 // tests, drawn at the size of the device they run on. A screen that
 // overflows the window fails the test, as it does in a widget test.
 //
-//   flutter test integration_test/screens_test.dart -d <simulator id>
+//   flutter test integration_test/screens_test.dart -d <device id>
 //
-// Each screen is then drawn again at the size of the iPhone Duo's inner
-// display, upright and sideways, which the simulator cannot be told to
-// open to: the layout of a wide window is checked on every run.
+// Each screen is then drawn again at the size of a foldable's inner
+// display, upright and sideways: the layout of a wide window is checked
+// on every run.
 //
 // With `--dart-define=GERFAUT_SHOTS=1`, the pictures are kept in a
 // `shots` folder of the app's Documents: the app's own drawing of each
-// screen, as the device shows it and at the inner display's sizes. The
-// test also writes `<name>.ready` there and waits until something on
-// the host has written `<name>.done` beside it: CI's iPhone Duo job
-// answers with `xcrun simctl io <id> screenshot`, which keeps the status
-// bar, the camera and the safe areas the app really gets.
+// screen, as the device shows it and at the inner display's sizes.
 
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -44,8 +40,7 @@ import '../test/fakes.dart';
 // "true", and CI passes 1.
 const bool _shots = String.fromEnvironment('GERFAUT_SHOTS') != '';
 
-/// What the iPhone Duo simulator reports for its inner display:
-/// 2007 by 2853 pixels at 3 pixels a point.
+/// A foldable's inner display: 2007 by 2853 pixels at 3 pixels a point.
 const Size _inner = Size(669, 951);
 
 const Key _frame = Key('frame');
@@ -180,18 +175,9 @@ Future<void> _settle(WidgetTester tester, String name) async {
   );
   if (_shots) {
     await _save(tester, '$name-device');
-    final dir = await _shotsDir();
-    File('${dir.path}/$name.ready').writeAsStringSync('');
-    final done = File('${dir.path}/$name.done');
-    final end = DateTime.now().add(const Duration(seconds: 90));
-    while (!done.existsSync()) {
-      if (DateTime.now().isAfter(end)) fail('no picture of $name');
-      await tester.pump(const Duration(milliseconds: 250));
-    }
   }
 
-  // The inner display, upright then sideways. Its safe areas are not
-  // known without opening the simulator: none are drawn.
+  // The inner display, upright then sideways, with no safe areas drawn.
   addTearDown(tester.view.reset);
   for (final (pose, size) in [
     ('inner-upright', _inner),
