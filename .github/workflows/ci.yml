@@ -1,11 +1,12 @@
 name: CI
 
-# Flutter formatting, analysis and widget tests, the Rust crate's
-# formatting, Clippy pass and tests, the generated half of the bridge
-# written again and compared, and the checks of the signing script, on
-# every push to main, every pull request, and on demand (Actions, CI,
-# Run workflow); a pull request of documentation alone skips the
-# Flutter, Rust and bridge jobs (the `changes` job). All three need the
+# Flutter formatting, analysis and widget tests, the integration tests on
+# an Android emulator, the Rust crate's formatting, Clippy pass and
+# tests, the generated half of the bridge written again and compared, and
+# the checks of the signing script, on every push to main, every pull
+# request, and on demand (Actions, CI, Run workflow); a pull request of
+# documentation alone skips the Flutter, integration, Rust and bridge
+# jobs (the `changes` job). All of them need the
 # sibling gerfaut-core checkout, at the revision
 # reproducible/gerfaut-core.rev pins: the crate and the generator build
 # against it, the widget tests read its reference JSON
@@ -122,6 +123,74 @@ jobs:
         run: |
           flutter build apk --config-only
           cd android && ./gradlew :app:testDebugUnitTest
+
+  # The integration tests on an Android emulator, the only place they run:
+  # the real app, its Rust core built and loaded through the bridge, a
+  # vault created and its key kept by the Keystore (app_test.dart), then
+  # every main screen drawn at a phone's size and at a foldable's inner
+  # display (screens_test.dart). Neither reaches the network. One image,
+  # kept with its AVD in the Actions cache.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    env:
+      SYSTEM_IMAGE: system-images;android-36;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: gerfaut-mobile
+          persist-credentials: false
+
+      - name: Read the pinned gerfaut-core revision
+        id: core
+        run: echo "rev=$(cat gerfaut-mobile/reproducible/gerfaut-core.rev)" >> "$GITHUB_OUTPUT"
+
+      - name: Check the pinned revision is on gerfaut-core's main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REV: ${{ steps.core.outputs.rev }}
+        run: gerfaut-mobile/.github/core-on-main.sh "$REV"
+
+      # The crate the APK carries builds against it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gerfaut-dev/gerfaut-core
+          ref: ${{ steps.core.outputs.rev }}
+          path: gerfaut-core
+          persist-credentials: false
+
+      # The image under the runner's ANDROID_HOME. The AVD may be saved
+      # with a run's data in it: every boot wipes that data.
+      - name: Cache the system image and the AVD
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /usr/local/lib/android/sdk/system-images/android-36/google_apis/x86_64
+            ~/.android/avd
+          key: avd-${{ runner.os }}-${{ env.SYSTEM_IMAGE }}-pixel_6
+
+      - uses: ./gerfaut-mobile/.github/actions/flutter
+      - run: flutter pub get
+        working-directory: gerfaut-mobile
+
+      - name: Start the emulator
+        run: gerfaut-mobile/.github/android-emulator.sh start
+
+      # Both files in one run, in name order: app_test.dart first, as it
+      # expects the app's first launch. Two runs in a row would let the
+      # second read the first one's address of the app in the device log.
+      # It builds the debug APK, the Rust core with it; a test tool that
+      # never reaches the app would wait for ever, hence its own limit.
+      - name: Test on the emulator
+        timeout-minutes: 35
+        working-directory: gerfaut-mobile
+        run: flutter test integration_test -d emulator-5554
+
+      - name: Stop the emulator
+        if: always()
+        run: gerfaut-mobile/.github/android-emulator.sh stop
 
   rust:
     runs-on: ubuntu-latest
