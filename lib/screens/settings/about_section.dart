@@ -17,8 +17,7 @@ import 'diagnostics_dialog.dart';
 
 export '../../src/updates.dart' show appVersion;
 
-/// What Gerfaut sends and to whom, on the site. App Store Connect asks
-/// for the same address, and App Review for a link to it in the app.
+/// What Gerfaut sends and to whom, on the site.
 const String privacyPolicyUrl = 'https://gerfaut-wallet.com/privacy';
 
 /// The About card: the version, a release check on demand and the
