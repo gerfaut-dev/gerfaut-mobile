@@ -178,9 +178,10 @@ jobs:
       - name: Start the emulator
         run: gerfaut-mobile/.github/android-emulator.sh start
 
-      # Both files in one run, in name order: app_test.dart first, as it
-      # expects the app's first launch. Two runs in a row would let the
-      # second read the first one's address of the app in the device log.
+      # Both files in one run: two runs in a row would let the second read
+      # the first one's address of the app in the device log. app_test.dart
+      # expects the app's first launch, which screens_test.dart leaves
+      # intact: it draws made-up wallets and writes no vault.
       # It builds the debug APK, the Rust core with it; a test tool that
       # never reaches the app would wait for ever, hence its own limit.
       - name: Test on the emulator
