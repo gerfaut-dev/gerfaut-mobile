@@ -15,9 +15,13 @@
 set -euo pipefail
 sdk="${ANDROID_HOME:?ANDROID_HOME is not set}"
 avd=gerfaut-ci
-# avdmanager writes the AVD under ANDROID_USER_HOME, the emulator looks
-# for it in ANDROID_AVD_HOME: both are pointed at the same folder.
-export ANDROID_AVD_HOME="${ANDROID_USER_HOME:-$HOME/.android}/avd"
+# avdmanager writes the AVD under ANDROID_USER_HOME, or under
+# $XDG_CONFIG_HOME/.android when that is unset and ~/.android does not
+# exist yet, as on a fresh runner; the emulator looks for it in
+# ANDROID_AVD_HOME. Both are set, to the same folder.
+export ANDROID_USER_HOME="${ANDROID_USER_HOME:-$HOME/.android}"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 avd_home="$ANDROID_AVD_HOME"
 port="${EMULATOR_PORT:-5554}"
 serial="emulator-$port"
