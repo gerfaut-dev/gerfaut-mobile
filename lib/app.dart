@@ -18,7 +18,6 @@ import 'src/lock.dart';
 import 'src/models.dart';
 import 'src/notifications.dart';
 import 'src/onboarding.dart';
-import 'src/platform_features.dart';
 import 'src/screen_off.dart';
 import 'src/state.dart';
 import 'src/updates.dart';
@@ -391,11 +390,9 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
         if (wallet != null && mounted) _heardTap(wallet);
       }, onError: (Object _) {}),
     );
-    if (ref.read(platformFeaturesProvider).screenOffLocks) {
-      final screen = ref.read(screenOffWatchProvider);
-      screen.start(_screenOff);
-      _screen = screen;
-    }
+    final screen = ref.read(screenOffWatchProvider);
+    screen.start(_screenOff);
+    _screen = screen;
   }
 
   @override
@@ -602,15 +599,14 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
     splashColor: Colors.transparent,
     highlightColor: tokens.pressed,
     hoverColor: tokens.hovered,
-    // A page arrives in a quarter of a second. iOS keeps its own
-    // transition, which its back swipe is part of.
+    // A page arrives in a quarter of a second. macOS keeps its own
+    // transition.
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
         TargetPlatform.android: GerfautPageTransitionsBuilder(),
         TargetPlatform.fuchsia: GerfautPageTransitionsBuilder(),
         TargetPlatform.linux: GerfautPageTransitionsBuilder(),
         TargetPlatform.windows: GerfautPageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
       },
     ),
@@ -831,23 +827,12 @@ class _StartupErrorScreenState extends ConsumerState<_StartupErrorScreen> {
                     ),
                     const SizedBox(height: GerfautSpacing.sm),
                     Text(
-                      // Each system keeps the key its own way. A backup of
-                      // an iPhone restored on the same one brings the key
-                      // back: only another iPhone is without it.
-                      ref.watch(platformFeaturesProvider) !=
-                              PlatformFeatures.ios
-                          ? 'Android keeps that key in its secure storage, '
-                                'apart from the vault, and it does not travel: '
-                                'a phone restored from a backup, moved to a new '
-                                'device or reset comes back with the vault file '
-                                'and without the key. Nothing can open the vault '
-                                'without it.'
-                          : 'iOS keeps that key in the keychain of this '
-                                'iPhone, apart from the vault, and it does not '
-                                'travel: a backup restored on another iPhone, '
-                                'or an iPhone reset, comes back with the vault '
-                                'file and without the key. Nothing can open the '
-                                'vault without it.',
+                      'Android keeps that key in its secure storage, '
+                      'apart from the vault, and it does not travel: '
+                      'a phone restored from a backup, moved to a new '
+                      'device or reset comes back with the vault file '
+                      'and without the key. Nothing can open the vault '
+                      'without it.',
                       style: muted,
                     ),
                     const SizedBox(height: GerfautSpacing.sm),

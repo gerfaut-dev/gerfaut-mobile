@@ -6,7 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../src/bridge.dart';
 import '../../src/models.dart';
 import '../../src/onboarding.dart';
-import '../../src/platform_features.dart';
 import '../../src/updates.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
@@ -18,8 +17,7 @@ import 'diagnostics_dialog.dart';
 
 export '../../src/updates.dart' show appVersion;
 
-/// What Gerfaut sends and to whom, on the site. App Store Connect asks
-/// for the same address, and App Review for a link to it in the app.
+/// What Gerfaut sends and to whom, on the site.
 const String privacyPolicyUrl = 'https://gerfaut-wallet.com/privacy';
 
 /// The About card: the version, a release check on demand and the
@@ -83,7 +81,6 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
     final automatic = updates.automatic;
     final torDown = updates.status.torUnavailable;
     final beta = isBetaVersion(appVersion);
-    final releaseChecks = ref.watch(platformFeaturesProvider).releaseChecks;
     return SectionCard(
       icon: LucideIcons.info,
       title: 'About',
@@ -101,7 +98,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
                 label: 'Beta',
               ),
             Text(
-              'for ${ref.watch(platformFeaturesProvider).system}',
+              'for Android',
               style: tokens.bodySmall.copyWith(color: tokens.textMuted),
             ),
           ],
@@ -137,8 +134,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
             ),
           ],
         ),
-        if (releaseChecks)
-          ..._updateRows(tokens, result, newer, automatic, torDown),
+        ..._updateRows(tokens, result, newer, automatic, torDown),
         const SizedBox(height: GerfautSpacing.sm),
         // A Wrap: at a large text size the two buttons stack instead of
         // running past the card.

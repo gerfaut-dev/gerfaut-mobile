@@ -15,7 +15,6 @@ import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
-import 'package:gerfaut/src/platform_features.dart';
 import 'package:gerfaut/src/notifications.dart';
 import 'package:gerfaut/src/sentence.dart';
 import 'package:gerfaut/src/state.dart';
@@ -34,18 +33,12 @@ import 'fakes.dart';
 import 'menu.dart';
 
 /// The settings opened on [section], or on the root list of sections.
-Widget settingsApp(
-  FakeBridge bridge, {
-  SettingsSection? section,
-  PlatformFeatures? platform,
-}) {
+Widget settingsApp(FakeBridge bridge, {SettingsSection? section}) {
   return ProviderScope(
     retry: noRetry,
     overrides: [
       bridgeProvider.overrideWithValue(bridge),
       disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-      if (platform != null)
-        platformFeaturesProvider.overrideWithValue(platform),
     ],
     child: creditedApp(
       theme: themeFrom(GerfautTokens.light, Brightness.light),
@@ -3082,9 +3075,7 @@ void main() {
       expect(find.textContaining('pose as Tor'), findsNothing);
     });
 
-    testWidgets('the hint of Automatic follows the core, not the platform', (
-      tester,
-    ) async {
+    testWidgets('the hint of Automatic follows the core', (tester) async {
       useTallSurface(tester);
       const builtIn =
           'The built-in Tor. A Tor app on this device is used only when you '
@@ -3104,29 +3095,21 @@ void main() {
         systemSocksTrusted: trusted,
       );
 
-      // An iPhone whose core trusts no local port says what Android says.
+      // A core that trusts no local port says the built-in Tor.
       final phone = withTor(TorMode.auto)
         ..onTorStatus = (tor) => status(tor, trusted: false);
       await tester.pumpWidget(
-        settingsApp(
-          phone,
-          section: SettingsSection.network,
-          platform: PlatformFeatures.ios,
-        ),
+        settingsApp(phone, section: SettingsSection.network),
       );
       await tester.pumpAndSettle();
       expect(find.text(builtIn), findsOneWidget);
       expect(find.text(ifItAnswers), findsNothing);
 
-      // And an Android whose core did trust it would say the other.
+      // And one that did trust it says the other.
       final trusting = withTor(TorMode.auto)
         ..onTorStatus = (tor) => status(tor, trusted: true);
       await tester.pumpWidget(
-        settingsApp(
-          trusting,
-          section: SettingsSection.network,
-          platform: PlatformFeatures.android,
-        ),
+        settingsApp(trusting, section: SettingsSection.network),
       );
       await tester.pumpAndSettle();
       expect(find.text(ifItAnswers), findsOneWidget);

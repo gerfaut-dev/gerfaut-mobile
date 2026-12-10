@@ -5,7 +5,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../src/disguise.dart';
 import '../src/models.dart';
 import '../src/notifications.dart';
-import '../src/platform_features.dart';
 import '../src/state.dart';
 import '../src/updates.dart' show isBetaVersion;
 import '../theme/tokens.dart';
@@ -216,7 +215,6 @@ class SettingsSectionScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final features = ref.watch(platformFeaturesProvider);
     return Scaffold(
       appBar: GerfautAppBar.text(section.title),
       body: SafeArea(
@@ -234,9 +232,9 @@ class SettingsSectionScreen extends ConsumerWidget {
             // own scroll view, with the rows as a sliver of it.
             SettingsSection.wallets => const WalletsSection(),
             SettingsSection.security => _cards(const [SecuritySection()]),
-            SettingsSection.notifications => _cards([
-              const NotificationsSection(),
-              if (features.homeWidgets) const WidgetsSection(),
+            SettingsSection.notifications => _cards(const [
+              NotificationsSection(),
+              WidgetsSection(),
             ]),
             SettingsSection.backup => _cards(const [BackupSection()]),
             SettingsSection.about => _cards(const [AboutSection()]),

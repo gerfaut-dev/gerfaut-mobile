@@ -8,7 +8,6 @@ import '../../src/lock.dart';
 import '../../src/models.dart';
 import '../../src/notifications.dart';
 import '../../src/format.dart';
-import '../../src/platform_features.dart';
 import '../../src/state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
@@ -52,7 +51,6 @@ class NotificationsSection extends ConsumerWidget {
     if (!on || !context.mounted) return;
     if (!ref.read(notifyNewTxProvider)) return;
     if (ref.read(backgroundCheckProvider) != BackgroundCheck.off) return;
-    final features = ref.read(platformFeaturesProvider);
     final picked = await showGerfautChoiceSheet<BackgroundCheck>(
       context: context,
       heading: 'Check while Gerfaut is closed?',
@@ -60,10 +58,7 @@ class NotificationsSection extends ConsumerWidget {
           'With Off, Gerfaut only tells you about a transaction while it '
           'is open.',
       value: BackgroundCheck.off,
-      items: [
-        for (final check in startingChecks(features))
-          backgroundCheckItem(check),
-      ],
+      items: [for (final check in startingChecks) backgroundCheckItem(check)],
     );
     if (picked == null || picked == BackgroundCheck.off || !context.mounted) {
       return;
@@ -78,11 +73,7 @@ class NotificationsSection extends ConsumerWidget {
     final platform = ref.read(livePlatformProvider);
     await ref
         .read(lockProvider.notifier)
-        .excursion(
-          platform.openAppSettings,
-          shown: (opened) => opened,
-          leavesApp: true,
-        );
+        .excursion(platform.openAppSettings, shown: (opened) => opened);
   }
 
   @override
@@ -93,7 +84,6 @@ class NotificationsSection extends ConsumerWidget {
     final refused = ref.watch(notificationsRefusedProvider);
     final cadence = ref.watch(backgroundCheckProvider);
     final disguised = ref.watch(disguiseProvider).disguised;
-    final features = ref.watch(platformFeaturesProvider);
 
     return SectionCard(
       icon: LucideIcons.bell,
@@ -157,7 +147,7 @@ class NotificationsSection extends ConsumerWidget {
           label: 'Check for transactions',
           value: cadence,
           items: [
-            for (final check in BackgroundCheck.offeredOn(features))
+            for (final check in BackgroundCheck.values)
               // Nothing to schedule while nothing would be said.
               backgroundCheckItem(check, enabled: on),
           ],
@@ -188,16 +178,10 @@ class NotificationsSection extends ConsumerWidget {
               ? 'Live talks to your configured backend and to nothing '
                     'else. A check every 15 minutes stays scheduled under '
                     'it, for whenever Android stops Live.'
-              : features.checksKeepCadence
-              ? 'Syncs with your configured backend even when Gerfaut is '
+              : 'Syncs with your configured backend even when Gerfaut is '
                     'closed: the same servers, nothing else. Android checks '
                     'at most every 15 minutes and may delay it to save '
-                    'battery.'
-              : 'Syncs with your configured backend even when Gerfaut is '
-                    'closed: the same servers, nothing else. iOS decides '
-                    'when, never sooner than you choose here, and checks '
-                    'nothing once you swipe Gerfaut away in the app '
-                    'switcher.',
+                    'battery.',
           style: tokens.bodySmall.copyWith(color: tokens.textMuted),
         ),
       ],
@@ -222,15 +206,12 @@ GerfautSelectItem<BackgroundCheck> backgroundCheckItem(
 );
 
 /// The choice put when the notice goes on with nothing looking in the
-/// background: Live where the phone has it, a check every quarter hour,
-/// or Off as it stands. The longer cadences stay in the field.
-List<BackgroundCheck> startingChecks(PlatformFeatures features) => [
-  for (final check in const [
-    BackgroundCheck.live,
-    BackgroundCheck.quarterHour,
-    BackgroundCheck.off,
-  ])
-    if (check.on(features) == check) check,
+/// background: Live, a check every quarter hour, or Off as it stands.
+/// The longer cadences stay in the field.
+const List<BackgroundCheck> startingChecks = [
+  BackgroundCheck.live,
+  BackgroundCheck.quarterHour,
+  BackgroundCheck.off,
 ];
 
 /// Under a periodic cadence: when the background check last looked, and,
@@ -248,11 +229,7 @@ class BackgroundCheckStatus extends ConsumerWidget {
       final platform = ref.read(livePlatformProvider);
       await ref
           .read(lockProvider.notifier)
-          .excursion(
-            platform.openAppSettings,
-            shown: (opened) => opened,
-            leavesApp: true,
-          );
+          .excursion(platform.openAppSettings, shown: (opened) => opened);
     }
     ref.invalidate(backgroundHeldProvider);
   }

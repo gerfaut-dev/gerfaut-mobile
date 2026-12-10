@@ -122,7 +122,7 @@ class _Detail extends ConsumerWidget {
         _SectionRule(tokens: tokens),
         _IoList(
           title: 'Inputs',
-          ios: detail.inputs,
+          entries: detail.inputs,
           side: _IoSide.input,
           extras: extras,
           coinbaseValue: outputTotal,
@@ -133,7 +133,7 @@ class _Detail extends ConsumerWidget {
         const SizedBox(height: GerfautSpacing.lg),
         _IoList(
           title: 'Outputs',
-          ios: detail.outputs,
+          entries: detail.outputs,
           side: _IoSide.output,
           extras: extras,
           coinbaseValue: null,
@@ -829,7 +829,7 @@ enum _IoSide { input, output }
 class _IoList extends StatelessWidget {
   const _IoList({
     required this.title,
-    required this.ios,
+    required this.entries,
     required this.side,
     required this.extras,
     required this.coinbaseValue,
@@ -837,7 +837,7 @@ class _IoList extends StatelessWidget {
   });
 
   final String title;
-  final List<TxIo> ios;
+  final List<TxIo> entries;
   final _IoSide side;
   final TxExtras? extras;
 
@@ -853,15 +853,17 @@ class _IoList extends StatelessWidget {
       children: [
         IoListHeading(
           title: title,
-          count: ios.length,
+          count: entries.length,
           // A coinbase input spends nothing: what the side carries is
           // the sum of the outputs, the same figure its row states.
           totalSats: sideTotal(
-            ios.map((io) => io.valueSats ?? (coinbase ? coinbaseValue : null)),
+            entries.map(
+              (io) => io.valueSats ?? (coinbase ? coinbaseValue : null),
+            ),
           ),
         ),
         const SizedBox(height: GerfautSpacing.sm),
-        for (final (index, io) in ios.indexed) ...[
+        for (final (index, io) in entries.indexed) ...[
           if (index > 0) const SizedBox(height: GerfautSpacing.sm),
           _IoRow(
             io: io,

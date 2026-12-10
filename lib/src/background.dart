@@ -1,8 +1,6 @@
 // The background check: a sync the system runs while Gerfaut is closed,
 // so a transaction that lands overnight is told in the morning. Android
-// runs it at the cadence it is given. iOS runs it when it sees fit, a
-// quarter of an hour apart at the soonest and never once the app is
-// swiped away; the check keeps the cadence there itself.
+// runs it at the cadence it is given.
 //
 // It talks to the backend already configured for the workspace network
 // and to nothing else. There is no Gerfaut server in this path, and the
@@ -15,7 +13,6 @@ import 'disguise.dart';
 import 'home_widgets.dart';
 import 'models.dart';
 import 'notifications.dart';
-import 'platform_features.dart';
 import 'quiet_errors.dart';
 import 'vault_key.dart';
 import 'prefs.dart';
@@ -27,9 +24,8 @@ const String backgroundTaskName = 'gerfaut.check';
 /// Registers the periodic check at `seconds`, or cancels it at zero.
 ///
 /// Android never runs a periodic task more often than every fifteen
-/// minutes and delays it further to save battery; iOS takes no cadence
-/// at all (see [isCheckDue]). The settings say so rather than promise
-/// what the system does not honour.
+/// minutes and delays it further to save battery. The settings say so
+/// rather than promise what the system does not honour.
 Future<void> registerBackgroundCheck(int seconds) async {
   final manager = Workmanager();
   if (seconds <= 0) {
@@ -95,10 +91,8 @@ Future<bool> runBackgroundCheck({
   NotificationService? service,
   Future<void> Function() bootstrap = bootstrapGerfaut,
   Future<bool> Function() isDisguised = isDisguisedFromDisk,
-  PlatformFeatures? features,
   DateTime? now,
 }) async {
-  final system = features ?? PlatformFeatures.current;
   try {
     await bootstrap();
     final settings = await bridge.getSettings();
@@ -109,7 +103,7 @@ Future<bool> runBackgroundCheck({
     // Nothing is posted while disguised. The isolate has no channel to
     // the activity, so it reads the marker the activity keeps on disk.
     if (await isDisguised()) return true;
-    final cadence = AppPrefs(prefs).background.on(system);
+    final cadence = AppPrefs(prefs).background;
     // Under Live this task is the safety net, for when Android stopped
     // the service. While the watch runs it has everything covered, and
     // a full sync every quarter hour would only cost data and battery.
@@ -118,22 +112,9 @@ Future<bool> runBackgroundCheck({
         (await bridge.liveStatus()).state != WatchState.off) {
       return true;
     }
-    // A turn that finds the wallets synced recently enough still ran:
-    // the settings say so, or iOS would read as never checking.
-    if (!system.checksKeepCadence &&
-        !await isCheckDue(bridge, settings.activeNetwork, cadence, now: now)) {
-      await _stamp(bridge, now ?? DateTime.now());
-      return true;
-    }
-
-    // Past the system's budget, the turn is given up rather than taken
-    // from the app: what the sync found by then is in the vault, and
-    // said at the next turn or the next opening.
-    final sync = bridge.syncAll(settings.activeNetwork);
-    final budget = system.backgroundBudget;
     final SyncAllReport report;
     try {
-      report = budget == null ? await sync : await sync.timeout(budget);
+      report = await bridge.syncAll(settings.activeNetwork);
     } finally {
       // The settings say when the last check looked, and so whether
       // Android lets it run at all: a check that failed still ran.
@@ -166,31 +147,6 @@ Future<void> _stamp(GerfautBridge bridge, DateTime at) async {
   try {
     await bridge.setAppPref(Pref.lastCheck, AppPref.lastCheck.encode(at));
   } catch (_) {}
-}
-
-/// How much sooner than its cadence a turn still counts as due: a sync
-/// takes a moment, and the system's turn never lands on the second.
-const int _dueMargin = 60;
-
-/// Whether a turn the system chose on its own is due at [cadence]: a
-/// wallet of [network] last synced longer ago than that, or never did.
-/// The open app's syncs count, so a turn just after it is skipped. With
-/// no cadence, none is.
-Future<bool> isCheckDue(
-  GerfautBridge bridge,
-  Network network,
-  BackgroundCheck cadence, {
-  DateTime? now,
-}) async {
-  if (cadence.seconds <= 0) return false;
-  final at = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
-  for (final wallet in await bridge.listWallets(network)) {
-    final stamp = wallet.lastSync;
-    if (stamp == null || at - stamp.at >= cadence.seconds - _dueMargin) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /// Starts the scheduler. Called once from `main`, never from a test.
