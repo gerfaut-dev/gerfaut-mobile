@@ -507,10 +507,8 @@ class UtxoSheet extends ConsumerWidget {
             ),
             const SizedBox(height: GerfautSpacing.lg),
             if (delay != null)
-              field(
-                delay.branchLabel,
-                _CoinDelayLine(delay: delay, style: tokens.body),
-              ),
+              // Named as the menu entry whose digest it repeats.
+              field('Policy', _CoinDelayLine(delay: delay, style: tokens.body)),
             field(
               'Outpoint',
               identifier(

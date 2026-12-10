@@ -388,9 +388,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('the sheet names the path and gives the same delay', (
-      tester,
-    ) async {
+    testWidgets('the sheet gives the same delay under Policy', (tester) async {
       await _pump(tester, recoveryBridge());
       await _openTab(tester, 'UTXOs');
       await tester.tap(find.byType(UtxoRow).last);
@@ -398,7 +396,7 @@ void main() {
 
       final sheet = find.byType(UtxoSheet);
       expect(
-        find.descendant(of: sheet, matching: find.text('Recovery')),
+        find.descendant(of: sheet, matching: find.text('Policy')),
         findsOneWidget,
       );
       expect(

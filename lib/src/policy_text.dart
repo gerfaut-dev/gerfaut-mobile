@@ -297,15 +297,7 @@ String _digestName(PolicyBranch branch) => switch (branch.role) {
 /// Where one coin stands on the branch the digest speaks of, in the
 /// digest's own words.
 class CoinDelay {
-  const CoinDelay({
-    required this.branchLabel,
-    required this.text,
-    required this.tone,
-    required this.open,
-  });
-
-  /// The label of that branch: "Recovery", "Recovery 3".
-  final String branchLabel;
+  const CoinDelay({required this.text, required this.tone, required this.open});
 
   /// "Recovery in about 142 days", "Recovery open", "Spendable now".
   final String text;
@@ -324,22 +316,31 @@ class CoinDelay {
 /// this coin (no timelock, a hash to reveal, a coin it does not know).
 CoinDelay? coinDelay(PolicySnapshot snapshot, String outpoint) {
   final branch = digestBranch(snapshot);
-  final coin = branch?.coin(outpoint);
-  if (branch == null || coin == null) return null;
+  // A primary path open now is all the digest says of a wallet with no
+  // later path: every coin stands there, nothing to add on a row.
+  if (branch == null ||
+      (branch.role == BranchRole.primary && branch.state is SpendableNow)) {
+    return null;
+  }
+  final coin = branch.coin(outpoint);
+  if (coin == null) return null;
   final name = _digestName(branch);
   final text = switch (coin.state) {
     UnlockedCoin() =>
       '$name ${branch.role == BranchRole.primary ? 'now' : 'open'}',
-    LockedCoin(:final until) => _inDuration(name, until),
+    LockedCoin(:final until) => _lockedDigest(name, branch, until),
     // The count starts once the coin is in a block: the whole lock is
-    // still ahead of it, as on a wallet with no coin yet.
-    WaitingCoin() => switch (_lockDuration(branch)) {
+    // still ahead of it, as on a wallet with no coin yet. Unless an
+    // absolute lock the branch needs still stands, which may keep the
+    // coin longer by a span the core does not give.
+    WaitingCoin() => switch (_absoluteAhead(branch)
+        ? null
+        : _lockDuration(branch)) {
       final int seconds => '$name after ${formatDuration(seconds)}',
       null => '$name waiting for a block',
     },
   };
   return CoinDelay(
-    branchLabel: branch.label,
     text: text,
     tone: coin.tone,
     open: coin.state is UnlockedCoin,
@@ -380,6 +381,14 @@ String? _absoluteLockText(PolicyBranch branch) {
   }
   return null;
 }
+
+/// Whether a required absolute lock of the branch still stands.
+bool _absoluteAhead(PolicyBranch branch) => branch.timelocks.any(
+  (lock) =>
+      lock.required &&
+      lock.lock is AbsoluteTimelock &&
+      lock.state is! UnlockedLock,
+);
 
 /// The full duration of the first required relative lock of a branch,
 /// in seconds; null when it has none.

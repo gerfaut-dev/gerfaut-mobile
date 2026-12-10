@@ -10,6 +10,12 @@ import 'policy_fixtures.dart';
 
 PolicySnapshot _core(String json) => PolicySnapshot.fromJson(corePolicy(json));
 
+/// The recovery branch of a snapshot's JSON, to edit in place.
+Map<String, dynamic> _recovery(Map<String, dynamic> json) =>
+    (json['branches'] as List).cast<Map<String, dynamic>>().firstWhere(
+      (branch) => branch['role'] == 'recovery',
+    );
+
 /// The three coins of the core's reference wallets: one past every
 /// lock, one partway through, one unconfirmed.
 final String _due = '${'a' * 64}:0';
@@ -23,7 +29,6 @@ void main() {
     expect(delay.text, 'Recovery open');
     expect(delay.tone, BranchTone.confirmed);
     expect(delay.open, isTrue);
-    expect(delay.branchLabel, 'Recovery');
   });
 
   test('an unconfirmed coin has the whole lock ahead of it', () {
@@ -93,7 +98,72 @@ void main() {
       'Spendable after about 1 year',
     );
     expect(coinDelay(snapshot, _due)!.text, 'Spendable now');
-    expect(coinDelay(snapshot, _due)!.branchLabel, 'Primary');
+  });
+
+  test('a primary path open now gives no phrase', () {
+    // Key A any time, Key B after a year as the only other path, put
+    // as "other": the digest speaks of the primary path, open, and the
+    // row has nothing to add.
+    final json = lianaPolicyJson();
+    final branches = json['branches'] as List;
+    branches.removeAt(1);
+    final snapshot = PolicySnapshot.fromJson(json);
+
+    expect(coinDelay(snapshot, _due), isNull);
+  });
+
+  test('a locked coin with no count names the absolute lock', () {
+    final json = corePolicy(absolutePolicy);
+    final recovery = _recovery(json);
+    for (final coin in recovery['coins'] as List) {
+      (coin as Map<String, dynamic>)['state'] = {
+        'kind': 'locked',
+        'until': {
+          'remaining_blocks': null,
+          'remaining_seconds': null,
+          'unlocks_at_unix': null,
+        },
+      };
+    }
+
+    final text = coinDelay(PolicySnapshot.fromJson(json), _due)!.text;
+
+    expect(text, startsWith('Recovery after block '));
+  });
+
+  test('an unconfirmed coin is not promised the relative wait while an '
+      'absolute lock stands', () {
+    // Key B once block 1 000 000 is reached and the coin has waited a
+    // year; the coin is not in a block yet.
+    final json = lianaPolicyJson();
+    final recovery = _recovery(json);
+    recovery['coins'] = [
+      {
+        'outpoint': _unconfirmed,
+        'state': {'kind': 'waiting'},
+        'tone': 'neutral',
+      },
+    ];
+    final free = PolicySnapshot.fromJson(json);
+    (recovery['timelocks'] as List).add({
+      'lock': {
+        'kind': 'absolute',
+        'lock': {'kind': 'height', 'height': 1000000},
+      },
+      'required': true,
+      'state': {
+        'kind': 'locked',
+        'until': {
+          'remaining_blocks': null,
+          'remaining_seconds': null,
+          'unlocks_at_unix': null,
+        },
+      },
+    });
+    final held = PolicySnapshot.fromJson(json);
+
+    expect(coinDelay(free, _unconfirmed)!.text, 'Recovery after about 1 year');
+    expect(coinDelay(held, _unconfirmed)!.text, 'Recovery waiting for a block');
   });
 
   test('with several paths, the phrase follows the digest, not the first '
@@ -108,7 +178,6 @@ void main() {
 
     final delay = coinDelay(snapshot, _partway)!;
 
-    expect(delay.branchLabel, 'Recovery');
     expect(delay.text, 'Recovery in about 2 days 5 hours');
     expect(digestBranch(snapshot)!.label, 'Recovery');
   });
