@@ -945,9 +945,50 @@ void main() {
       expect(find.text('Show all 6'), findsOneWidget);
     });
 
-    testWidgets('an app launched with it on opens Receive filtered', (
+    testWidgets('a choice held by the vault opens Receive filtered', (
       tester,
     ) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(receiveApp(mixed()));
+      await tester.pumpAndSettle();
+      // What the launch does with a "1" the vault holds.
+      ProviderScope.containerOf(tester.element(find.byType(ReceiveScreen)))
+          .read(receiveUnusedOnlyProvider.notifier)
+          .hydrate('1');
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(find.byType(GerfautSwitch)),
+        isSemantics(label: 'Unused addresses only', isToggled: true),
+      );
+      expect(find.text('Used'), findsNothing);
+      expect(find.text('Fresh'), findsOneWidget);
+    });
+
+    testWidgets('a capped keychain used up to the cap does not claim every '
+        'address is used', (tester) async {
+      useTallSurface(tester);
+      final bridge = bridgeWith(
+        AddressList(
+          external: [for (var i = 0; i < 200; i++) row(i, used: true)],
+          internal: [row(0, used: true)],
+          truncated: true,
+        ),
+      );
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(GerfautSwitch));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('The first 200 addresses have all been used.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Every address in this list has been used.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a launch reads the choice from the vault', (tester) async {
       final meta = makeMeta();
       final bridge = FakeBridge(
         wallets: [meta],

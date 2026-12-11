@@ -31,6 +31,9 @@ const double _qrSide = 140;
 /// Rows an address card shows before "Show all".
 const int _collapsedRows = 5;
 
+/// The most addresses the core lists per keychain, the first ones.
+const int _listedCap = 200;
+
 /// How far past the next unused address the screen peeks: the core
 /// derives no more upcoming addresses than this at once.
 const int maxReceivePeek = 200;
@@ -354,6 +357,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           rows: list.external,
           network: network,
           unusedOnly: unusedOnly,
+          capped: list.truncated && list.external.length >= _listedCap,
         ),
         const SizedBox(height: GerfautSpacing.gutter),
         _AddressCard(
@@ -363,13 +367,14 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           network: network,
           emptyText: 'No change addresses revealed yet.',
           unusedOnly: unusedOnly,
+          capped: list.truncated && list.internal.length >= _listedCap,
         ),
       ],
       if (list.truncated) ...[
         const SizedBox(height: GerfautSpacing.sm),
         Text(
-          'Long keychains are capped: only the first 200 addresses of each '
-          'are listed.',
+          'Long keychains are capped: only the first $_listedCap addresses '
+          'of each are listed.',
           style: tokens.bodySmall.copyWith(color: tokens.textMuted),
         ),
       ],
@@ -780,7 +785,12 @@ class _AddressCard extends StatefulWidget {
     this.hint,
     this.emptyText,
     this.unusedOnly = false,
+    this.capped = false,
   });
+
+  /// Only the first addresses of the keychain came: one used up to the
+  /// cap says nothing of those past it.
+  final bool capped;
 
   final String title;
 
@@ -810,13 +820,17 @@ class _AddressCardState extends State<_AddressCard> {
     final listed = widget.unusedOnly
         ? rows.where((row) => !row.used).toList()
         : rows;
-    final indexSlot = _indexSlot(context, tokens, _indexDigits(listed));
+    // Measured on every row: the column holds still when the filter
+    // turns.
+    final indexSlot = _indexSlot(context, tokens, _indexDigits(rows));
     final shown = _expanded ? listed : listed.take(_collapsedRows).toList();
     final empty = rows.isEmpty
         ? widget.emptyText
-        : listed.isEmpty
-        ? 'Every address in this list has been used.'
-        : null;
+        : listed.isNotEmpty
+        ? null
+        : widget.capped
+        ? 'The first $_listedCap addresses have all been used.'
+        : 'Every address in this list has been used.';
     return Container(
       padding: const EdgeInsets.symmetric(vertical: GerfautSpacing.md),
       decoration: BoxDecoration(
