@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- On a wallet with a recovery path, each coin in the UTXOs tab says when that path can spend it, under its address and in the words of the wallet's Policy summary: "Recovery in about 142 days", "Recovery after about 30 days" while the coin waits for its first block, or "Recovery open" behind a check once the wait is over. The coin's sheet shows the same line under the name of the path. A wallet without a timelock keeps its rows as they were.
+
 ### Removed
 
 - The iOS target, its CI jobs and the TestFlight workflow.

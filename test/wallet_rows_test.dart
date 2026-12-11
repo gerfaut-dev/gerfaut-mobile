@@ -10,6 +10,7 @@ import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 
+import 'core_policies.dart';
 import 'fakes.dart';
 import 'menu.dart';
 
@@ -329,4 +330,95 @@ void main() {
       expect(find.byType(UtxoSheet), findsOneWidget);
     });
   }
+
+  group('recovery delay', () {
+    /// The wallet of [_bridge] under the core's reference policy with
+    /// recovery paths, which reads its coin `bbbb…:0` partway through
+    /// the nearest lock and knows nothing of its other coin.
+    FakeBridge recoveryBridge() {
+      final bridge = _bridge();
+      bridge.policies['w1'] = PolicySnapshot.fromJson(
+        corePolicy(recoveryPathsPolicy),
+      );
+      return bridge;
+    }
+
+    const phrase = 'Recovery in about 2 days 5 hours';
+
+    testWidgets('a coin the recovery path reads says its delay under its '
+        'address, and aloud', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(tester, recoveryBridge());
+      await _openTab(tester, 'UTXOs');
+
+      final read = find.byType(UtxoRow).last;
+      final unread = find.byType(UtxoRow).first;
+      expect(
+        find.descendant(of: read, matching: find.text(phrase)),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('Pending, $phrase, No address')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: unread, matching: find.textContaining('Recovery')),
+        findsNothing,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('a single-key wallet keeps its coin rows to one line', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(tester, _bridge());
+      await _openTab(tester, 'UTXOs');
+
+      for (final word in ['Recovery', 'Spendable']) {
+        expect(
+          find.descendant(
+            of: find.byType(UtxoRow),
+            matching: find.textContaining(word),
+          ),
+          findsNothing,
+        );
+        expect(find.bySemanticsLabel(RegExp(word)), findsNothing);
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('the sheet gives the same delay under Policy', (tester) async {
+      await _pump(tester, recoveryBridge());
+      await _openTab(tester, 'UTXOs');
+      await tester.tap(find.byType(UtxoRow).last);
+      await tester.pumpAndSettle();
+
+      final sheet = find.byType(UtxoSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.text('Policy')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text(phrase)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('320 dp at 1.3x text: the delay wraps rather than overflow', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320 * 3, 640 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await _pump(tester, recoveryBridge(), textScale: 1.3);
+      await _openTab(tester, 'UTXOs');
+      expect(tester.takeException(), isNull);
+      expect(find.text(phrase), findsOneWidget);
+
+      await tester.tap(find.byType(UtxoRow).last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

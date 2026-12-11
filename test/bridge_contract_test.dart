@@ -270,6 +270,8 @@ final Map<String, _Entry> _contract = {
   'BranchState': _reads(BranchState.fromJson),
   'BranchTone': _enum(BranchTone.values, (v) => v.id, BranchTone.fromId),
   'BroadcastReport': _reads(BroadcastReport.fromJson),
+  'CoinStanding': _reads(CoinStanding.fromJson),
+  'CoinState': _reads(CoinState.fromJson),
   'BroadcastStanding': _enum(
     BroadcastStanding.values,
     (v) => v.id,
@@ -533,6 +535,7 @@ const Map<String, String> _lenient = {
   'LiveTx': 'stage',
   'Notice': 'kind',
   'ParsedInput': 'script_options derivation_editable',
+  'PolicyBranch': 'coins',
   'PolicyKey': 'fingerprint',
   'PublicServer': 'self_signed',
   'QrProgress': 'warnings',

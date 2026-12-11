@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../src/format.dart';
 import '../src/models.dart';
+import '../src/policy_text.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
 import '../widgets/address_chip.dart';
@@ -13,6 +14,7 @@ import '../widgets/fitted_text.dart';
 import '../widgets/icon_chip.dart';
 import '../widgets/list_row.dart';
 import '../widgets/motion.dart';
+import '../widgets/notice.dart' show FirstLine;
 import '../widgets/status_pill.dart';
 
 // The rows of a wallet's Transactions and UTXOs tabs. On both, the state
@@ -260,12 +262,14 @@ class UtxoRow extends ConsumerWidget {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final scaler = MediaQuery.textScalerOf(context);
     final address = utxo.address;
+    final delay = _delayOf(ref, walletId, utxo.outpoint);
     final sentence = [
       _spokenAmount(ref, utxo.valueSats, network),
       spokenStatus(utxo.status, confirmations: utxo.confirmations),
       // Under six, the state already counts the same blocks.
       if (utxo.confirmations >= settledConfirmations)
         formatBlocks(utxo.confirmations),
+      ?delay?.text,
       address != null ? truncateMiddle(address, head: 6, tail: 4) : _noAddress,
       _spokenOutpoint(utxo),
     ].join(', ');
@@ -315,7 +319,18 @@ class UtxoRow extends ConsumerWidget {
           children: [
             _Glyph(status: utxo.status, confirmations: utxo.confirmations),
             const SizedBox(width: GerfautSpacing.sm),
-            Expanded(child: name),
+            Expanded(
+              child: delay == null
+                  ? name
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        name,
+                        _CoinDelayLine(delay: delay, style: tokens.bodySmall),
+                      ],
+                    ),
+            ),
             const SizedBox(width: GerfautSpacing.sm),
             _capped(
               line,
@@ -332,6 +347,51 @@ class UtxoRow extends ConsumerWidget {
 
 /// A script with no address form, said rather than left as a gap.
 const String _noAddress = 'No address';
+
+/// Where the coin [outpoint] stands on the path the balance card's
+/// digest speaks of, in its words; null for a wallet with no such path
+/// or while its policy is not read yet.
+CoinDelay? _delayOf(WidgetRef ref, String walletId, String outpoint) {
+  final policy = ref.watch(policyProvider(walletId)).value;
+  return policy == null ? null : coinDelay(policy, outpoint);
+}
+
+/// A coin's delay on a line: a 14 dp check when the path can spend it,
+/// a clock otherwise, so that the colour never carries the meaning
+/// alone, then the phrase, both in the core's tone. Wraps rather than
+/// cut the phrase, the glyph riding its first line.
+class _CoinDelayLine extends StatelessWidget {
+  const _CoinDelayLine({required this.delay, required this.style});
+
+  final CoinDelay delay;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final color = switch (delay.tone) {
+      BranchTone.confirmed => tokens.confirmed,
+      BranchTone.pending => tokens.pending,
+      BranchTone.neutral => tokens.textMuted,
+    };
+    final ink = style.copyWith(color: color);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FirstLine(
+          style: ink,
+          child: Icon(
+            delay.open ? LucideIcons.check : LucideIcons.clock,
+            size: 14,
+            color: color,
+          ),
+        ),
+        const SizedBox(width: _glyphGap),
+        Flexible(child: Text(delay.text, style: ink)),
+      ],
+    );
+  }
+}
 
 /// The coin in full: what its row had to cut, and the chips that copy.
 ///
@@ -369,6 +429,7 @@ class UtxoSheet extends ConsumerWidget {
     }
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final address = utxo.address;
+    final delay = _delayOf(ref, walletId, outpoint);
     final fieldName = tokens.label.copyWith(color: tokens.textMuted);
     final whole = tokens.data.copyWith(color: tokens.text);
 
@@ -445,6 +506,9 @@ class UtxoSheet extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: GerfautSpacing.lg),
+            if (delay != null)
+              // Named as the menu entry whose digest it repeats.
+              field('Policy', _CoinDelayLine(delay: delay, style: tokens.body)),
             field(
               'Outpoint',
               identifier(

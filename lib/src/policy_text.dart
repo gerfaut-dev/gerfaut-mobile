@@ -238,23 +238,9 @@ String policyDigest(PolicySnapshot snapshot) {
       }
       return 'Single key';
     case PolicyKind.miniscript:
-      if (snapshot.branches.isEmpty) return 'No spending path';
-      // The nearest timelocked path is what the card is asked about;
-      // failing one, the primary path itself says where it stands.
-      final branch =
-          snapshot.branches
-              .where((b) => b.role == BranchRole.recovery)
-              .firstOrNull ??
-          snapshot.branches
-              .where((b) => b.role != BranchRole.primary)
-              .firstOrNull ??
-          snapshot.branches.first;
-      final name = switch (branch.role) {
-        BranchRole.primary => 'Spendable',
-        BranchRole.recovery => 'Recovery',
-        BranchRole.emergency => 'Emergency',
-        BranchRole.other => branch.label,
-      };
+      final branch = digestBranch(snapshot);
+      if (branch == null) return 'No spending path';
+      final name = _digestName(branch);
       return switch (branch.state) {
         SpendableNow() =>
           '$name ${branch.role == BranchRole.primary ? 'now' : 'open'}',
@@ -285,6 +271,80 @@ String policyDigest(PolicySnapshot snapshot) {
         NeedsPreimage() => 'Needs a secret',
       };
   }
+}
+
+/// The branch the digest speaks of: the nearest timelocked path, the
+/// one the card is asked about, or failing one the primary path, which
+/// then says where it stands itself. Null for a policy that is not
+/// miniscript, or that has no branch.
+PolicyBranch? digestBranch(PolicySnapshot snapshot) {
+  if (snapshot.kind != PolicyKind.miniscript) return null;
+  final branches = snapshot.branches;
+  return branches.where((b) => b.role == BranchRole.recovery).firstOrNull ??
+      branches.where((b) => b.role != BranchRole.primary).firstOrNull ??
+      branches.firstOrNull;
+}
+
+/// The word the digest opens with: "Spendable", "Recovery", or the
+/// label of a path with no role of its own.
+String _digestName(PolicyBranch branch) => switch (branch.role) {
+  BranchRole.primary => 'Spendable',
+  BranchRole.recovery => 'Recovery',
+  BranchRole.emergency => 'Emergency',
+  BranchRole.other => branch.label,
+};
+
+/// Where one coin stands on the branch the digest speaks of, in the
+/// digest's own words.
+class CoinDelay {
+  const CoinDelay({required this.text, required this.tone, required this.open});
+
+  /// "Recovery in about 142 days", "Recovery open", "Spendable now".
+  final String text;
+
+  /// The core's tone for this coin, never worked out here.
+  final BranchTone tone;
+
+  /// Whether the branch can spend the coin now: the one state a check
+  /// stands for rather than a clock.
+  final bool open;
+}
+
+/// Where the coin [outpoint] (`txid:vout`) stands on the branch the
+/// digest speaks of, so that its row and the balance card say one
+/// thing; null when there is no such branch or it reads no standing for
+/// this coin (no timelock, a hash to reveal, a coin it does not know).
+CoinDelay? coinDelay(PolicySnapshot snapshot, String outpoint) {
+  final branch = digestBranch(snapshot);
+  // A primary path open now is all the digest says of a wallet with no
+  // later path: every coin stands there, nothing to add on a row.
+  if (branch == null ||
+      (branch.role == BranchRole.primary && branch.state is SpendableNow)) {
+    return null;
+  }
+  final coin = branch.coin(outpoint);
+  if (coin == null) return null;
+  final name = _digestName(branch);
+  final text = switch (coin.state) {
+    UnlockedCoin() =>
+      '$name ${branch.role == BranchRole.primary ? 'now' : 'open'}',
+    LockedCoin(:final until) => _lockedDigest(name, branch, until),
+    // The count starts once the coin is in a block: the whole lock is
+    // still ahead of it, as on a wallet with no coin yet. Unless an
+    // absolute lock the branch needs still stands, which may keep the
+    // coin longer by a span the core does not give.
+    WaitingCoin() => switch (_absoluteAhead(branch)
+        ? null
+        : _lockDuration(branch)) {
+      final int seconds => '$name after ${formatDuration(seconds)}',
+      null => '$name waiting for a block',
+    },
+  };
+  return CoinDelay(
+    text: text,
+    tone: coin.tone,
+    open: coin.state is UnlockedCoin,
+  );
 }
 
 /// "Recovery in about 142 days", or "Recovery locked" when the nearest
@@ -321,6 +381,14 @@ String? _absoluteLockText(PolicyBranch branch) {
   }
   return null;
 }
+
+/// Whether a required absolute lock of the branch still stands.
+bool _absoluteAhead(PolicyBranch branch) => branch.timelocks.any(
+  (lock) =>
+      lock.required &&
+      lock.lock is AbsoluteTimelock &&
+      lock.state is! UnlockedLock,
+);
 
 /// The full duration of the first required relative lock of a branch,
 /// in seconds; null when it has none.
