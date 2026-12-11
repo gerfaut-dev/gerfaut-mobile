@@ -30,6 +30,9 @@ abstract final class Pref {
   /// The launch at which the phone first said it had no strong
   /// biometric, while biometrics stood on; empty or absent when none.
   static const biometricLack = 'lock.biometric_lack';
+
+  /// Whether Receive lists only the addresses never seen on chain.
+  static const receiveUnusedOnly = 'receive.unused_only';
 }
 
 /// One preference of this app alone: its key, and the one rule that
@@ -114,6 +117,14 @@ abstract final class AppPref {
   static const lockShuffle = VaultPref<bool>(
     Pref.lockShuffle,
     decode: _onUnlessOff,
+    encode: _flag,
+  );
+
+  /// Only an explicit "1" filters Receive: an install from before the
+  /// switch has none stored, and lists every address.
+  static const receiveUnusedOnly = VaultPref<bool>(
+    Pref.receiveUnusedOnly,
+    decode: _offUnlessOn,
     encode: _flag,
   );
 

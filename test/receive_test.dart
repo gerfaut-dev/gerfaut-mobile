@@ -9,11 +9,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/receive.dart';
 import 'package:gerfaut/src/bridge.dart';
+import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/address_chip.dart';
 import 'package:gerfaut/widgets/buttons.dart';
+import 'package:gerfaut/widgets/setting_switch.dart';
 import 'package:gerfaut/widgets/status_pill.dart';
 import 'package:gerfaut/widgets/toast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -229,6 +231,8 @@ void main() {
       expect(find.text('EXTERNAL'), findsNothing);
       expect(find.text('CHANGE'), findsNothing);
       expect(find.text('No change addresses revealed yet.'), findsNothing);
+      // One address, nothing to filter: no switch.
+      expect(find.byType(GerfautSwitch), findsNothing);
     });
 
     testWidgets('the derivation path shows when the core provides one', (
@@ -875,6 +879,95 @@ void main() {
 
       expect(find.textContaining('0.00150000'), findsNothing);
       expect(find.text('•••••'), findsOneWidget);
+    });
+  });
+
+  group('unused addresses only', () {
+    /// One used and one fresh receive address, one used change address.
+    FakeBridge mixed() => bridgeWith(
+      AddressList(
+        external: [row(0, used: true), row(1)],
+        internal: [row(7, used: true)],
+      ),
+    );
+
+    testWidgets('starts off, then lists only fresh addresses and keeps the '
+        'choice', (tester) async {
+      useTallSurface(tester);
+      final bridge = mixed();
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+
+      // A vault that never held it, as on every install from before
+      // the switch: off, every address listed.
+      expect(
+        tester.getSemantics(find.byType(GerfautSwitch)),
+        isSemantics(
+          label: 'Unused addresses only',
+          hasToggledState: true,
+          isToggled: false,
+        ),
+      );
+      expect(find.text('Used'), findsNWidgets(2));
+      expect(find.text('Fresh'), findsOneWidget);
+
+      await tester.tap(find.byType(GerfautSwitch));
+      await tester.pumpAndSettle();
+      expect(find.text('Used'), findsNothing);
+      expect(find.text('Fresh'), findsOneWidget);
+      expect(
+        find.text('Every address in this list has been used.'),
+        findsOneWidget,
+      );
+      expect(bridge.appPrefs['receive.unused_only'], '1');
+
+      // By its name too, and back to every address.
+      await tester.tap(find.text('Unused addresses only'));
+      await tester.pumpAndSettle();
+      expect(find.text('Used'), findsNWidgets(2));
+      expect(bridge.appPrefs['receive.unused_only'], '0');
+    });
+
+    testWidgets('the fold counts the fresh rows only', (tester) async {
+      useTallSurface(tester);
+      final bridge = bridgeWith(
+        AddressList(
+          external: [for (var i = 0; i < 8; i++) row(i, used: i < 2)],
+          internal: const [],
+        ),
+      );
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      expect(find.text('Show all 8'), findsOneWidget);
+
+      await tester.tap(find.byType(GerfautSwitch));
+      await tester.pumpAndSettle();
+      expect(find.text('Show all 6'), findsOneWidget);
+    });
+
+    testWidgets('an app launched with it on opens Receive filtered', (
+      tester,
+    ) async {
+      final meta = makeMeta();
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+      )..appPrefs['receive.unused_only'] = '1';
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: noRetry,
+          overrides: [
+            bridgeProvider.overrideWithValue(bridge),
+            disguiseServiceProvider.overrideWithValue(FakeDisguise()),
+          ],
+          child: const GerfautApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(GerfautApp)),
+      );
+      expect(container.read(receiveUnusedOnlyProvider), isTrue);
     });
   });
 
