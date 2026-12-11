@@ -21,6 +21,7 @@ import '../widgets/notice.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/toast.dart';
 import '../widgets/readable_width.dart';
+import '../widgets/setting_switch.dart';
 import '../widgets/dialog.dart';
 
 /// Side of the small QR code in the address block; tapping it opens the
@@ -29,6 +30,9 @@ const double _qrSide = 140;
 
 /// Rows an address card shows before "Show all".
 const int _collapsedRows = 5;
+
+/// The most addresses the core lists per keychain, the first ones.
+const int _listedCap = 200;
 
 /// How far past the next unused address the screen peeks: the core
 /// derives no more upcoming addresses than this at once.
@@ -234,6 +238,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     final hasNext =
         list != null && list.length > _offset + 1 && _offset < maxReceivePeek;
     final audit = ref.watch(addressListProvider(widget.walletId));
+    final unusedOnly = ref.watch(receiveUnusedOnlyProvider);
 
     return Scaffold(
       appBar: GerfautAppBar.text('Receive'),
@@ -263,6 +268,18 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
               : ListView(
                   padding: const EdgeInsets.all(GerfautSpacing.md),
                   children: [
+                    // A watched address has one row: nothing to filter.
+                    // Waits for the wallet, so the switch never shows
+                    // only to go.
+                    if (meta != null && !single) ...[
+                      _UnusedOnlySwitch(
+                        value: unusedOnly,
+                        onChanged: (on) => ref
+                            .read(receiveUnusedOnlyProvider.notifier)
+                            .persist(on),
+                      ),
+                      const SizedBox(height: GerfautSpacing.sm),
+                    ],
                     _AddressBlock(
                       entry: entry,
                       single: single,
@@ -283,7 +300,13 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                       onNewAddress: _seekNewAddress,
                     ),
                     const SizedBox(height: GerfautSpacing.lg),
-                    ..._auditCards(tokens, audit, single, meta?.network),
+                    ..._auditCards(
+                      tokens,
+                      audit,
+                      single,
+                      meta?.network,
+                      unusedOnly: unusedOnly && !single,
+                    ),
                   ],
                 ),
         ),
@@ -296,8 +319,9 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     GerfautTokens tokens,
     AsyncValue<AddressList> audit,
     bool single,
-    Network? network,
-  ) {
+    Network? network, {
+    required bool unusedOnly,
+  }) {
     final list = audit.value;
     if (list == null && audit.hasError) {
       return [
@@ -332,6 +356,8 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           hint: 'Receive addresses, in derivation order.',
           rows: list.external,
           network: network,
+          unusedOnly: unusedOnly,
+          capped: list.truncated && list.external.length >= _listedCap,
         ),
         const SizedBox(height: GerfautSpacing.gutter),
         _AddressCard(
@@ -340,13 +366,15 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           rows: list.internal,
           network: network,
           emptyText: 'No change addresses revealed yet.',
+          unusedOnly: unusedOnly,
+          capped: list.truncated && list.internal.length >= _listedCap,
         ),
       ],
       if (list.truncated) ...[
         const SizedBox(height: GerfautSpacing.sm),
         Text(
-          'Long keychains are capped: only the first 200 addresses of each '
-          'are listed.',
+          'Long keychains are capped: only the first $_listedCap addresses '
+          'of each are listed.',
           style: tokens.bodySmall.copyWith(color: tokens.textMuted),
         ),
       ],
@@ -708,6 +736,45 @@ class _QrDialog extends StatelessWidget {
   }
 }
 
+/// "Unused addresses only", at the head of the page: a switch, since it
+/// takes effect at once. One stop for a screen reader, read with its
+/// name; the name takes a tap too. Kept for every wallet and every
+/// launch.
+class _UnusedOnlySwitch extends StatelessWidget {
+  const _UnusedOnlySwitch({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    return MergeSemantics(
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: () => onChanged(!value),
+              child: Text(
+                'Unused addresses only',
+                style: tokens.bodySmall.copyWith(
+                  color: tokens.text,
+                  fontWeight: FontWeight.w500,
+                  fontVariations: const [FontVariation('wght', 500)],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: GerfautSpacing.sm),
+          GerfautSwitch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
 /// One keychain: a card with its label, a hint, the first rows and a
 /// way to unfold the rest. Each card unfolds on its own.
 class _AddressCard extends StatefulWidget {
@@ -717,9 +784,19 @@ class _AddressCard extends StatefulWidget {
     required this.network,
     this.hint,
     this.emptyText,
+    this.unusedOnly = false,
+    this.capped = false,
   });
 
+  /// Only the first addresses of the keychain came: one used up to the
+  /// cap says nothing of those past it.
+  final bool capped;
+
   final String title;
+
+  /// Lists only the rows never seen on chain. The count beside the
+  /// title still tells all of them, so what is left out shows.
+  final bool unusedOnly;
 
   /// What the keychain is, when its name alone does not say.
   final String? hint;
@@ -740,8 +817,20 @@ class _AddressCardState extends State<_AddressCard> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final rows = widget.rows;
+    final listed = widget.unusedOnly
+        ? rows.where((row) => !row.used).toList()
+        : rows;
+    // Measured on every row: the column holds still when the filter
+    // turns.
     final indexSlot = _indexSlot(context, tokens, _indexDigits(rows));
-    final shown = _expanded ? rows : rows.take(_collapsedRows).toList();
+    final shown = _expanded ? listed : listed.take(_collapsedRows).toList();
+    final empty = rows.isEmpty
+        ? widget.emptyText
+        : listed.isNotEmpty
+        ? null
+        : widget.capped
+        ? 'The first $_listedCap addresses have all been used.'
+        : 'Every address in this list has been used.';
     return Container(
       padding: const EdgeInsets.symmetric(vertical: GerfautSpacing.md),
       decoration: BoxDecoration(
@@ -780,13 +869,13 @@ class _AddressCardState extends State<_AddressCard> {
             ),
           ),
           const SizedBox(height: GerfautSpacing.sm),
-          if (rows.isEmpty && widget.emptyText != null)
+          if (empty != null)
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: GerfautSpacing.md,
               ),
               child: Text(
-                widget.emptyText!,
+                empty,
                 style: tokens.bodySmall.copyWith(color: tokens.textMuted),
               ),
             )
@@ -799,7 +888,7 @@ class _AddressCardState extends State<_AddressCard> {
                 indexSlot: indexSlot,
               ),
             ],
-          if (rows.length > _collapsedRows) ...[
+          if (listed.length > _collapsedRows) ...[
             Divider(height: 1, thickness: 1, color: tokens.border),
             Padding(
               padding: const EdgeInsets.only(
@@ -809,7 +898,7 @@ class _AddressCardState extends State<_AddressCard> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: DisclosureButton(
-                  label: _expanded ? 'Show less' : 'Show all ${rows.length}',
+                  label: _expanded ? 'Show less' : 'Show all ${listed.length}',
                   open: _expanded,
                   onPressed: () => setState(() => _expanded = !_expanded),
                 ),

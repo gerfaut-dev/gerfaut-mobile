@@ -213,6 +213,19 @@ final themeProvider = NotifierProvider<ThemeNotifier, ThemePref>(
   ThemeNotifier.new,
 );
 
+/// Whether Receive lists only the addresses never seen on chain, in
+/// every wallet. A refusal of the vault leaves the choice on screen for
+/// this session: only the next launch misses it.
+class ReceiveUnusedOnlyNotifier extends VaultPrefNotifier<bool> {
+  @override
+  VaultPref<bool> get pref => AppPref.receiveUnusedOnly;
+}
+
+final receiveUnusedOnlyProvider =
+    NotifierProvider<ReceiveUnusedOnlyNotifier, bool>(
+      ReceiveUnusedOnlyNotifier.new,
+    );
+
 /// What the screens hold before the vault answers. Never a default
 /// anyone sees: the screens wait for the vault, which always answers
 /// every preference, the ones it never stored at the core's defaults.

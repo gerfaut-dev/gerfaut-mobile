@@ -183,6 +183,9 @@ class _Hydrated extends ConsumerWidget {
         ref.read(prefsHydratedProvider.notifier).put(true);
         final prefs = settings.appPrefs;
         ref.read(themeProvider.notifier).hydrate(prefs[Pref.theme]);
+        ref
+            .read(receiveUnusedOnlyProvider.notifier)
+            .hydrate(prefs[Pref.receiveUnusedOnly]);
         ref.read(preferencesProvider.notifier).hydrate(settings.preferences);
         // Asked once, now: the price and the settings read it, and a
         // settings card drawn before it came would draw empty.
