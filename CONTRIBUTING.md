@@ -29,8 +29,8 @@ Gerfaut is watch-only. The codebase contains no code that generates keys, handle
 The Rust core lives in its own repository, and the app builds it from the folder next to its own, `../gerfaut-core`. Clone both side by side, then check out the core at the revision this repository names:
 
 ```
-git clone https://github.com/gerfaut-dev/gerfaut-mobile
-git clone https://github.com/gerfaut-dev/gerfaut-core
+git clone https://github.com/gerfaut-wallet/gerfaut-mobile
+git clone https://github.com/gerfaut-wallet/gerfaut-core
 cd gerfaut-mobile
 git -C ../gerfaut-core checkout "$(cat reproducible/gerfaut-core.rev)"
 ```
