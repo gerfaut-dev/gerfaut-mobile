@@ -450,9 +450,7 @@ void main() {
 
       await tester.tap(find.text('Report a problem'));
       await tester.pumpAndSettle();
-      expect(launcher.launched, [
-        'https://github.com/gerfaut-dev/gerfaut-mobile/issues',
-      ]);
+      expect(launcher.launched, ['https://gerfaut-wallet.com/issues/android']);
     });
 
     testWidgets('opens the privacy policy on the site', (tester) async {

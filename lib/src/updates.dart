@@ -37,9 +37,9 @@ const String appVersion = '0.1.1';
 /// store.
 const String releasePageUrl = 'https://gerfaut-wallet.com/download#android';
 
-/// Where "Report a problem" goes: the issues of this repository.
-const String issuesPageUrl =
-    'https://github.com/gerfaut-dev/gerfaut-mobile/issues';
+/// Where "Report a problem" goes: the site sends it on to the issues of
+/// this repository. An installed app keeps this address.
+const String issuesPageUrl = 'https://gerfaut-wallet.com/issues/android';
 
 /// Whether a version of this app is a beta: every 0.x version is, and
 /// the label goes away by itself at 1.0.0.
