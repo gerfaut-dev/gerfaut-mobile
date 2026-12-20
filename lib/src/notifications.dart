@@ -2,6 +2,8 @@
 // transaction it had not seen. Composed by the core, posted by the
 // platform, and sent nowhere: the only traffic is the sync itself.
 
+import 'dart:async';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,7 +12,6 @@ import 'bridge.dart';
 import 'disguise.dart';
 import 'live.dart';
 import 'models.dart';
-import 'platform_features.dart';
 import 'state.dart';
 import 'prefs.dart';
 
@@ -19,8 +20,8 @@ import 'prefs.dart';
 abstract class NotificationService {
   Future<void> init();
 
-  /// Asks the system for leave to notify. iOS, and Android from 13 on,
-  /// put the question to the user; earlier Androids answer for them.
+  /// Asks the system for leave to notify. Android from 13 on puts the
+  /// question to the user; earlier Androids answer for them.
   Future<bool> requestPermission();
 
   /// Posts a notification, replacing the one already up under [id].
@@ -46,22 +47,86 @@ abstract class NotificationService {
 const String transactionsChannelId = 'transactions';
 const String _transactionsChannelName = 'Transactions';
 
+/// The wallets the user opens by tapping one of the app's notices.
+///
+/// What comes out is only a claim: on Android another app can start
+/// Gerfaut with an intent shaped like a tap. Whoever acts on it opens
+/// the wallet only behind the lock, never under the disguise, and only
+/// when it is one the vault lists on the active network.
+abstract class NotificationTaps {
+  /// The wallet of the notice whose tap started the app, if one did.
+  /// Answered once: asked again, it says none.
+  Future<String?> launchTap();
+
+  /// The wallet of each notice tapped while the app runs.
+  Stream<String> get taps;
+}
+
+/// For a platform, or a test, where nothing is ever tapped.
+class NoNotificationTaps implements NotificationTaps {
+  const NoNotificationTaps();
+
+  @override
+  Future<String?> launchTap() async => null;
+
+  @override
+  Stream<String> get taps => const Stream.empty();
+}
+
+/// The shape of a wallet id: the core hands out UUIDs. Anything else a
+/// tap carries is not one of ours, and is dropped before it is looked
+/// up.
+final RegExp _walletIdShape = RegExp(r'^[0-9A-Za-z-]{1,64}$');
+
+/// The wallet a tap on a notice names, when the response is a tap on the
+/// notice itself and its payload has a wallet's shape.
+String? tappedWallet(NotificationResponse response) {
+  if (response.notificationResponseType !=
+      NotificationResponseType.selectedNotification) {
+    return null;
+  }
+  final payload = response.payload;
+  if (payload == null || !_walletIdShape.hasMatch(payload)) return null;
+  return payload;
+}
+
 /// The service of the real app, on flutter_local_notifications.
-class LocalNotificationService implements NotificationService {
+class LocalNotificationService
+    implements NotificationService, NotificationTaps {
   LocalNotificationService([FlutterLocalNotificationsPlugin? plugin])
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _ready = false;
+  final StreamController<String> _taps = StreamController.broadcast();
+
+  void _tapped(NotificationResponse response) {
+    final wallet = tappedWallet(response);
+    if (wallet != null) _taps.add(wallet);
+  }
+
+  @override
+  Stream<String> get taps => _taps.stream;
+
+  /// The intent that started the activity keeps the tap for as long as
+  /// the activity lives: it is handed out once, or a gate built again
+  /// would open the wallet again.
+  bool _launchTaken = false;
+
+  @override
+  Future<String?> launchTap() async {
+    if (_launchTaken) return null;
+    _launchTaken = true;
+    await init();
+    final details = await _plugin.getNotificationAppLaunchDetails();
+    final response = details?.notificationResponse;
+    if (details == null || !details.didNotificationLaunchApp) return null;
+    return response == null ? null : tappedWallet(response);
+  }
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
       .resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin
-      >();
-
-  IOSFlutterLocalNotificationsPlugin? get _ios => _plugin
-      .resolvePlatformSpecificImplementation<
-        IOSFlutterLocalNotificationsPlugin
       >();
 
   @override
@@ -70,16 +135,10 @@ class LocalNotificationService implements NotificationService {
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@drawable/ic_notification'),
-        // Nothing asked at start: the question comes when the user turns
-        // the notice on (see [requestPermission]), as on Android 13. The
-        // plugin's defaults put it at the first start of this service,
-        // which a background check may make with nobody looking.
-        iOS: DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestSoundPermission: false,
-          requestBadgePermission: false,
-        ),
       ),
+      // A tap while the app runs; the one that started it is asked
+      // for by [launchTap].
+      onDidReceiveNotificationResponse: _tapped,
     );
     await _android?.createNotificationChannel(
       const AndroidNotificationChannel(
@@ -94,13 +153,6 @@ class LocalNotificationService implements NotificationService {
   @override
   Future<bool> requestPermission() async {
     await init();
-    final ios = _ios;
-    if (ios != null) {
-      // No badge: Gerfaut counts nothing on its icon. Asked a second
-      // time, iOS answers with what the user chose, and asks nothing.
-      return await ios.requestPermissions(alert: true, sound: true) ??
-          await _iosDeliverable(ios);
-    }
     final android = _android;
     if (android == null) return true;
     // Before Android 13 there is no question to put: the answer is
@@ -110,20 +162,9 @@ class LocalNotificationService implements NotificationService {
         true;
   }
 
-  /// Allowed, and allowed to show: with every alert style turned off in
-  /// Settings (lock screen, notification centre, banners) a notice is
-  /// posted where nobody sees it, as on a silenced Android channel.
-  Future<bool> _iosDeliverable(IOSFlutterLocalNotificationsPlugin ios) async {
-    final options = await ios.checkPermissions();
-    if (options == null) return true;
-    return options.isEnabled && options.isAlertEnabled;
-  }
-
   @override
   Future<bool> deliverable() async {
     await init();
-    final ios = _ios;
-    if (ios != null) return _iosDeliverable(ios);
     final android = _android;
     if (android == null) return true;
     if (await android.areNotificationsEnabled() == false) return false;
@@ -148,8 +189,8 @@ class LocalNotificationService implements NotificationService {
       id: id,
       title: title,
       body: body,
-      // iOS hands the payload back with the notifications on screen,
-      // and Android only the tag: the wallet is set on both.
+      // The payload says which wallet a tap opens, the tag which
+      // notifications are the wallet's: the wallet is set on both.
       payload: walletId,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
@@ -164,9 +205,6 @@ class LocalNotificationService implements NotificationService {
           // and carries no amount while balances are hidden.
           visibility: NotificationVisibility.private,
         ),
-        // What the lock screen shows of it is the user's own choice in
-        // Settings, Show Previews; the same rule of words holds there.
-        iOS: DarwinNotificationDetails(),
       ),
     );
   }
@@ -178,14 +216,14 @@ class LocalNotificationService implements NotificationService {
   Future<void> cancelAll() => _plugin.cancelAll();
 
   /// The notifications on screen that [show] marked with the wallet, by
-  /// the tag on Android and the payload on iOS. Each is taken off under
-  /// its own id and tag: a notification is known to the system by both.
+  /// their tag. Each is taken off under its own id and tag: a
+  /// notification is known to the system by both.
   /// One posted by a build from before the mark carries none, and stays.
   @override
   Future<void> cancelForWallet(String walletId) async {
     for (final active in await _plugin.getActiveNotifications()) {
       final id = active.id;
-      if (id == null || (active.tag ?? active.payload) != walletId) continue;
+      if (id == null || active.tag != walletId) continue;
       await _plugin.cancel(id: id, tag: active.tag);
     }
   }
@@ -193,6 +231,20 @@ class LocalNotificationService implements NotificationService {
 
 final notificationServiceProvider = Provider<NotificationService>(
   (ref) => LocalNotificationService(),
+);
+
+/// The taps on the notices the service posts, where it hears them.
+final notificationTapsProvider = Provider<NotificationTaps>((ref) {
+  final service = ref.watch(notificationServiceProvider);
+  return service is NotificationTaps
+      ? service as NotificationTaps
+      : const NoNotificationTaps();
+});
+
+/// The wallet a tapped notice asks to open, held until the app can show
+/// it: unlocked, with its list of wallets read.
+final tappedWalletProvider = NotifierProvider<Slot<String?>, String?>(
+  () => Slot(null),
 );
 
 // --- what is said ------------------------------------------------------
@@ -518,8 +570,7 @@ enum BackgroundCheck {
 
   /// A connection kept open by a foreground service. The periodic check
   /// stays scheduled under it, at the shortest cadence Android grants:
-  /// whenever Live cannot run, that is what is left. Where it cannot
-  /// run at all, that is what it reads as ([on]).
+  /// whenever Live cannot run, that is what is left.
   live('live', 900, 'Live'),
   quarterHour('900', 900, 'Every 15 min'),
   hour('3600', 3600, 'Every hour'),
@@ -539,39 +590,18 @@ enum BackgroundCheck {
     }
     return null;
   }
-
-  /// What this choice comes to on a system with [features]. Live where
-  /// there is no Live, a vault restored from an Android backup, is the
-  /// check it keeps scheduled under it: the same cadence, nothing else.
-  BackgroundCheck on(PlatformFeatures features) =>
-      this == live && !features.liveWatch ? quarterHour : this;
-
-  /// The choices a system with [features] offers: those that come to
-  /// themselves there.
-  static List<BackgroundCheck> offeredOn(PlatformFeatures features) => [
-    for (final check in values)
-      if (check.on(features) == check) check,
-  ];
 }
 
 class BackgroundCheckNotifier extends VaultPrefNotifier<BackgroundCheck> {
   @override
   VaultPref<BackgroundCheck> get pref => AppPref.background;
 
-  PlatformFeatures get _features => ref.read(platformFeaturesProvider);
-
-  /// Live stored, read on a phone without it: the screens show the
-  /// check that runs, and nothing ever starts the service.
-  @override
-  BackgroundCheck decode(String? stored) => super.decode(stored).on(_features);
-
   /// Persists the choice, then brings the periodic task in line, and
   /// starts or stops the Live service to match. Choosing Live from the
   /// settings goes through the explanation sheet first; this is what
   /// the sheet calls once the user has said yes.
   @override
-  Future<Shown> set(BackgroundCheck asked) async {
-    final check = asked.on(_features);
+  Future<Shown> set(BackgroundCheck check) async {
     final scheduler = ref.read(backgroundSchedulerProvider);
     final live = ref.read(liveProvider.notifier);
     final writes = ref.read(vaultWritesProvider);

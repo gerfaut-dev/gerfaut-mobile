@@ -24,6 +24,8 @@ import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/notice.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:gerfaut/widgets/setting_switch.dart';
+import 'package:gerfaut/widgets/toast.dart';
 
 import 'core_fixtures.dart';
 import 'fakes.dart';
@@ -143,7 +145,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(Switch));
+      await tester.tap(find.byType(GerfautSwitch));
       await tester.pumpAndSettle();
       await typePasswords(tester, 'correct horse', 'correct horse');
       await tester.tap(find.text('Create backup'));
@@ -282,7 +284,7 @@ void main() {
       expect(sharer.shared, isEmpty);
       expect(find.text('Saved'), findsOneWidget);
 
-      // Flush the snackbar timer.
+      // Flush the toast timer.
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
     });
@@ -334,7 +336,7 @@ void main() {
       expect(note.message, 'The file could not be saved.');
       expect(note.detail, 'The drive is full.');
       expect(find.text('The drive is full.'), findsOneWidget);
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(ToastView), findsNothing);
       expect(find.text('Saved'), findsNothing);
       // The backup is still here for another try, and the note goes
       // with the next one.
@@ -1419,7 +1421,7 @@ void main() {
       expect(find.text('Restore 1 wallet'), findsOneWidget);
 
       // Node settings travel only when the box is ticked.
-      await tester.tap(find.byType(Switch));
+      await tester.tap(find.byType(GerfautSwitch));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Restore 1 wallet'));
       await tester.pumpAndSettle();
@@ -1440,9 +1442,14 @@ void main() {
         wallets: preview().wallets,
         backends: const [
           BackupBackend(network: Network.mainnet, backend: 'node.example.org'),
-          BackupBackend(network: Network.signet, backend: 'signet.example.org'),
+          BackupBackend(
+            network: Network.signet,
+            backend: 'signet.example.org',
+            cleartext: true,
+          ),
         ],
         electrumHosts: const ['node.example.org:50002'],
+        gapLimit: 35,
       );
       await openBackup(tester, bridge);
 
@@ -1458,11 +1465,44 @@ void main() {
       // without asking again.
       expect(find.text('NODES'), findsOneWidget);
       expect(find.text('Mainnet'), findsOneWidget);
-      expect(find.text('node.example.org'), findsOneWidget);
+      expect(find.text('node.example.org', findRichText: true), findsOneWidget);
       expect(find.text('Signet'), findsOneWidget);
-      expect(find.text('signet.example.org'), findsOneWidget);
+      // A server reached without TLS is said to be, and what that means.
+      expect(
+        find.text('signet.example.org · in the clear', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'A server in the clear is reached without TLS: anything on the '
+          'path between this phone and it reads the addresses being '
+          'watched.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Gap limit'), findsOneWidget);
+      expect(find.text('35'), findsOneWidget);
       expect(find.text('PINNED CERTIFICATES'), findsOneWidget);
       expect(find.text('node.example.org:50002'), findsOneWidget);
+    });
+
+    testWidgets('servers behind TLS carry no warning', (tester) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge();
+      bridge.onPreviewBackup = (_, _) => BackupPreview(
+        createdAt: 1755000000,
+        hasSettings: true,
+        wallets: preview().wallets,
+        backends: const [
+          BackupBackend(network: Network.mainnet, backend: 'node.example.org'),
+        ],
+        gapLimit: 20,
+      );
+      await openBackup(tester, bridge);
+
+      expect(find.text('node.example.org', findRichText: true), findsOneWidget);
+      expect(find.textContaining('in the clear'), findsNothing);
+      expect(find.text('20'), findsOneWidget);
     });
 
     testWidgets('a backup that names no node lists nothing', (tester) async {

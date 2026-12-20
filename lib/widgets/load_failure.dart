@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../src/bridge.dart';
+import '../src/sentence.dart';
 import '../theme/tokens.dart';
 import 'buttons.dart';
 
@@ -32,7 +33,7 @@ class LoadFailure extends StatelessWidget {
     final error = this.error;
     // The core's sentence is ours to show; anything else is a raw
     // exception, and says nothing a reader can act on.
-    final reason = error is BridgeException ? error.message : null;
+    final reason = error is BridgeException ? sentence(error.message) : null;
     final body = Semantics(
       liveRegion: true,
       child: Column(

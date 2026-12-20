@@ -11,12 +11,13 @@ import '../../src/state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/notice.dart';
+import '../../widgets/motion.dart';
 
 /// Opens the sheet that explains Live watch and, on a yes, turns it on
 /// and walks through what Android has to be asked. Answers whether Live
 /// is on when the sheet closes.
 Future<bool> showLiveSheet(BuildContext context) async {
-  final turnedOn = await showModalBottomSheet<bool>(
+  final turnedOn = await showGerfautSheet<bool>(
     context: context,
     isScrollControlled: true,
     builder: (_) => const LiveSheet(),
@@ -143,13 +144,12 @@ class _LiveSheetState extends ConsumerState<LiveSheet> {
   List<Widget> _explain(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final settings = ref.watch(settingsProvider).value;
-    final automatic =
-        settings != null &&
-        settings.activeNetwork == Network.mainnet &&
-        switch (settings.backendFor(Network.mainnet)) {
-          PublicEsplora(:final server) => server == null,
-          _ => false,
-        };
+    final mainnet =
+        settings != null && settings.activeNetwork == Network.mainnet
+        ? settings.backendFor(Network.mainnet)
+        : null;
+    final automatic = mainnet is PublicEsplora && mainnet.server == null;
+    final overTor = automatic && mainnet.tor;
     return [
       Text('Live watch', style: tokens.h2),
       const SizedBox(height: GerfautSpacing.sm),
@@ -175,11 +175,13 @@ class _LiveSheetState extends ConsumerState<LiveSheet> {
             'where, and when. Nothing goes to Gerfaut.',
       ),
       if (automatic)
-        const _Fact(
+        _Fact(
           title: 'With the Automatic backend',
           body:
               'The live connection goes to an Electrum server of an '
-              'operator already in the rotation. No new party is involved.',
+              'operator already in the rotation'
+              '${overTor ? ', at its .onion address' : ''}. '
+              'No new party is involved.',
         ),
       const _Fact(
         title: 'What can stop it',
@@ -272,11 +274,7 @@ class _LiveSheetState extends ConsumerState<LiveSheet> {
     final platform = ref.read(livePlatformProvider);
     await ref
         .read(lockProvider.notifier)
-        .excursion(
-          platform.openAppSettings,
-          shown: (opened) => opened,
-          leavesApp: true,
-        );
+        .excursion(platform.openAppSettings, shown: (opened) => opened);
   }
 
   List<Widget> _phoneMaker(BuildContext context) {

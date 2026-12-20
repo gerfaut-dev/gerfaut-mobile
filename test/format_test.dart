@@ -44,7 +44,7 @@ void main() {
     test('keeps both ends', () {
       expect(
         truncateMiddle('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'),
-        'bc1qw5...f3t4',
+        'bc1qw5…f3t4',
       );
     });
 
@@ -52,11 +52,21 @@ void main() {
       expect(truncateMiddle('short'), 'short');
     });
 
+    // The cut costs one character, so a value one longer than its
+    // two ends together loses nothing by being shown whole.
+    test('keeps whole a value that the cut would not shorten', () {
+      expect(truncateMiddle('abcdefXghij'), 'abcdefXghij');
+    });
+
+    test('cuts the next one with a single ellipsis character', () {
+      expect(truncateMiddle('abcdefXYghij'), 'abcdef\u2026ghij');
+    });
+
     test('never cuts through an emoji', () {
       // The head ends on the emoji: counted in UTF-16 units, the cut
       // would keep half of its pair and draw a replacement glyph.
       final value = '${'a' * 5}\u{1F600}${'b' * 20}xyz!';
-      expect(truncateMiddle(value, head: 6, tail: 4), 'aaaaa\u{1F600}...xyz!');
+      expect(truncateMiddle(value, head: 6, tail: 4), 'aaaaa\u{1F600}…xyz!');
     });
   });
 
@@ -67,16 +77,16 @@ void main() {
     test('keeps the whole index, however many digits it runs to', () {
       // The bug this exists for: a fixed tail count keeps `:0` by luck
       // and swallows anything longer into the txid's tail.
-      expect(shortenBranchLabel('$txid:0'), 'a1b2c3...8f90:0');
-      expect(shortenBranchLabel('$txid:12'), 'a1b2c3...8f90:12');
-      expect(shortenBranchLabel('$txid:345'), 'a1b2c3...8f90:345');
-      expect(shortenBranchLabel('$txid:1000000'), 'a1b2c3...8f90:1000000');
+      expect(shortenBranchLabel('$txid:0'), 'a1b2c3…8f90:0');
+      expect(shortenBranchLabel('$txid:12'), 'a1b2c3…8f90:12');
+      expect(shortenBranchLabel('$txid:345'), 'a1b2c3…8f90:345');
+      expect(shortenBranchLabel('$txid:1000000'), 'a1b2c3…8f90:1000000');
     });
 
     test('cuts the txid alone, at the size it is given', () {
       expect(
         shortenBranchLabel('$txid:12', head: 10, tail: 8),
-        'a1b2c3d4e5...6d7e8f90:12',
+        'a1b2c3d4e5…6d7e8f90:12',
       );
     });
 
@@ -85,7 +95,7 @@ void main() {
       // colon.
       expect(
         shortenBranchLabel('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'),
-        'bc1qw5...f3t4',
+        'bc1qw5…f3t4',
       );
       expect(shortenBranchLabel('OP_RETURN'), 'OP_RETURN');
       expect(shortenBranchLabel('Coinbase'), 'Coinbase');

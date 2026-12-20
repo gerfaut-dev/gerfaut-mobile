@@ -727,7 +727,7 @@ class TxExtras {
       weightWu: json['weight_wu'] as int? ?? 0,
       version: json['version'] as int? ?? 0,
       locktime: json['locktime'] as int? ?? 0,
-      rbfSignaled: json['rbf_signaled'] as bool? ?? false,
+      rbfSignaled: json['rbf_signaled'] as bool,
       segwit: json['segwit'] as bool? ?? false,
       taproot: json['taproot'] as bool? ?? false,
       isCoinbase: json['is_coinbase'] as bool? ?? false,
@@ -844,6 +844,7 @@ class AddressEntry {
     required this.address,
     required this.used,
     this.derivation,
+    this.revealed = false,
   });
 
   factory AddressEntry.fromJson(Map<String, dynamic> json) {
@@ -852,12 +853,18 @@ class AddressEntry {
       address: json['address'] as String,
       used: json['used'] as bool,
       derivation: json['derivation'] as String?,
+      revealed: json['revealed'] as bool,
     );
   }
 
   final int index;
   final String address;
   final bool used;
+
+  /// Handed out before the list was asked for, by an earlier visit or a
+  /// sync: the first entry where it is false is an address nobody has
+  /// been given yet. Always true for a watched single address.
+  final bool revealed;
 
   /// Absolute or relative derivation path (`m/84'/1'/0'/0/5` or `0/5`);
   /// null for a single watched address.
@@ -1825,7 +1832,10 @@ sealed class BackendConfig {
 
   factory BackendConfig.fromJson(Map<String, dynamic> json) {
     return switch (json['type'] as String) {
-      'public_esplora' => PublicEsplora(server: json['server'] as String?),
+      'public_esplora' => PublicEsplora(
+        server: json['server'] as String?,
+        tor: json['tor'] as bool? ?? false,
+      ),
       'custom_esplora' => CustomEsplora(
         url: json['url'] as String,
         ownNode: json['own_node'] as bool? ?? false,
@@ -1845,17 +1855,26 @@ sealed class BackendConfig {
 /// the public Esplora instances are rotated through; with one, that
 /// server answers alone.
 class PublicEsplora extends BackendConfig {
-  const PublicEsplora({this.server});
+  const PublicEsplora({this.server, this.tor = false});
 
   /// Identifier of the chosen server, null for the automatic rotation.
   final String? server;
 
+  /// The automatic rotation goes to the same operators at their .onion
+  /// addresses, through Tor and never in the clear. The core refuses it
+  /// with a chosen [server].
+  ///
+  /// Sent back with every save: the core takes a config without it for
+  /// one where it is off.
+  final bool tor;
+
   @override
   Map<String, dynamic> toJson() => {
     'type': 'public_esplora',
-    // Omitted when unset, so an automatic configuration serializes
-    // exactly as every stored vault already carries it.
+    // Both omitted when unset, so an automatic configuration in the
+    // clear serializes exactly as every stored vault already carries it.
     if (server != null) 'server': server,
+    if (tor) 'tor': true,
   };
 }
 
@@ -2020,7 +2039,17 @@ class LockVerdict {
     required this.unlocked,
     required this.failures,
     required this.retryAfterSecs,
+    this.superseded = false,
   });
+
+  /// No answer to give: the lock came down again while the secret was
+  /// checked, so nothing opened, whether the secret was right or not.
+  static const LockVerdict stale = LockVerdict(
+    unlocked: false,
+    failures: 0,
+    retryAfterSecs: 0,
+    superseded: true,
+  );
 
   factory LockVerdict.fromJson(Map<String, dynamic> json) {
     return LockVerdict(
@@ -2037,6 +2066,10 @@ class LockVerdict {
 
   /// Seconds before the next attempt is looked at; zero when it can be.
   final int retryAfterSecs;
+
+  /// Set by the app, never by the core: see [stale]. The screen asks
+  /// again without calling the secret wrong.
+  final bool superseded;
 }
 
 /// One server's certificate, and the key an acceptance is recorded
@@ -2177,24 +2210,23 @@ enum BackendProblem {
 }
 
 /// What testing the stored backend of a network found, mirroring
-/// `BackendCheck` in gerfaut-core.
+/// `BackendCheck` in gerfaut-core. The outcome is read first: a test
+/// cancelled sends nothing else.
 sealed class BackendCheck {
-  const BackendCheck({required this.host, required this.tor});
+  const BackendCheck();
 
   factory BackendCheck.fromJson(Map<String, dynamic> json) {
-    final host = json['host'] as String;
-    final tor = json['tor'] as bool;
     return switch (json['outcome'] as String) {
       'reached' => BackendReached(
-        host: host,
-        tor: tor,
+        host: json['host'] as String,
+        tor: json['tor'] as bool,
         height: json['height'] as int,
         software: json['software'] as String?,
         millis: json['millis'] as int,
       ),
       'failed' => BackendFailed(
-        host: host,
-        tor: tor,
+        host: json['host'] as String,
+        tor: json['tor'] as bool,
         // A problem a later core names and this build does not know is
         // said with the core's words, as any other failure.
         problem:
@@ -2206,27 +2238,27 @@ sealed class BackendCheck {
           null => null,
         },
       ),
+      'cancelled' => const BackendCancelled(),
       final other => throw FormatException('unknown outcome: $other'),
     };
   }
-
-  /// The server that answered, or the last one tried: `host:port`, or a
-  /// host alone. Empty when the test never got as far as one.
-  final String host;
-
-  /// Reached, or tried, through Tor.
-  final bool tor;
 }
 
 /// The server answered as a backend of this network.
 class BackendReached extends BackendCheck {
   const BackendReached({
-    required super.host,
-    required super.tor,
+    required this.host,
+    required this.tor,
     required this.height,
     required this.software,
     required this.millis,
   });
+
+  /// The server that answered: `host:port`, or a host alone.
+  final String host;
+
+  /// Reached through Tor.
+  final bool tor;
 
   /// The height of its chain's tip.
   final int height;
@@ -2241,12 +2273,19 @@ class BackendReached extends BackendCheck {
 /// It did not: what stands in the way, and the core's words on it.
 class BackendFailed extends BackendCheck {
   const BackendFailed({
-    required super.host,
-    required super.tor,
+    required this.host,
+    required this.tor,
     required this.problem,
     required this.detail,
     this.serverNetwork,
   });
+
+  /// The last server tried: `host:port`, or a host alone. Empty when the
+  /// test never got as far as one.
+  final String host;
+
+  /// Tried through Tor.
+  final bool tor;
 
   final BackendProblem problem;
 
@@ -2256,6 +2295,12 @@ class BackendFailed extends BackendCheck {
   /// The network the server follows, with
   /// [BackendProblem.anotherNetwork] when the core knows it.
   final Network? serverNetwork;
+}
+
+/// Stopped before it found anything: by Cancel, an edit of the form, or
+/// a newer test of the same network. The backend is saved all the same.
+class BackendCancelled extends BackendCheck {
+  const BackendCancelled();
 }
 
 /// Where a fiat quote comes from. All endpoints are public and keyless.
@@ -2383,6 +2428,7 @@ class PriceTable {
     required this.currencies,
     required this.sources,
     required this.refresh,
+    required this.keep,
   });
 
   factory PriceTable.fromJson(Map<String, dynamic> json) {
@@ -2407,6 +2453,7 @@ class PriceTable {
             ),
       ],
       refresh: Duration(seconds: json['refresh_secs'] as int),
+      keep: Duration(seconds: json['keep_secs'] as int),
     );
   }
 
@@ -2419,6 +2466,11 @@ class PriceTable {
   /// From one price to the next while it is shown, and from a failure
   /// to the next try.
   final Duration refresh;
+
+  /// How long the core keeps the last quote of a pair while its source
+  /// fails. The core applies it to every reading: the screens only
+  /// read it for what they keep themselves.
+  final Duration keep;
 
   /// The entry of a currency, if the table lists it.
   CurrencyEntry? entryOf(FiatCurrency currency) {
@@ -2605,6 +2657,128 @@ class PriceQuote {
 
   /// Unix timestamp, seconds, when the quote was fetched.
   final int at;
+}
+
+/// Why the price source gave no fresh quote.
+enum TroubleKind {
+  /// It asked to be left alone for a while (a rate limit): asking again
+  /// sooner would only prolong it.
+  rateLimited('rate_limited'),
+
+  /// It did not answer, or not in time.
+  unreachable('unreachable'),
+
+  /// It answered with a refusal.
+  refused('refused'),
+
+  /// The request goes through Tor, which cannot be had: nothing was
+  /// sent.
+  tor('tor');
+
+  const TroubleKind(this.id);
+
+  final String id;
+
+  static TroubleKind? fromId(String? id) {
+    for (final kind in TroubleKind.values) {
+      if (kind.id == id) return kind;
+    }
+    return null;
+  }
+}
+
+/// What keeps the price source from giving a fresh quote, as the core
+/// tracks it.
+class PriceTrouble {
+  const PriceTrouble({
+    required this.kind,
+    required this.since,
+    required this.nextTry,
+    required this.lasting,
+  });
+
+  factory PriceTrouble.fromJson(Map<String, dynamic> json) {
+    return PriceTrouble(
+      // A kind this build does not know still is a source that gave
+      // nothing: said as one that did not answer, not as a crash.
+      kind:
+          TroubleKind.fromId(json['kind'] as String) ?? TroubleKind.unreachable,
+      since: json['since'] as int,
+      nextTry: json['next_try'] as int,
+      lasting: json['lasting'] as bool,
+    );
+  }
+
+  final TroubleKind kind;
+
+  /// Unix seconds of the first failure in the row.
+  final int since;
+
+  /// Unix seconds before which the core will not ask the source again.
+  final int nextTry;
+
+  /// Whether the screens say it: false after a single failure, which
+  /// the next ask usually mends; true once it repeats, or for Tor.
+  final bool lasting;
+}
+
+/// The price as the core reads it: a quote, fresh or kept from before
+/// while the source fails, or none, with the trouble when there is one.
+sealed class PriceReading {
+  const PriceReading();
+
+  factory PriceReading.fromJson(Map<String, dynamic> json) {
+    PriceQuote quote() =>
+        PriceQuote.fromJson(json['quote'] as Map<String, dynamic>);
+    PriceTrouble trouble() =>
+        PriceTrouble.fromJson(json['trouble'] as Map<String, dynamic>);
+    return switch (json['state'] as String) {
+      'fresh' => PriceFresh(quote()),
+      'kept' => PriceKept(quote(), trouble()),
+      'missing' => PriceMissing(trouble()),
+      final other => throw FormatException('unknown price state `$other`'),
+    };
+  }
+
+  /// The quote amounts are priced with, or null when there is none.
+  PriceQuote? get quote;
+
+  /// Why the quote is not fresh, or null when it is.
+  PriceTrouble? get trouble;
+}
+
+/// A quote the source just gave.
+class PriceFresh extends PriceReading {
+  const PriceFresh(this.quote);
+
+  @override
+  final PriceQuote quote;
+
+  @override
+  PriceTrouble? get trouble => null;
+}
+
+/// The last quote, kept while the source fails: the core drops it once
+/// it is older than [PriceTable.keep].
+class PriceKept extends PriceReading {
+  const PriceKept(this.quote, this.trouble);
+
+  @override
+  final PriceQuote quote;
+
+  @override
+  final PriceTrouble trouble;
+}
+
+/// No quote at all: the source fails and none is kept.
+class PriceMissing extends PriceReading {
+  const PriceMissing(this.trouble);
+
+  @override
+  PriceQuote? get quote => null;
+
+  @override
+  final PriceTrouble trouble;
 }
 
 /// What to say about releases: all of it decided by the core, which
@@ -3270,6 +3444,7 @@ class BackupPreview {
     required this.hasSettings,
     this.backends = const [],
     this.electrumHosts = const [],
+    this.gapLimit,
   });
 
   factory BackupPreview.fromJson(Map<String, dynamic> json) {
@@ -3285,6 +3460,7 @@ class BackupPreview {
       electrumHosts: ((json['electrum_hosts'] as List?) ?? const [])
           .map((h) => h as String)
           .toList(),
+      gapLimit: json['gap_limit'] as int?,
     );
   }
 
@@ -3299,16 +3475,25 @@ class BackupPreview {
   /// Every `host:port` whose Electrum certificate the settings would
   /// pin. Empty when the backup carries no settings.
   final List<String> electrumHosts;
+
+  /// The gap limit the settings would put in place, bounded as the
+  /// restore bounds it. Null when the backup carries no settings.
+  final int? gapLimit;
 }
 
 /// One node a backup would put in place, as its preview names it.
 class BackupBackend {
-  const BackupBackend({required this.network, required this.backend});
+  const BackupBackend({
+    required this.network,
+    required this.backend,
+    this.cleartext = false,
+  });
 
   factory BackupBackend.fromJson(Map<String, dynamic> json) {
     return BackupBackend(
       network: Network.fromId(json['network'] as String),
       backend: json['backend'] as String,
+      cleartext: json['cleartext'] as bool,
     );
   }
 
@@ -3316,6 +3501,10 @@ class BackupBackend {
 
   /// The host alone, never a full URL: a URL may carry credentials.
   final String backend;
+
+  /// Reached without TLS and outside Tor: anything on the path reads
+  /// the addresses asked for.
+  final bool cleartext;
 }
 
 /// Which wallets to restore (null for all) and whether to apply the
@@ -3485,6 +3674,87 @@ class TorRoute {
 
   final String socks;
   final TorVia via;
+}
+
+/// Whether the connections of the active network go through Tor right
+/// now, read from the transport, never from the settings alone.
+sealed class TorActivity {
+  const TorActivity();
+
+  factory TorActivity.fromJson(Map<String, dynamic> json) {
+    return switch (json['state'] as String) {
+      'off' => const TorOff(),
+      'standby' => const TorStandby(),
+      'connecting' => TorConnecting(json['percent'] as int?),
+      'on' => TorOn(
+        TorVia.fromId(json['via'] as String) ??
+            (throw FormatException('unknown Tor route `${json['via']}`')),
+      ),
+      'failed' => TorFailed(json['error'] as String),
+      final other => throw FormatException('unknown Tor state `$other`'),
+    };
+  }
+}
+
+/// The backend is reached directly: nothing needs Tor.
+class TorOff extends TorActivity {
+  const TorOff();
+}
+
+/// Tor is needed, and nothing has tried it yet.
+class TorStandby extends TorActivity {
+  const TorStandby();
+}
+
+/// The built-in client starting, with its estimate, or a route resolving.
+class TorConnecting extends TorActivity {
+  const TorConnecting(this.percent);
+
+  final int? percent;
+}
+
+/// Connections go through this Tor.
+class TorOn extends TorActivity {
+  const TorOn(this.via);
+
+  final TorVia via;
+}
+
+/// The last attempt to reach Tor failed.
+class TorFailed extends TorActivity {
+  const TorFailed(this.error);
+
+  final String error;
+}
+
+/// What the wallets of one network hold together: every coin counted
+/// once, even when two wallets watch it.
+class TotalBalance {
+  const TotalBalance({
+    required this.network,
+    required this.totalSats,
+    required this.wallets,
+    required this.unsynced,
+  });
+
+  factory TotalBalance.fromJson(Map<String, dynamic> json) {
+    return TotalBalance(
+      network: Network.fromId(json['network'] as String),
+      totalSats: json['total_sats'] as int,
+      wallets: json['wallets'] as int,
+      unsynced: json['unsynced'] as int,
+    );
+  }
+
+  final Network network;
+  final int totalSats;
+  final int wallets;
+
+  /// Wallets never synced, which add nothing yet.
+  final int unsynced;
+
+  /// Whether a figure can be shown: at least one wallet has synced.
+  bool get known => unsynced < wallets;
 }
 
 /// Where Tor stands right now.
@@ -4002,6 +4272,7 @@ class PolicyBranch {
     required this.state,
     required this.spendableNow,
     required this.tone,
+    this.coins = const [],
   });
 
   factory PolicyBranch.fromJson(Map<String, dynamic> json) {
@@ -4019,6 +4290,11 @@ class PolicyBranch {
       state: BranchState.fromJson(json['state'] as Map<String, dynamic>),
       spendableNow: json['spendable_now'] as bool,
       tone: BranchTone.fromId(json['tone'] as String),
+      // Absent from a snapshot written before coins were read one by
+      // one: no coin then has a standing of its own.
+      coins: (json['coins'] as List? ?? const [])
+          .map((c) => CoinStanding.fromJson(c as Map<String, dynamic>))
+          .toList(),
     );
   }
 
@@ -4038,6 +4314,75 @@ class PolicyBranch {
   final List<PolicyTimelock> timelocks;
   final BranchState state;
   final bool spendableNow;
+
+  /// The colour [state] is shown in, the core's call.
+  final BranchTone tone;
+
+  /// Where each coin of the wallet stands on this branch, the reading
+  /// [state] sums up. Empty when the branch has no timelock, needs a
+  /// hash preimage, or the wallet holds no coin.
+  final List<CoinStanding> coins;
+
+  /// Where the coin [outpoint] (`txid:vout`) stands on this branch;
+  /// null when the branch reads no coin on its own, or not this one.
+  CoinStanding? coin(String outpoint) =>
+      coins.where((c) => c.outpoint == outpoint).firstOrNull;
+}
+
+/// Where one coin stands on one branch.
+sealed class CoinState {
+  const CoinState();
+
+  factory CoinState.fromJson(Map<String, dynamic> json) {
+    return switch (json['kind'] as String) {
+      'unlocked' => const UnlockedCoin(),
+      'waiting' => const WaitingCoin(),
+      // Every figure of the countdown is null before the first sync.
+      'locked' => LockedCoin(
+        until: Remaining.fromJson(json['until'] as Map<String, dynamic>),
+      ),
+      final other => throw FormatException('unknown coin state: $other'),
+    };
+  }
+}
+
+/// The branch can spend the coin now.
+class UnlockedCoin extends CoinState {
+  const UnlockedCoin();
+}
+
+/// The coin is not confirmed yet, or has no block time for a time
+/// lock: its count has not started.
+class WaitingCoin extends CoinState {
+  const WaitingCoin();
+}
+
+/// The branch can spend the coin once [until] has passed.
+class LockedCoin extends CoinState {
+  const LockedCoin({required this.until});
+
+  final Remaining until;
+}
+
+/// One coin as one branch sees it.
+class CoinStanding {
+  const CoinStanding({
+    required this.outpoint,
+    required this.state,
+    required this.tone,
+  });
+
+  factory CoinStanding.fromJson(Map<String, dynamic> json) {
+    return CoinStanding(
+      outpoint: json['outpoint'] as String,
+      state: CoinState.fromJson(json['state'] as Map<String, dynamic>),
+      tone: BranchTone.fromId(json['tone'] as String),
+    );
+  }
+
+  /// `txid:vout`, as the wallet's coins name it.
+  final String outpoint;
+  final CoinState state;
 
   /// The colour [state] is shown in, the core's call.
   final BranchTone tone;
@@ -4121,4 +4466,33 @@ class PolicySnapshot {
   bool get hasTimeBasedLocks => branches.any(
     (branch) => branch.timelocks.any((lock) => lock.lock.isTimeBased),
   );
+}
+
+// --- diagnostics -------------------------------------------------------------
+
+/// What only the app knows of the diagnostics, and all it gives the
+/// core: its version and the system's language. The core filters both
+/// and reads the rest itself.
+class DiagnosticContext {
+  const DiagnosticContext({required this.appVersion, required this.language});
+
+  final String appVersion;
+
+  /// The system's locale, `fr_FR`: the core keeps its language alone.
+  final String language;
+
+  Map<String, dynamic> toJson() => {
+    'app_version': appVersion,
+    'language': language,
+  };
+}
+
+/// The diagnostics text, shown whole before it is copied.
+class Diagnostic {
+  const Diagnostic(this.text);
+
+  final String text;
+
+  factory Diagnostic.fromJson(Map<String, dynamic> json) =>
+      Diagnostic(json['text'] as String);
 }

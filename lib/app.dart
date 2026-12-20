@@ -9,6 +9,7 @@ import 'screens/backup_restore.dart';
 import 'screens/calculator.dart';
 import 'screens/home.dart';
 import 'screens/lock_screen.dart';
+import 'screens/wallet_home.dart';
 import 'screens/welcome.dart';
 import 'src/disguise.dart';
 import 'src/home_widgets.dart';
@@ -17,7 +18,6 @@ import 'src/lock.dart';
 import 'src/models.dart';
 import 'src/notifications.dart';
 import 'src/onboarding.dart';
-import 'src/platform_features.dart';
 import 'src/screen_off.dart';
 import 'src/state.dart';
 import 'src/updates.dart';
@@ -30,6 +30,8 @@ import 'widgets/price_credit.dart';
 import 'src/prefs.dart';
 import 'src/share.dart';
 import 'widgets/readable_width.dart';
+import 'widgets/motion.dart';
+import 'widgets/toast.dart';
 
 /// Root widget: both Toundra themes, light by default, and the startup
 /// bootstrap (Rust bridge + encrypted vault) before the home screen.
@@ -131,11 +133,14 @@ class _GerfautAppState extends ConsumerState<GerfautApp> {
       navigatorKey: _navigator,
       navigatorObservers: [_credits],
       // One slot for the credit a price source asks for, under every
-      // screen: see widgets/price_credit.dart.
-      builder: (context, child) => CreditFrame(child: child!),
+      // screen: see widgets/price_credit.dart. The toasts of every
+      // screen show over the navigator, never over the lock.
+      builder: (context, child) =>
+          CreditFrame(child: _ToastsOffTheLock(child: child!)),
       theme: themeFrom(GerfautTokens.light, Brightness.light),
       darkTheme: themeFrom(GerfautTokens.dark, Brightness.dark),
       themeMode: themeMode,
+      themeAnimationStyle: GerfautMotion.theme,
       home: _ready == null
           ? const _Hydrated(child: _Gate())
           : _BootstrapGate(
@@ -146,6 +151,19 @@ class _GerfautAppState extends ConsumerState<GerfautApp> {
             ),
     );
   }
+}
+
+/// Closes the toasts while the lock, or the calculator standing for it,
+/// is the screen: a "Copied" made a moment before the lock came down is
+/// never drawn over it, nor one an unfinished save says behind it.
+class _ToastsOffTheLock extends ConsumerWidget {
+  const _ToastsOffTheLock({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ToastGate(open: !ref.watch(lockProvider).locked, child: child);
 }
 
 /// Hydrates the UI preferences from the vault as soon as the settings
@@ -165,6 +183,9 @@ class _Hydrated extends ConsumerWidget {
         ref.read(prefsHydratedProvider.notifier).put(true);
         final prefs = settings.appPrefs;
         ref.read(themeProvider.notifier).hydrate(prefs[Pref.theme]);
+        ref
+            .read(receiveUnusedOnlyProvider.notifier)
+            .hydrate(prefs[Pref.receiveUnusedOnly]);
         ref.read(preferencesProvider.notifier).hydrate(settings.preferences);
         // Asked once, now: the price and the settings read it, and a
         // settings card drawn before it came would draw empty.
@@ -306,20 +327,81 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
 
   void _screenOff() => ref.read(lockProvider.notifier).screenOff();
 
+  /// The notices tapped while the app runs.
+  StreamSubscription<String>? _taps;
+
+  void _heardTap(String wallet) =>
+      ref.read(tappedWalletProvider.notifier).put(wallet);
+
+  /// Opens the wallet a tapped notice named, once the app can show it.
+  /// Disguised, the tap is dropped: the calculator opens on nothing, and
+  /// a disguised app posts no notice anyway. Locked, it waits for the
+  /// unlock. A wallet the vault does not list on the active network,
+  /// removed since or never there, opens nothing. The tap stays in its
+  /// slot until it is served or turned down: a lock that comes back, or
+  /// a list that could not be read, leaves it for the next unlock.
+  Future<void> _openTapped() async {
+    final wallet = ref.read(tappedWalletProvider);
+    if (wallet == null) return;
+    final lock = ref.read(lockProvider);
+    final disguise = ref.read(disguiseProvider);
+    if (!lock.loaded || !disguise.loaded) return;
+    final slot = ref.read(tappedWalletProvider.notifier);
+    if (disguise.disguised) return slot.put(null);
+    if (lock.locked) return;
+    final List<WalletMeta> wallets;
+    try {
+      wallets = await ref.read(walletsProvider.future);
+    } catch (_) {
+      return;
+    }
+    // Another run served this tap meanwhile, or a newer one took its
+    // place: that one is for its own run.
+    if (!mounted || ref.read(tappedWalletProvider) != wallet) return;
+    if (ref.read(lockProvider).locked) return;
+    slot.put(null);
+    if (!wallets.any((listed) => listed.id == wallet)) return;
+    final navigator = Navigator.of(context);
+    navigator.popUntil((route) => route.isFirst);
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => WalletHomeScreen(walletId: wallet),
+        ),
+      ),
+    );
+  }
+
+  /// After the frame: the gate may have just swapped the lock for the
+  /// wallets, and the navigator under them is the one to push on. A tap
+  /// on a still screen changes nothing drawn, so the frame is asked for.
+  void _openTappedSoon() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_openTapped());
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (ref.read(platformFeaturesProvider).screenOffLocks) {
-      final screen = ref.read(screenOffWatchProvider);
-      screen.start(_screenOff);
-      _screen = screen;
-    }
+    final taps = ref.read(notificationTapsProvider);
+    _taps = taps.taps.listen(_heardTap);
+    unawaited(
+      taps.launchTap().then((wallet) {
+        if (wallet != null && mounted) _heardTap(wallet);
+      }, onError: (Object _) {}),
+    );
+    final screen = ref.read(screenOffWatchProvider);
+    screen.start(_screenOff);
+    _screen = screen;
   }
 
   @override
   void dispose() {
     _screen?.stop(_screenOff);
+    unawaited(_taps?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -347,6 +429,11 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
         if (_wasAway) {
           _wasAway = false;
           ref.invalidate(biometricSupportProvider);
+          // A sync that ran out of sight wrote to the vault; what is on
+          // screen is read back from it, once, without the network.
+          if (ref.read(prefsHydratedProvider)) {
+            ref.read(syncProvider.notifier).readAgain();
+          }
         }
         // The launcher may have gained or lost a widget meanwhile. Only
         // once the preferences are in: a feed started before them would
@@ -377,6 +464,13 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
       if (!next.locked && (previous?.locked ?? false)) {
         _startUpdateSession(ref);
       }
+      if (next.loaded && !next.locked) _openTappedSoon();
+    });
+    ref.listen(tappedWalletProvider, (_, next) {
+      if (next != null) _openTappedSoon();
+    });
+    ref.listen(disguiseProvider, (previous, next) {
+      if (next.loaded && !(previous?.loaded ?? false)) _openTappedSoon();
     });
     // Watching the settings is what asks the core for them, and their
     // arrival is what tells the lock whether to show.
@@ -388,22 +482,32 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
       // shown, and the calculator stands in front of it. A PIN-shaped
       // number reads the settings again, and settings that load bring
       // the lock, behind the same calculator.
-      if (!disguise.loaded) return const _StartupScreen();
+      if (!disguise.loaded) return _root('start', const _StartupScreen());
       if (disguise.disguised) {
-        return CalculatorScreen(
-          onPin: (_) async => ref.invalidate(settingsProvider),
+        return _root(
+          'calculator',
+          CalculatorScreen(
+            onPin: (_) async => ref.invalidate(settingsProvider),
+          ),
         );
       }
-      return _StartupErrorScreen(
-        error: settings.error!,
-        onRetry: () => ref.invalidate(settingsProvider),
+      return _root(
+        'error',
+        _StartupErrorScreen(
+          error: settings.error!,
+          onRetry: () => ref.invalidate(settingsProvider),
+        ),
       );
     }
-    if (!lock.loaded || !disguise.loaded) return const _StartupScreen();
+    if (!lock.loaded || !disguise.loaded) {
+      return _root('start', const _StartupScreen());
+    }
     if (lock.locked) {
       // The calculator never asks for a biometric: a system prompt
       // over a calculator would give the app away.
-      return disguise.disguised ? const CalculatorScreen() : const LockScreen();
+      return disguise.disguised
+          ? _root('calculator', const CalculatorScreen())
+          : _root('lock', const LockScreen());
     }
 
     // The tour only ever stands in front of an empty vault: someone
@@ -412,9 +516,9 @@ class _GateState extends ConsumerState<_Gate> with WidgetsBindingObserver {
     final hydrated = ref.watch(prefsHydratedProvider);
     final seen = ref.watch(onboardingSeenProvider);
     if (hydrated && !seen && wallets != null && wallets.isEmpty) {
-      return const WelcomeScreen();
+      return _root('welcome', const WelcomeScreen());
     }
-    return const HomeScreen();
+    return _root('home', const HomeScreen());
   }
 }
 
@@ -445,20 +549,26 @@ class _BootstrapGate extends ConsumerWidget {
       future: ready,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const _StartupScreen();
+          return _root('start', const _StartupScreen());
         }
         if (snapshot.hasError) {
-          if (!disguise.loaded) return const _StartupScreen();
+          if (!disguise.loaded) return _root('start', const _StartupScreen());
           if (disguise.disguised) {
-            return CalculatorScreen(onPin: (_) => onRetryBehind());
+            return _root(
+              'calculator',
+              CalculatorScreen(onPin: (_) => onRetryBehind()),
+            );
           }
-          return _StartupErrorScreen(
-            error: snapshot.error!,
-            onRetry: onRetry,
-            onStartOver: onStartOver,
+          return _root(
+            'error',
+            _StartupErrorScreen(
+              error: snapshot.error!,
+              onRetry: onRetry,
+              onStartOver: onStartOver,
+            ),
           );
         }
-        return const _Hydrated(child: _Gate());
+        return _root('gate', const _Hydrated(child: _Gate()));
       },
     );
   }
@@ -492,15 +602,14 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
     splashColor: Colors.transparent,
     highlightColor: tokens.pressed,
     hoverColor: tokens.hovered,
-    // A page arrives in a quarter of a second. iOS keeps its own
-    // transition, which its back swipe is part of.
+    // A page arrives in a quarter of a second. macOS keeps its own
+    // transition.
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
         TargetPlatform.android: GerfautPageTransitionsBuilder(),
         TargetPlatform.fuchsia: GerfautPageTransitionsBuilder(),
         TargetPlatform.linux: GerfautPageTransitionsBuilder(),
         TargetPlatform.windows: GerfautPageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
       },
     ),
@@ -608,22 +717,6 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
       titleTextStyle: tokens.h2,
       contentTextStyle: tokens.bodySmall,
     ),
-    // The toast is an island of the dark theme in either theme, as on
-    // the desktop app: night ground, foam text. On a light page it
-    // stands out by itself. In the dark theme its ground is the page's
-    // own, so there, and only there, the theme's hairline gives it an
-    // edge.
-    snackBarTheme: SnackBarThemeData(
-      backgroundColor: GerfautTokens.dark.background,
-      contentTextStyle: GerfautTokens.dark.bodySmall,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(GerfautRadius.md),
-        side: brightness == Brightness.dark
-            ? BorderSide(color: tokens.border)
-            : BorderSide.none,
-      ),
-    ),
     tabBarTheme: TabBarThemeData(
       labelColor: tokens.text,
       unselectedLabelColor: tokens.textMuted,
@@ -640,6 +733,16 @@ ThemeData themeFrom(GerfautTokens tokens, Brightness brightness) {
     extensions: [tokens],
   );
 }
+
+/// A root screen standing in for another. The lock and the calculator
+/// appear at once, so nothing of the app shows through them for a
+/// frame; every other root screen, the lock leaving included, fades
+/// in place of the last one.
+Widget _root(String state, Widget screen) => ScreenFade(
+  state: state,
+  cut: state == 'lock' || state == 'calculator',
+  child: screen,
+);
 
 /// The quiet screen of a starting app. It names the vault only once the
 /// platform has said the app is not disguised: a calculator that opened
@@ -727,23 +830,12 @@ class _StartupErrorScreenState extends ConsumerState<_StartupErrorScreen> {
                     ),
                     const SizedBox(height: GerfautSpacing.sm),
                     Text(
-                      // Each system keeps the key its own way. A backup of
-                      // an iPhone restored on the same one brings the key
-                      // back: only another iPhone is without it.
-                      ref.watch(platformFeaturesProvider) !=
-                              PlatformFeatures.ios
-                          ? 'Android keeps that key in its secure storage, '
-                                'apart from the vault, and it does not travel: '
-                                'a phone restored from a backup, moved to a new '
-                                'device or reset comes back with the vault file '
-                                'and without the key. Nothing can open the vault '
-                                'without it.'
-                          : 'iOS keeps that key in the keychain of this '
-                                'iPhone, apart from the vault, and it does not '
-                                'travel: a backup restored on another iPhone, '
-                                'or an iPhone reset, comes back with the vault '
-                                'file and without the key. Nothing can open the '
-                                'vault without it.',
+                      'Android keeps that key in its secure storage, '
+                      'apart from the vault, and it does not travel: '
+                      'a phone restored from a backup, moved to a new '
+                      'device or reset comes back with the vault file '
+                      'and without the key. Nothing can open the vault '
+                      'without it.',
                       style: muted,
                     ),
                     const SizedBox(height: GerfautSpacing.sm),

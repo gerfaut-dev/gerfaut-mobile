@@ -71,7 +71,7 @@ void _labelsFitTheirColumn(WidgetTester tester) {
   var checked = 0;
   for (final element in find.byType(Text).evaluate()) {
     final data = (element.widget as Text).data;
-    if (data == null || !data.contains('...')) continue;
+    if (data == null || !data.contains('…')) continue;
     // The paragraph scales down to its column, so its own size says
     // nothing: what tells is the width the string needs against the
     // width of the column. Only the shortest cut there is, two
@@ -84,7 +84,7 @@ void _labelsFitTheirColumn(WidgetTester tester) {
       room = (ancestor.renderObject! as RenderBox).size.width;
       return false;
     });
-    final shortest = RegExp(r'^.{2}\.\.\..{2}(:\d+)?$').hasMatch(data);
+    final shortest = RegExp(r'^.{2}….{2}(:\d+)?$').hasMatch(data);
     expect(
       shortest || needed <= room + 0.5,
       isTrue,
@@ -120,7 +120,7 @@ String drawnOutpoint(WidgetTester tester) {
   final drawn = <String>[];
   for (final element in find.byType(Text).evaluate()) {
     final data = (element.widget as Text).data;
-    if (data != null && data.contains('...') && data.startsWith('a1')) {
+    if (data != null && data.contains('…') && data.startsWith('a1')) {
       drawn.add(data);
     }
   }
@@ -390,6 +390,42 @@ void main() {
     expect(find.text(formatAmount(0, AmountUnit.btc)), findsOneWidget);
     expect(tester.takeException(), isNull);
     handle.dispose();
+  });
+
+  testWidgets('a folded box takes the accent only when all it folds is '
+      'the wallet\'s', (tester) async {
+    useWidth(tester, 411);
+    Future<Color?> foldedFill({required bool allMine}) async {
+      await tester.pumpWidget(
+        diagramApp(
+          inputs: [
+            for (var i = 0; i < 12; i++)
+              TxBranch(
+                role: allMine || i == 6
+                    ? TxBranchRole.walletInput
+                    : TxBranchRole.externalInput,
+                label: '$_prev:$i',
+                sats: 1000,
+                mine: allMine || i == 6,
+              ),
+          ],
+          outputs: _sendOutputs,
+          feeSats: 1000,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final box = tester.widget<Container>(boxOfRole(LucideIcons.ellipsis));
+      return (box.decoration! as BoxDecoration).color;
+    }
+
+    final tokens = GerfautTokens.light;
+    // One coin of the wallet among strangers' does not make the rest
+    // the wallet's.
+    expect(await foldedFill(allMine: false), tokens.surface);
+    expect(
+      await foldedFill(allMine: true),
+      tokens.primary.withValues(alpha: 0.04),
+    );
   });
 
   testWidgets('both sides fold, and each names the side it stands for', (

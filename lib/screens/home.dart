@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../src/format.dart';
 import '../src/live.dart';
 import '../src/models.dart';
-import '../src/platform_features.dart';
 import '../src/state.dart';
 import '../src/sync_refresh.dart';
 import '../theme/tokens.dart';
@@ -16,6 +16,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/icon_chip.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/mask_unsaved_notice.dart';
+import '../widgets/motion.dart';
 import '../widgets/notice.dart';
 import '../widgets/overflow_menu.dart';
 import '../widgets/reorder.dart';
@@ -23,6 +24,7 @@ import '../widgets/status_pill.dart';
 import '../widgets/sync_button.dart';
 import '../widgets/update_notice.dart';
 import '../widgets/sync_indicator.dart';
+import '../widgets/tor_pill.dart';
 import '../widgets/wallet_icon.dart';
 import 'add_wallet.dart';
 import 'broadcast.dart';
@@ -70,6 +72,86 @@ class HomeScreen extends ConsumerWidget {
     final syncs = ref.watch(syncProvider);
     final sync = ref.read(syncProvider.notifier);
     final network = settings.value?.activeNetwork;
+    // The list stays out of any fade: an opacity over a long list is the
+    // costly part, and it keeps its scroll and a drop under way. Only
+    // the bounded blocks around it fade into one another.
+    const listState = 'list';
+    final (Object bodyState, Widget body) = switch ((settings, wallets)) {
+      // The wallets alone failed: the vault is open, and the list can be
+      // asked for again.
+      (AsyncData(), AsyncError(:final error)) => (
+        'failure',
+        LoadFailure(
+          what: 'The wallets',
+          error: error,
+          onRetry: () => ref.invalidate(walletsProvider),
+        ),
+      ),
+      (AsyncError(), _) || (_, AsyncError()) => (
+        'vault',
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: GerfautSpacing.md),
+            child: Text(
+              'The vault could not be opened. Restart Gerfaut; if '
+              'this persists, the secure storage refused access to '
+              'the vault key.',
+              style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+      // A value, the current one or the last while the vault is read
+      // again — refreshed after a drop, or reloaded behind a settings
+      // change: the list stays mounted through it, and what it holds —
+      // a drop on its way, the note of a refused one — survives, instead
+      // of giving way to the opening line and coming back blank.
+      (_, AsyncValue(:final value?)) when value.isEmpty => (
+        'empty',
+        EmptyState(
+          // The first screen of the app: the full logo, once, where
+          // every other empty state gets a watermark.
+          art: GerfautLockup(
+            color: tokens.primary,
+            width: 160,
+            semanticLabel: 'Gerfaut',
+          ),
+          title: 'No wallets yet',
+          hint: 'Import a descriptor, xpub, or address to start watching it.',
+        ),
+      ),
+      (_, AsyncValue(:final value?)) => (
+        listState,
+        _WalletList(
+          wallets: value,
+          refreshing: wallets.isLoading,
+          onRefresh: () async {
+            if (network == null) return;
+            final report = await sync.syncAll(network);
+            if (report == null || !context.mounted) return;
+            // A benign confirmation: the summary may disappear,
+            // per-wallet failures stay on the freshness lines.
+            final synced = report.reports.length;
+            final failed = report.failures.length;
+            Toast.of(context).show(
+              failed == 0
+                  ? (synced == 1 ? '1 wallet synced' : '$synced wallets synced')
+                  : '$synced synced, $failed failed',
+            );
+          },
+        ),
+      ),
+      _ => (
+        'loading',
+        Center(
+          child: Text(
+            'Opening the vault…',
+            style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+          ),
+        ),
+      ),
+    };
 
     return Scaffold(
       appBar: GerfautAppBar(
@@ -99,6 +181,17 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             ],
+            const SizedBox(width: GerfautSpacing.xs),
+            // Shrinks before the bar's actions do: a long state wraps
+            // inside the pill rather than pushing them out.
+            Flexible(
+              child: TorPill(
+                onOpen: () => SettingsScreen.open(
+                  context,
+                  section: SettingsSection.network,
+                ),
+              ),
+            ),
           ],
         ),
         actions: [
@@ -124,18 +217,17 @@ class HomeScreen extends ConsumerWidget {
               ),
               // A transaction belongs to the workspace network, not to
               // one wallet: broadcasting starts from here.
-              if (ref.watch(platformFeaturesProvider).broadcast)
-                OverflowMenuItem(
-                  icon: LucideIcons.radio,
-                  label: 'Broadcast',
-                  onSelected: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const BroadcastScreen(),
-                      ),
-                    );
-                  },
-                ),
+              OverflowMenuItem(
+                icon: LucideIcons.radio,
+                label: 'Broadcast',
+                onSelected: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const BroadcastScreen(),
+                    ),
+                  );
+                },
+              ),
               OverflowMenuItem(
                 icon: LucideIcons.settings,
                 label: 'Settings',
@@ -154,79 +246,9 @@ class HomeScreen extends ConsumerWidget {
               const UpdateNotice(),
               const MaskUnsavedNotice(),
               Expanded(
-                child: switch ((settings, wallets)) {
-                  // The wallets alone failed: the vault is open, and the
-                  // list can be asked for again.
-                  (AsyncData(), AsyncError(:final error)) => LoadFailure(
-                    what: 'The wallets',
-                    error: error,
-                    onRetry: () => ref.invalidate(walletsProvider),
-                  ),
-                  (AsyncError(), _) || (_, AsyncError()) => Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: GerfautSpacing.md,
-                      ),
-                      child: Text(
-                        'The vault could not be opened. Restart Gerfaut; if '
-                        'this persists, the secure storage refused access to '
-                        'the vault key.',
-                        style: tokens.bodySmall.copyWith(
-                          color: tokens.textMuted,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                  // A value, the current one or the last while the vault
-                  // is read again — refreshed after a drop, or reloaded
-                  // behind a settings change: the list stays mounted
-                  // through it, and what it holds — a drop on its way,
-                  // the note of a refused one — survives, instead of
-                  // giving way to the opening line and coming back blank.
-                  (_, AsyncValue(:final value?)) when value.isEmpty =>
-                    EmptyState(
-                      // The first screen of the app: the full logo, once,
-                      // where every other empty state gets a watermark.
-                      art: GerfautLockup(
-                        color: tokens.primary,
-                        width: 160,
-                        semanticLabel: 'Gerfaut',
-                      ),
-                      title: 'No wallets yet',
-                      hint:
-                          'Import a descriptor, xpub, or address to start '
-                          'watching it.',
-                    ),
-                  (_, AsyncValue(:final value?)) => _WalletList(
-                    wallets: value,
-                    refreshing: wallets.isLoading,
-                    onRefresh: () async {
-                      if (network == null) return;
-                      final report = await sync.syncAll(network);
-                      if (report == null || !context.mounted) return;
-                      // A benign confirmation: the summary may disappear,
-                      // per-wallet failures stay on the freshness lines.
-                      final synced = report.reports.length;
-                      final failed = report.failures.length;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        Toast(
-                          failed == 0
-                              ? (synced == 1
-                                    ? '1 wallet synced'
-                                    : '$synced wallets synced')
-                              : '$synced synced, $failed failed',
-                        ),
-                      );
-                    },
-                  ),
-                  _ => Center(
-                    child: Text(
-                      'Opening the vault…',
-                      style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-                    ),
-                  ),
-                },
+                child: bodyState == listState
+                    ? body
+                    : FadeInPlace(state: bodyState, child: body),
               ),
               Padding(
                 padding: const EdgeInsets.all(GerfautSpacing.md),
@@ -394,6 +416,7 @@ class _WalletListState extends ConsumerState<_WalletList> {
             refreshing: widget.refreshing,
           ),
         ),
+        const _AllWallets(),
         Expanded(child: _list(context, shown, syncs, refused, stale)),
       ],
     );
@@ -416,33 +439,37 @@ class _WalletListState extends ConsumerState<_WalletList> {
         // Above the cards, in the list's own margins: the header takes
         // the top of the padding and the first card gives it up, so the
         // gap under the note is the header's to set.
-        header: refused == null
-            ? null
-            : Padding(
-                padding: const EdgeInsets.only(bottom: GerfautSpacing.md),
-                child: GerfautNotice(
-                  tone: NoticeTone.info,
-                  // It lands in reaction to the drop, and nothing else
-                  // on the screen says the order went back.
-                  liveRegion: true,
-                  message: 'The new order could not be saved.',
-                  hint: stale ? 'The list changed. Drag again.' : null,
-                  detail: stale ? null : refused.reason,
-                  actionsBelow: true,
-                  action: stale
-                      ? SecondaryButton(label: 'Dismiss', onPressed: _dismiss)
-                      : ConfirmActions(
-                          cancel: SecondaryButton(
-                            label: 'Dismiss',
-                            onPressed: _dismiss,
+        // The note opens its place above the cards rather than pushing
+        // them down in one jump; only this bounded header moves.
+        header: OpeningPlace(
+          child: refused == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: GerfautSpacing.md),
+                  child: GerfautNotice(
+                    tone: NoticeTone.info,
+                    // It lands in reaction to the drop, and nothing else
+                    // on the screen says the order went back.
+                    liveRegion: true,
+                    message: 'The new order could not be saved.',
+                    hint: stale ? 'The list changed. Drag again.' : null,
+                    detail: stale ? null : refused.reason,
+                    actionsBelow: true,
+                    action: stale
+                        ? SecondaryButton(label: 'Dismiss', onPressed: _dismiss)
+                        : ConfirmActions(
+                            cancel: SecondaryButton(
+                              label: 'Dismiss',
+                              onPressed: _dismiss,
+                            ),
+                            confirm: PrimaryButton(
+                              label: 'Try again',
+                              onPressed: _retry,
+                            ),
                           ),
-                          confirm: PrimaryButton(
-                            label: 'Try again',
-                            onPressed: _retry,
-                          ),
-                        ),
+                  ),
                 ),
-              ),
+        ),
         itemCount: shown.length,
         onReorderItem: _reorder,
         itemBuilder: (context, index) {
@@ -469,6 +496,95 @@ class _WalletListState extends ConsumerState<_WalletList> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// What every wallet of the network holds together, each coin once,
+/// under the line that dates the figures: one quiet row, the cards keep
+/// their own. Only above a list: no wallet, no total.
+class _AllWallets extends ConsumerWidget {
+  const _AllWallets();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    // The last figure stays while the next is read; a failed read says
+    // nothing rather than a wrong sum.
+    final read = ref.watch(totalBalanceProvider);
+    // Another network's figure, kept through the read of this one's
+    // after a switch, is no answer either.
+    final network = ref.watch(settingsProvider).value?.activeNetwork;
+    final total = read.value?.network == network ? read.value : null;
+    if (read.hasError && total == null) return const SizedBox.shrink();
+    final behind = total?.unsynced ?? 0;
+    final masked = ref.watch(maskedProvider);
+    final figure = total != null && total.known
+        ? StackedAmount(sats: total.totalSats, network: total.network)
+        // Nothing read yet, or no wallet synced: the zero of the vault
+        // is no answer. A hidden amount stays hidden either way.
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                masked ? maskedValue : unknownValue,
+                // Not "Syncing…": nothing may be running, and the
+                // cards say what is.
+                semanticsLabel: masked ? maskedSpoken : 'Not synced yet',
+                style: tokens.figureOf(
+                  weight: FontWeight.w500,
+                  color: tokens.textMuted,
+                ),
+                maxLines: 1,
+              ),
+              // The room of the fiat line, so the cards do not move
+              // when the figure lands.
+              if (ref.watch(fiatEnabledProvider) && !masked)
+                ExcludeSemantics(
+                  child: Text(
+                    ' ',
+                    style: tokens.figureOf(size: 11, color: tokens.textMuted),
+                    maxLines: 1,
+                  ),
+                ),
+            ],
+          );
+    return Padding(
+      key: const ValueKey('all-wallets'),
+      padding: const EdgeInsets.fromLTRB(
+        GerfautSpacing.md,
+        GerfautSpacing.sm,
+        GerfautSpacing.md,
+        0,
+      ),
+      child: MergeSemantics(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'All wallets',
+                    style: tokens.label.copyWith(color: tokens.textMuted),
+                  ),
+                  if (total != null && total.known && behind > 0)
+                    Text(
+                      behind == 1
+                          ? '1 wallet not synced yet'
+                          : '$behind wallets not synced yet',
+                      style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: GerfautSpacing.sm),
+            figure,
+          ],
+        ),
       ),
     );
   }
@@ -513,14 +629,11 @@ class _WalletCard extends StatelessWidget {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     // Held and moving, the card is the one thing on screen that really
     // floats, and gets the one shadow. At rest, never.
-    final lifted = LiftedItem.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: GerfautSpacing.gutter),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(GerfautRadius.lg),
-          boxShadow: lifted ? [tokens.shadowOverlay] : null,
-        ),
+      child: LiftShadow(
+        shadow: tokens.shadowOverlay,
+        borderRadius: BorderRadius.circular(GerfautRadius.lg),
         child: Material(
           color: tokens.surface,
           borderRadius: BorderRadius.circular(GerfautRadius.lg),
@@ -567,51 +680,60 @@ class _WalletCard extends StatelessWidget {
                     const SizedBox(height: GerfautSpacing.sm),
                     LiveCoveragePill(coverage: coverage!),
                   ],
-                  if (error != null) ...[
-                    const SizedBox(height: GerfautSpacing.sm),
-                    // One line, amber: the reason is a tap away here,
-                    // and spelled out on the wallet's page. A tap, not a
-                    // hold: holding the card is how it gets moved, and
-                    // two gestures on one press would fight for it.
-                    Tooltip(
-                      message: error!,
-                      triggerMode: TooltipTriggerMode.tap,
-                      // A full touch target: a tap on the line reads
-                      // the reason rather than opening the wallet
-                      // around it.
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minHeight: GerfautTouch.target,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              LucideIcons.triangleAlert,
-                              size: 12,
-                              color: tokens.pending,
-                            ),
-                            const SizedBox(width: GerfautSpacing.xs),
-                            Flexible(
-                              child: Text(
-                                'Sync failed',
-                                style: tokens.label.copyWith(
-                                  color: tokens.pending,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                  // The note opens its place when a sync fails and closes
+                  // it when one succeeds, instead of resizing the card in
+                  // one jump. A card built with it is drawn with it.
+                  OpeningPlace(
+                    child: error == null ? null : _syncFailed(tokens, error!),
+                  ),
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _syncFailed(GerfautTokens tokens, String error) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(height: GerfautSpacing.sm),
+        // One line, amber: the reason is a tap away here,
+        // and spelled out on the wallet's page. A tap, not a
+        // hold: holding the card is how it gets moved, and
+        // two gestures on one press would fight for it.
+        Tooltip(
+          message: error,
+          triggerMode: TooltipTriggerMode.tap,
+          // A full touch target: a tap on the line reads
+          // the reason rather than opening the wallet
+          // around it.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: GerfautTouch.target),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  LucideIcons.triangleAlert,
+                  size: 12,
+                  color: tokens.pending,
+                ),
+                const SizedBox(width: GerfautSpacing.xs),
+                Flexible(
+                  child: Text(
+                    'Sync failed',
+                    style: tokens.label.copyWith(color: tokens.pending),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

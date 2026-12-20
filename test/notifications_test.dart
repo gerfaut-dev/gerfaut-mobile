@@ -105,7 +105,7 @@ SyncReport report(List<NewTx> txs, {String id = 'w1'}) => SyncReport(
 /// The switch of the new-transaction notice, the card's first.
 final Finder newTransactionsSwitch = find.descendant(
   of: find.widgetWithText(SettingSwitch, 'New transactions'),
-  matching: find.byType(Switch),
+  matching: find.byType(GerfautSwitch),
 );
 
 /// The switch that says whether a notification names the wallet and
@@ -754,6 +754,11 @@ void main() {
       expect(service.permissionAsks, 1);
       expect(bridge.preferences.notifyNewTx, isTrue);
 
+      // With nothing checking, the cadence is put at once; closed on
+      // nothing, the field still takes it.
+      expect(find.text('Check while Gerfaut is closed?'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       await pickQuarterHour();
       expect(bridge.appPrefs['notify.background'], '900');
     });
@@ -797,7 +802,10 @@ void main() {
       expect(
         tester
             .getSemantics(
-              find.descendant(of: detailsSwitch, matching: find.byType(Switch)),
+              find.descendant(
+                of: detailsSwitch,
+                matching: find.byType(GerfautSwitch),
+              ),
             )
             .label,
         'Show wallet and amount\nEven while Gerfaut is locked. Off, a '
@@ -806,10 +814,16 @@ void main() {
 
       await tester.tap(newTransactionsSwitch);
       await tester.pumpAndSettle();
+      // The cadence put with the notice, closed on nothing.
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       expect(details().onChanged, isNotNull);
 
       await tester.tap(
-        find.descendant(of: detailsSwitch, matching: find.byType(Switch)),
+        find.descendant(
+          of: detailsSwitch,
+          matching: find.byType(GerfautSwitch),
+        ),
       );
       await tester.pumpAndSettle();
       expect(details().value, isFalse);

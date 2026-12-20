@@ -6,7 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../src/bridge.dart';
 import '../../src/models.dart';
 import '../../src/onboarding.dart';
-import '../../src/platform_features.dart';
 import '../../src/updates.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
@@ -14,11 +13,11 @@ import '../../widgets/section_card.dart';
 import '../../widgets/setting_switch.dart';
 import '../../widgets/status_pill.dart';
 import '../welcome.dart';
+import 'diagnostics_dialog.dart';
 
 export '../../src/updates.dart' show appVersion;
 
-/// What Gerfaut sends and to whom, on the site. App Store Connect asks
-/// for the same address, and App Review for a link to it in the app.
+/// What Gerfaut sends and to whom, on the site.
 const String privacyPolicyUrl = 'https://gerfaut-wallet.com/privacy';
 
 /// The About card: the version, a release check on demand and the
@@ -27,7 +26,8 @@ const String privacyPolicyUrl = 'https://gerfaut-wallet.com/privacy';
 ///
 /// Every 0.x version is a public beta: the card says so next to the
 /// version, with one line on what that asks of you and a button to
-/// report a problem. Both go away by themselves at 1.0.0.
+/// report a problem. Both go away by themselves at 1.0.0; the button
+/// that copies the diagnostics, beside it, stays.
 class AboutSection extends ConsumerStatefulWidget {
   const AboutSection({super.key});
 
@@ -59,8 +59,9 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
       setState(() => _updateResult = result);
     } on BridgeException catch (error) {
       if (!mounted) return;
-      // With a .onion node the request only ever leaves through Tor, and
-      // the core says so itself when Tor stood in the way.
+      // With a server reached through Tor the request only ever leaves
+      // through Tor, and the core says so itself when Tor stood in the
+      // way.
       setState(() => _updateFailed = error.kind != 'tor');
     } catch (_) {
       if (mounted) setState(() => _updateFailed = true);
@@ -80,7 +81,6 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
     final automatic = updates.automatic;
     final torDown = updates.status.torUnavailable;
     final beta = isBetaVersion(appVersion);
-    final releaseChecks = ref.watch(platformFeaturesProvider).releaseChecks;
     return SectionCard(
       icon: LucideIcons.info,
       title: 'About',
@@ -98,7 +98,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
                 label: 'Beta',
               ),
             Text(
-              'for ${ref.watch(platformFeaturesProvider).system}',
+              'for Android',
               style: tokens.bodySmall.copyWith(color: tokens.textMuted),
             ),
           ],
@@ -110,21 +110,31 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
             'signing device, and report anything that looks wrong.',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
-          const SizedBox(height: GerfautSpacing.sm),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: PrimaryButton(
-              label: 'Report a problem',
-              icon: LucideIcons.messageSquareWarning,
-              onPressed: () => launchUrl(
-                Uri.parse(issuesPageUrl),
-                mode: LaunchMode.externalApplication,
-              ),
-            ),
-          ),
         ],
-        if (releaseChecks)
-          ..._updateRows(tokens, result, newer, automatic, torDown),
+        const SizedBox(height: GerfautSpacing.sm),
+        // A Wrap: at a large text size the two buttons stack instead of
+        // running past the card. The diagnostics stay after the beta.
+        Wrap(
+          spacing: GerfautSpacing.sm,
+          runSpacing: GerfautSpacing.sm,
+          children: [
+            if (beta)
+              PrimaryButton(
+                label: 'Report a problem',
+                icon: LucideIcons.messageSquareWarning,
+                onPressed: () => launchUrl(
+                  Uri.parse(issuesPageUrl),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
+            SecondaryButton(
+              label: 'Copy diagnostics',
+              icon: LucideIcons.clipboardList,
+              onPressed: () => showDiagnostics(context),
+            ),
+          ],
+        ),
+        ..._updateRows(tokens, result, newer, automatic, torDown),
         const SizedBox(height: GerfautSpacing.sm),
         // A Wrap: at a large text size the two buttons stack instead of
         // running past the card.
@@ -159,7 +169,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
   }
 
   /// The release check: what it found, the button, the automatic
-  /// switch. Only where Gerfaut asks GitHub for its releases.
+  /// switch. Only where Gerfaut asks the site for its releases.
   List<Widget> _updateRows(
     GerfautTokens tokens,
     UpdateStatus? result,
@@ -173,7 +183,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
         Padding(
           padding: const EdgeInsets.only(bottom: GerfautSpacing.sm),
           child: Text(
-            'Could not reach the release page. Try again later.',
+            'Could not check for updates. Try again later.',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
         ),
@@ -181,16 +191,20 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
         Padding(
           padding: const EdgeInsets.only(bottom: GerfautSpacing.sm),
           child: Text(
-            'Tor could not be reached, so nothing was asked. Your node is '
-            'a .onion address, and this request only goes through Tor.',
+            'Tor could not be reached, so nothing was asked. Your server '
+            'is reached through Tor, and this request only goes through '
+            'Tor.',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
         ),
-      if (result != null && newer == null)
+      // Worded as on the desktop; the version is the one the site names.
+      if (result != null)
         Padding(
           padding: const EdgeInsets.only(bottom: GerfautSpacing.sm),
           child: Text(
-            'You are up to date.',
+            newer == null
+                ? 'You are up to date.'
+                : 'Gerfaut $newer is available.',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
         ),
@@ -231,10 +245,11 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
         title: 'Check automatically',
         // Worded as on the desktop; the disguise is the phone's alone.
         hint:
-            'Asks GitHub for the latest release at most once a day while '
-            'Gerfaut is unlocked, and downloads nothing. With a .onion '
-            'node it goes through Tor or not at all, and never while the '
-            'app is disguised.',
+            'Asks gerfaut-wallet.com for the latest version at most once '
+            'a day while Gerfaut is unlocked, and downloads nothing. '
+            'With a server reached through Tor it goes through Tor or not '
+            'at all, and '
+            'never while the app is disguised.',
         value: automatic,
         onChanged: (on) => ref.read(updateProvider.notifier).setAutomatic(on),
       ),

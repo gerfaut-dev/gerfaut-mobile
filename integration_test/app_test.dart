@@ -1,14 +1,12 @@
 // The real app on a real platform: the Rust core loaded through the
 // bridge, the vault created on disk, its key kept by the system's
-// secure storage. CI runs it on the iOS simulator, where nothing else
-// proves that the native side links and starts:
+// secure storage. It proves that the native side links and starts:
 //
-//   flutter test integration_test -d <simulator id>
+//   flutter test integration_test -d <device id>
 //
 // It needs no network: an empty vault syncs nothing. It expects a first
-// launch, as on CI's fresh simulator; run again on the same one, after
-// `xcrun simctl uninstall <simulator id> com.gerfautwallet.gerfaut`
-// and `xcrun simctl keychain <simulator id> reset`.
+// launch; run again on the same device, after
+// `adb -s <device id> uninstall com.gerfautwallet.gerfaut`.
 
 import 'dart:io';
 
@@ -88,8 +86,8 @@ void main() {
     final pasted = await Clipboard.getData(Clipboard.kTextPlain);
     expect(pasted?.text, 'wpkh(tpub)');
 
-    // A simulator has no face nor finger enrolled: nothing to offer,
-    // and no key was ever made.
+    // A device with no face nor finger enrolled: nothing to offer, and
+    // no key was ever made.
     const gate = SystemBiometricGate();
     expect(await gate.support(), BiometricSupport.none);
     expect(await gate.keyPresence(), KeyPresence.absent);

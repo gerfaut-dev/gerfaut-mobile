@@ -14,7 +14,6 @@ import 'background.dart';
 import 'bridge.dart';
 import 'format.dart';
 import 'models.dart';
-import 'platform_features.dart';
 import 'state.dart';
 import 'vault_key.dart';
 import 'prefs.dart';
@@ -191,6 +190,11 @@ class BalancePayload {
   /// The line under the total dates the wallet synced longest ago, as
   /// the home screen does: the total adds the wallets up, and is only
   /// as fresh as the oldest sync among them.
+  ///
+  /// [counted] is the core's total of the network, each coin once, the
+  /// figure the home screen shows: a coin two wallets watch is not added
+  /// twice, and one phone never says two totals. Without it (the core
+  /// did not answer) the wallets' own figures are added up.
   factory BalancePayload.of(
     List<WalletMeta> wallets, {
     required AmountUnit unit,
@@ -198,6 +202,7 @@ class BalancePayload {
     bool locked = false,
     WalletSyncs syncs = const WalletSyncs(),
     bool refreshing = false,
+    TotalBalance? counted,
     DateTime? now,
   }) {
     final hidden = masked || locked;
@@ -212,6 +217,12 @@ class BalancePayload {
     for (final wallet in wallets) {
       if (unknown(wallet)) continue;
       sum = (sum ?? 0) + wallet.cachedBalance.total;
+    }
+    // The core leaves out what has never synced, which a first sync
+    // under way is: its count stands for the same wallets.
+    // None of them synced yet: the dash, as on the home screen.
+    if (sum != null && counted != null) {
+      sum = counted.known ? counted.totalSats : null;
     }
     return BalancePayload(
       // No wallets at all is a known zero, said beside "No wallets yet".
@@ -424,11 +435,8 @@ final widgetBoardProvider = Provider<WidgetBoard>(
 /// Which widgets are on a home screen, by provider name. Read at start
 /// and again on every return to the foreground, since the launcher had
 /// the screen in between. Nothing is fetched for a widget nobody placed.
-/// None, and the board never asked, on a system without Gerfaut's.
 final installedWidgetsProvider = FutureProvider<Set<String>>(
-  (ref) async => ref.watch(platformFeaturesProvider).homeWidgets
-      ? ref.watch(widgetBoardProvider).installedWidgets()
-      : const <String>{},
+  (ref) async => ref.watch(widgetBoardProvider).installedWidgets(),
 );
 
 // --- preferences -------------------------------------------------------
@@ -477,7 +485,9 @@ class WidgetPriceNotifier extends AsyncNotifier<PriceQuote?> {
     // what this one returns is dropped.
     if (build != _builds) return state.value;
     if (!installed.contains(HomeWidgets.price)) return null;
-    if (fiatOn) return appQuote.value;
+    // The quote of the reading, fresh or kept: none leaves the last one
+    // the widget shows standing, with its time.
+    if (fiatOn) return appQuote.value?.quote;
     // Out of sight the widget is the periodic task's to refresh: no
     // minute clock runs behind the launcher.
     if (!inFront) return state.value;
@@ -487,7 +497,7 @@ class WidgetPriceNotifier extends AsyncNotifier<PriceQuote?> {
     // Scheduled before the fetch so failures retry on the same cadence
     // as the app's own quote.
     _timer = Timer(every, () => ref.invalidateSelf());
-    return ref.read(bridgeProvider).fetchPrice();
+    return (await ref.read(bridgeProvider).fetchPrice()).quote;
   }
 }
 
@@ -503,13 +513,8 @@ final widgetPriceProvider =
 /// mask, the widget preference, the set of placed widgets —
 /// and republishes on each change. Publishing coalesces: a burst of
 /// changes is written once, after the last of them.
-///
-/// On a system without Gerfaut's widgets it follows nothing: nothing is
-/// composed, nothing written, and no refresh is ever scheduled.
 class WidgetFeed {
-  WidgetFeed(this._ref)
-    : _fed = _ref.read(platformFeaturesProvider).homeWidgets {
-    if (!_fed) return;
+  WidgetFeed(this._ref) {
     void republish(Object? _, Object? _) => publish();
     // A provider refreshing still shows what it had: only a settled
     // state is worth a write.
@@ -517,6 +522,9 @@ class WidgetFeed {
       if (next.hasValue && !next.isLoading) publish();
     });
     _ref.listen(widgetPriceProvider, (_, next) {
+      if (next.hasValue && !next.isLoading) publish();
+    });
+    _ref.listen(totalBalanceProvider, (_, next) {
       if (next.hasValue && !next.isLoading) publish();
     });
     // A first sync that starts or ends changes what a figure may say.
@@ -556,9 +564,6 @@ class WidgetFeed {
   }
 
   final Ref _ref;
-
-  /// The system has the widgets to feed.
-  final bool _fed;
   Future<void>? _inFlight;
   bool _again = false;
 
@@ -566,7 +571,6 @@ class WidgetFeed {
   /// state at the time of the last call is on the board, so a caller
   /// that awaits it can read the board.
   Future<void> publish() {
-    if (!_fed) return Future.value();
     final running = _inFlight;
     if (running != null) {
       _again = true;
@@ -589,7 +593,7 @@ class WidgetFeed {
   /// The launcher had the screen: the set of placed widgets may have
   /// changed. Reading it again is what republishes.
   void resume() {
-    if (_fed) _ref.invalidate(installedWidgetsProvider);
+    _ref.invalidate(installedWidgetsProvider);
   }
 
   Future<void> _publishOnce() async {
@@ -608,6 +612,12 @@ class WidgetFeed {
     final quote = _ref.read(widgetPriceProvider).value;
     final table = await _ref.read(priceTableProvider.future);
     if (!_ref.mounted) return;
+    // The core's count once it has settled; the wallets' own figures,
+    // added up, stand in meanwhile, and the count landing writes again.
+    // Never awaited: it waits for the wallets being read again, which
+    // the write of the dash must not.
+    final total = _ref.read(totalBalanceProvider);
+    final counted = total.isLoading || total.hasError ? null : total.value;
     // Read after the last wait, with the syncs: a sync that ended
     // meanwhile has the list read again, and the list in hand still
     // knows of no sync until the new one lands.
@@ -626,6 +636,7 @@ class WidgetFeed {
         locked: settings.appLock != null,
         syncs: syncs,
         refreshing: listed.isLoading,
+        counted: counted,
       ),
       network: NetworkPayload.of(
         wallets,
@@ -715,7 +726,8 @@ final widgetFeedProvider = Provider<WidgetFeed>((ref) => WidgetFeed(ref));
 /// Whether the background refresh may ask for the price without Tor
 /// being started for it.
 ///
-/// With a .onion node the core sends the price through Tor, and nothing
+/// With a server reached through Tor (a .onion node, or Automatic
+/// through Tor) the core sends the price through Tor, and nothing
 /// at all while Tor cannot be had. Asked from here, that route would
 /// start the built-in client every quarter hour for one figure: a
 /// bootstrap of up to a minute and a half, on battery, behind the
@@ -753,12 +765,20 @@ Future<bool> refreshWidgets({
     final shared = settings.preferences;
     final network = settings.activeNetwork;
     final wallets = await bridge.listWallets(network);
+    TotalBalance? counted;
+    try {
+      counted = await bridge.totalBalance(network);
+    } catch (_) {
+      // The wallets' own figures, added up, stand in.
+    }
     PriceQuote? quote;
     final table = await bridge.priceTable();
     if (installed.contains(HomeWidgets.price)) {
       try {
         if (await priceWithoutStartingTor(bridge)) {
-          quote = await bridge.fetchPrice();
+          // Fresh or kept; a reading without one leaves the last
+          // quote standing, as a failure does.
+          quote = (await bridge.fetchPrice()).quote;
         }
       } catch (_) {
         // The last quote stays up, with the time it carries.
@@ -774,6 +794,7 @@ Future<bool> refreshWidgets({
         unit: shared.unit,
         masked: shared.masked || !AppPrefs(prefs).widgetBalances,
         locked: settings.appLock != null,
+        counted: counted,
         now: now,
       ),
       network: NetworkPayload.of(wallets, network: network, now: now),

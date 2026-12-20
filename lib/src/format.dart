@@ -66,14 +66,15 @@ String formatSats(int sats) {
   return '$sign${groupThousands('${sats.abs()}')} sats';
 }
 
-/// Middle truncation, ends preserved: `bc1qxy...k9fz`. Counted in
+/// Middle truncation, ends preserved: `bc1qxy…k9fz`, cut by one
+/// character, U+2026, the one `TextOverflow.ellipsis` draws. Counted in
 /// characters as a reader sees them, not in UTF-16 units: a decoded
 /// OP_RETURN text may hold an emoji, and a cut through the middle of one
 /// would draw a replacement glyph.
 String truncateMiddle(String value, {int head = 6, int tail = 4}) {
   final characters = value.characters;
-  if (characters.length <= head + tail + 3) return value;
-  return '${characters.take(head)}...${characters.takeLast(tail)}';
+  if (characters.length <= head + tail + 1) return value;
+  return '${characters.take(head)}…${characters.takeLast(tail)}';
 }
 
 /// An index at the end of a label, after the last colon.
@@ -93,7 +94,7 @@ String outpointSuffix(String value) {
 }
 
 /// A branch label cut to size, with an outpoint's index kept whole:
-/// `a1b2c3...8f90:12`.
+/// `a1b2c3…8f90:12`.
 ///
 /// Two inputs can carry the same address, never the same outpoint, so
 /// the index is the half that names one. A fixed tail count keeps `:0`

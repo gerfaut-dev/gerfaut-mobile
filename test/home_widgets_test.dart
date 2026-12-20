@@ -236,6 +236,59 @@ void main() {
       expect(sats.rows.first.figure, formatSats(100000000));
     });
 
+    test('takes the core\'s total, so a shared coin counts once', () {
+      // Spending watches an address of Cold storage: its coin is one of
+      // the first wallet's, and the home screen shows 1 BTC.
+      final payload = BalancePayload.of(
+        wallets,
+        unit: AmountUnit.btc,
+        masked: false,
+        counted: const TotalBalance(
+          network: Network.mainnet,
+          totalSats: 100000000,
+          wallets: 2,
+          unsynced: 0,
+        ),
+        now: _now,
+      );
+      expect(payload.total, '1.00000000 BTC');
+      // Each wallet still shows its own figure.
+      expect(payload.rows.last.figure, '0.00050000 BTC');
+    });
+
+    test('a dash while no figure is known, whatever the core counts', () {
+      final payload = BalancePayload.of(
+        [makeMeta(id: 'w1')],
+        unit: AmountUnit.btc,
+        masked: false,
+        syncs: nextSyncs(const WalletSyncs(), const CoreSyncStarted('w1')),
+        counted: const TotalBalance(
+          network: Network.mainnet,
+          totalSats: 0,
+          wallets: 1,
+          unsynced: 1,
+        ),
+        now: _now,
+      );
+      expect(payload.total, unknownValue);
+
+      // Nothing running, nothing synced ever: the vault's zero is no
+      // answer here either, as on the home screen.
+      final idle = BalancePayload.of(
+        [makeMeta(id: 'w1')],
+        unit: AmountUnit.btc,
+        masked: false,
+        counted: const TotalBalance(
+          network: Network.mainnet,
+          totalSats: 0,
+          wallets: 1,
+          unsynced: 1,
+        ),
+        now: _now,
+      );
+      expect(idle.total, unknownValue);
+    });
+
     test('under an app lock, no name and no figure', () {
       final payload = BalancePayload.of(
         wallets,
@@ -992,6 +1045,38 @@ void main() {
       expect(board.data[WidgetKeys.balanceSynced], 'Synced 2 h ago');
     });
 
+    test('the run shows the quote the core keeps, and with none kept '
+        'leaves the last one up', () async {
+      const lasting = PriceTrouble(
+        kind: TroubleKind.unreachable,
+        since: _syncedAt,
+        nextTry: _syncedAt,
+        lasting: true,
+      );
+      Future<String?> run(PriceReading reading) async {
+        final bridge = _bridge()..onReadPrice = (_, _) => reading;
+        final board = FakeWidgetBoard(installed: {HomeWidgets.price});
+        board.data[WidgetKeys.priceFigure] = 'before';
+        await refreshWidgets(
+          bridge: bridge,
+          board: board,
+          bootstrap: () async {},
+          now: _now,
+        );
+        return board.data[WidgetKeys.priceFigure];
+      }
+
+      expect(
+        await run(const PriceKept(_quote, lasting)),
+        PricePayload.of(
+          _quote,
+          kPriceTable,
+          now: _now,
+        ).toData()[WidgetKeys.priceFigure],
+      );
+      expect(await run(const PriceMissing(lasting)), 'before');
+    });
+
     test('a quote kept from another day is dated, at the time of the '
         'run', () async {
       final bridge = _bridge();
@@ -1119,14 +1204,17 @@ void main() {
         find.textContaining('To add one, hold an empty spot'),
         findsOneWidget,
       );
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(
+        tester.widget<GerfautSwitch>(find.byType(GerfautSwitch)).value,
+        isFalse,
+      );
 
-      await tester.tap(find.byType(Switch));
+      await tester.tap(find.byType(GerfautSwitch));
       await tester.pumpAndSettle();
       expect(bridge.appPrefs['widgets.balances'], '1');
       expect(board.data[WidgetKeys.balanceTotal], '1.00050000 BTC');
 
-      await tester.tap(find.byType(Switch));
+      await tester.tap(find.byType(GerfautSwitch));
       await tester.pumpAndSettle();
       expect(bridge.appPrefs['widgets.balances'], '0');
       expect(board.data[WidgetKeys.balanceTotal], maskedValue);
@@ -1170,7 +1258,10 @@ void main() {
         isNull,
       );
       // Drawn off, as the line under it says, the choice kept for later.
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(
+        tester.widget<GerfautSwitch>(find.byType(GerfautSwitch)).value,
+        isFalse,
+      );
       expect(container.read(widgetBalancesProvider), isTrue);
       expect(board.data[WidgetKeys.balanceTotal], maskedValue);
       expect(board.data[WidgetKeys.balanceRowName(1)], isNull);

@@ -9,8 +9,10 @@ import '../src/bridge.dart';
 import '../src/documents.dart';
 import '../src/explorer.dart';
 import '../src/format.dart';
+import '../src/import_files.dart';
 import '../src/lock.dart';
 import '../src/models.dart';
+import '../src/sentence.dart';
 import '../src/state.dart';
 import '../src/tx_file.dart';
 import '../theme/tokens.dart';
@@ -24,6 +26,7 @@ import '../widgets/icon_chip.dart';
 import '../widgets/input_error.dart';
 import '../widgets/io_row.dart';
 import '../widgets/notice.dart';
+import '../widgets/motion.dart';
 import '../widgets/op_return_preview.dart';
 import '../widgets/confirmation_pie.dart' show settledConfirmations;
 import '../widgets/tx_diagram.dart';
@@ -187,10 +190,13 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
       _go(
         _Composing(
           error.kind == 'invalid_input' || error.kind == 'too_many_parts'
-              ? (headline: _unreadableTransaction, detail: error.message)
+              ? (
+                  headline: _unreadableTransaction,
+                  detail: sentence(error.message),
+                )
               : error.kind == 'private_material'
               ? (headline: privateKeyNotATransaction, detail: null)
-              : (headline: error.message, detail: null),
+              : (headline: sentence(error.message), detail: null),
         ),
         answering: ticket,
       );
@@ -408,13 +414,14 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
               // error, so the slot never shrinks below the hint's height
               // and what follows moves only by what the error has over
               // it. Preview is pinned to the bottom and never moves.
+              // The hint fades out under the error as the error's place
+              // opens; a hidden hint is not read out.
               Stack(
                 children: [
-                  Visibility(
-                    visible: inputError == null,
-                    maintainSize: true,
-                    maintainAnimation: true,
-                    maintainState: true,
+                  AnimatedOpacity(
+                    opacity: inputError == null ? 1 : 0,
+                    duration: GerfautMotion.base,
+                    curve: GerfautMotion.ease,
                     child: Text(
                       'Gerfaut never signs. It reads a finished transaction, '
                       'shows what it does, and hands it to the network on '
@@ -422,8 +429,14 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
                       style: tokens.bodySmall.copyWith(color: tokens.textMuted),
                     ),
                   ),
-                  if (inputError case final error?)
-                    InputError(error.headline, detail: error.detail),
+                  OpeningPlace(
+                    child: inputError == null
+                        ? null
+                        : InputError(
+                            inputError.headline,
+                            detail: inputError.detail,
+                          ),
+                  ),
                 ],
               ),
               const SizedBox(height: GerfautSpacing.md),
@@ -432,10 +445,16 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
                 spacing: GerfautSpacing.sm,
                 runSpacing: GerfautSpacing.sm,
                 children: [
-                  SecondaryButton(
-                    label: 'Import a file',
-                    icon: LucideIcons.fileUp,
-                    onPressed: decoding ? null : _importFile,
+                  // The line below is the button's hint, read with it.
+                  MergeSemantics(
+                    child: Semantics(
+                      hint: transactionFileHint,
+                      child: SecondaryButton(
+                        label: 'Import a file',
+                        icon: LucideIcons.fileUp,
+                        onPressed: decoding ? null : _importFile,
+                      ),
+                    ),
                   ),
                   SecondaryButton(
                     label: 'Scan a QR code',
@@ -443,6 +462,15 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
                     onPressed: decoding ? null : _scan,
                   ),
                 ],
+              ),
+              const SizedBox(height: GerfautSpacing.sm),
+              // Said before the picker opens, in sight: a tooltip would
+              // wait for a long press nobody thinks of.
+              ExcludeSemantics(
+                child: Text(
+                  transactionFileHint,
+                  style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+                ),
               ),
               if (recent.isNotEmpty) ...[
                 const SizedBox(height: GerfautSpacing.lg),
@@ -494,14 +522,19 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
             padding: const EdgeInsets.all(GerfautSpacing.md),
             children: [
               _Hero(preview: preview, tokens: tokens, sent: sent != null),
-              if (sent != null) ...[
-                const SizedBox(height: GerfautSpacing.lg),
-                _StatusCard(
-                  key: ValueKey(sent.txid),
-                  record: sent,
-                  sentTo: sent.backend,
-                ),
-              ],
+              // The result opens its place under the hero.
+              OpeningPlace(
+                child: sent == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(top: GerfautSpacing.lg),
+                        child: _StatusCard(
+                          key: ValueKey(sent.txid),
+                          record: sent,
+                          sentTo: sent.backend,
+                        ),
+                      ),
+              ),
               const SizedBox(height: GerfautSpacing.lg),
               TxDiagram(
                 inputs: _inputBranches(preview.inputs),
@@ -556,51 +589,60 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (refusal != null) ...[
-                _RefusalBlock(message: refusal),
-                const SizedBox(height: GerfautSpacing.md),
-              ],
-              if (sent == null)
-                Row(
-                  children: [
-                    SecondaryButton(
-                      label: 'Back',
-                      onPressed: sending ? null : _back,
-                    ),
-                    const SizedBox(width: GerfautSpacing.sm),
-                    Expanded(
-                      child: PrimaryButton(
-                        label: sending ? 'Broadcasting…' : 'Broadcast',
-                        icon: LucideIcons.radio,
-                        expand: true,
-                        busy: sending,
-                        // The state the pill reads, not a second one.
-                        onPressed: preview.readiness.sendable
-                            ? () => _confirmAndSend(preview)
-                            : null,
+              OpeningPlace(
+                child: refusal == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: GerfautSpacing.md,
+                        ),
+                        child: _RefusalBlock(message: refusal),
                       ),
-                    ),
-                  ],
-                )
-              else
-                Row(
-                  children: [
-                    // Leaving is the way out beside the screen's
-                    // action: secondary, so the blue stays with it.
-                    SecondaryButton(
-                      label: 'Done',
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                    const SizedBox(width: GerfautSpacing.sm),
-                    Expanded(
-                      child: PrimaryButton(
-                        label: 'Broadcast another',
-                        expand: true,
-                        onPressed: _another,
+              ),
+              // Sent: the actions to send fade into the ways out.
+              FadeInPlace(
+                state: sent != null,
+                child: sent == null
+                    ? Row(
+                        children: [
+                          SecondaryButton(
+                            label: 'Back',
+                            onPressed: sending ? null : _back,
+                          ),
+                          const SizedBox(width: GerfautSpacing.sm),
+                          Expanded(
+                            child: PrimaryButton(
+                              label: sending ? 'Broadcasting…' : 'Broadcast',
+                              icon: LucideIcons.radio,
+                              expand: true,
+                              busy: sending,
+                              // The state the pill reads, not a second one.
+                              onPressed: preview.readiness.sendable
+                                  ? () => _confirmAndSend(preview)
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          // Leaving is the way out beside the screen's
+                          // action: secondary, so the blue stays with it.
+                          SecondaryButton(
+                            label: 'Done',
+                            onPressed: () => Navigator.of(context).pop(),
+                          ),
+                          const SizedBox(width: GerfautSpacing.sm),
+                          Expanded(
+                            child: PrimaryButton(
+                              label: 'Broadcast another',
+                              expand: true,
+                              onPressed: _another,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
+              ),
             ],
           ),
         ),
@@ -1478,7 +1520,7 @@ class _StatusCardState extends ConsumerState<_StatusCard> {
             .transactionStatus(widget.record.network, widget.record.hex),
       );
     } on BridgeException catch (error) {
-      answer = _Failed(error.message, _state.lastKnown);
+      answer = _Failed(sentence(error.message), _state.lastKnown);
     } catch (error, stack) {
       debugPrint('broadcast: $error\n$stack');
       answer = _Failed(internalFailure, _state.lastKnown);

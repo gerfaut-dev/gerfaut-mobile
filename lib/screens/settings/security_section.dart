@@ -8,7 +8,7 @@ import '../../src/disguise.dart';
 import '../../src/lock.dart';
 import '../../src/models.dart';
 import '../../src/notifications.dart';
-import '../../src/platform_features.dart';
+import '../../src/sentence.dart';
 import '../../src/state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
@@ -19,6 +19,7 @@ import '../../widgets/password_field.dart';
 import '../../widgets/section_card.dart';
 import '../../widgets/setting_switch.dart';
 import 'fields.dart';
+import '../../widgets/motion.dart';
 
 /// Why "Unlock with biometrics" is greyed on a phone whose only
 /// biometric is a weak one.
@@ -43,7 +44,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
   void _afterChange() => ref.invalidate(settingsProvider);
 
   Future<void> _setLock({LockKind? kind}) async {
-    final chosen = await showModalBottomSheet<_NewSecret>(
+    final chosen = await showGerfautSheet<_NewSecret>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _SetLockSheet(kind: kind, asksCurrent: kind != null),
@@ -58,7 +59,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
           .setAppLock(chosen.kind, chosen.secret, current: chosen.current);
       _afterChange();
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
     }
   }
 
@@ -67,7 +68,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
     // removing the lock takes the disguise off first, and the sheet
     // says so before the secret is asked.
     final disguised = ref.read(disguiseProvider).disguised;
-    final current = await showModalBottomSheet<String>(
+    final current = await showGerfautSheet<String>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _ConfirmSecretSheet(
@@ -85,7 +86,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
     try {
       await ref.read(bridgeProvider).clearAppLock(current);
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
       return;
     }
     // The biometric key opened the lock, and goes with it.
@@ -104,7 +105,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
       await _swapFace(false);
       return;
     }
-    final confirmed = await showModalBottomSheet<bool>(
+    final confirmed = await showGerfautSheet<bool>(
       context: context,
       isScrollControlled: true,
       builder: (_) => DisguiseSheet(
@@ -135,7 +136,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
   /// sheet was dismissed.
   Future<String?> _askSecret(LockKind kind, String title) {
     setState(() => _error = null);
-    return showModalBottomSheet<String>(
+    return showGerfautSheet<String>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _ConfirmSecretSheet(kind: kind, title: title),
@@ -161,7 +162,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
     } on BridgeException catch (error) {
       // The vault said no: a key made for nothing is not kept.
       if (on) await gate.forget();
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
       return;
     }
     if (!on) await gate.forget();
@@ -188,14 +189,6 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
     final weakOnly = biometrics == BiometricSupport.weakOnly;
     final disguised = ref.watch(disguiseProvider).disguised;
     final pinLock = lock?.kind == LockKind.pin;
-    final canDisguise = ref.watch(platformFeaturesProvider).disguise;
-    // A trip the app sent the user on is spent at the return; where the
-    // pickers are drawn over the app there is none, and nothing to say.
-    final tripNote = ref.watch(platformFeaturesProvider).pickersLeaveApp
-        ? 'A file picker or share sheet Gerfaut opens does not count as '
-              'away if you are back within ${excursionAllowance.inMinutes} '
-              'minutes. '
-        : '';
 
     return SectionCard(
       icon: LucideIcons.lock,
@@ -205,7 +198,10 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
           title: 'App lock',
           hint:
               'Asked when Gerfaut opens and again once you have been away. '
-              '$tripNote'
+              // A trip the app sent the user on is spent at the return.
+              'A file picker or share sheet Gerfaut opens does not count as '
+              'away if you are back within ${excursionAllowance.inMinutes} '
+              'minutes. '
               'The vault is encrypted either way; the lock is what stops '
               'someone holding your unlocked phone.',
           value: lock != null,
@@ -243,10 +239,8 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
             disguised
                 ? 'While the app is disguised, it locks as soon as it '
                       'leaves the screen.'
-                : ref.watch(platformFeaturesProvider).screenOffLocks
-                ? 'Counted from when Gerfaut leaves the screen. Turning the '
-                      'screen off locks it at once.'
-                : 'Counted from when Gerfaut leaves the screen.',
+                : 'Counted from when Gerfaut leaves the screen. Turning the '
+                      'screen off locks it at once.',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
           const SizedBox(height: GerfautSpacing.sm),
@@ -291,26 +285,24 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
               onChanged: weakOnly ? null : (on) => _setBiometric(on, lock.kind),
             ),
           ],
-          if (canDisguise) ...[
-            const SizedBox(height: GerfautSpacing.md),
-            SettingSwitch(
-              title: 'Disguise the app',
-              hint:
-                  'Shows a calculator in the launcher. Open the wallet by '
-                  'typing your PIN, then =.',
-              value: disguised,
-              // A password is not something you type into a calculator:
-              // the disguise needs a PIN lock.
-              onChanged: pinLock ? _setDisguise : null,
+          const SizedBox(height: GerfautSpacing.md),
+          SettingSwitch(
+            title: 'Disguise the app',
+            hint:
+                'Shows a calculator in the launcher. Open the wallet by '
+                'typing your PIN, then =.',
+            value: disguised,
+            // A password is not something you type into a calculator:
+            // the disguise needs a PIN lock.
+            onChanged: pinLock ? _setDisguise : null,
+          ),
+          if (!pinLock) ...[
+            const SizedBox(height: GerfautSpacing.xs),
+            Text(
+              'Needs a PIN lock: the PIN is what you type into the '
+              'calculator.',
+              style: tokens.bodySmall.copyWith(color: tokens.textMuted),
             ),
-            if (!pinLock) ...[
-              const SizedBox(height: GerfautSpacing.xs),
-              Text(
-                'Needs a PIN lock: the PIN is what you type into the '
-                'calculator.',
-                style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-              ),
-            ],
           ],
         ],
         if (_error != null) ...[

@@ -4,23 +4,34 @@ name: Dependencies
 # rust/Cargo.lock, gerfaut-core's included, checked by cargo-deny against
 # rust/deny.toml (licenses and sources too); then, by osv-scanner, the
 # Dart packages of the app and of Cargokit's build tool, and the Android
-# libraries Gradle resolves for the release APK. On every push to main,
-# every pull request, every Monday, and on demand (Actions, Dependencies,
-# Run workflow). The weekly run is the one that catches an advisory
-# published while nothing here changed; when it fails, GitHub notifies
-# whoever last edited the cron line below. Not covered: the native code
-# that plugins compile from their own sources, such as zxing-cpp in
-# flutter_zxing, which no lockfile names.
+# libraries Gradle resolves for the release APK. On every push to main
+# and every pull request that changes what it reads (the paths below, the
+# pinned core among them), every Monday, and on demand (Actions,
+# Dependencies, Run workflow). The weekly run is the one that catches an
+# advisory published while nothing here changed; when it fails, GitHub
+# notifies whoever last edited the cron line below. Main does not require
+# this check, so a pull request it skips is not left waiting on it. Not
+# covered: the native code that plugins compile from their own sources,
+# such as zxing-cpp in flutter_zxing, which no lockfile names.
 on:
   push:
     branches: [main]
+    paths: [rust/Cargo.lock, rust/Cargo.toml, rust/deny.toml, pubspec.lock, pubspec.yaml, 'android/**', 'rust_builder/**', .github/gradle-locks.gradle, reproducible/gerfaut-core.rev, .github/workflows/dependencies.yml]
   pull_request:
+    paths: [rust/Cargo.lock, rust/Cargo.toml, rust/deny.toml, pubspec.lock, pubspec.yaml, 'android/**', 'rust_builder/**', .github/gradle-locks.gradle, reproducible/gerfaut-core.rev, .github/workflows/dependencies.yml]
   schedule:
-    - cron: '23 5 * * 1'
+    - cron: '39 5 * * 1'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A pull request pushed again stops its previous run, which nobody will
+# merge. Every other run has a group of its own: GitHub would otherwise
+# drop a pending run on main when a newer one arrives.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   cargo-deny:
@@ -51,7 +62,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gerfaut-wallet/gerfaut-core
+          repository: ${{ github.repository_owner }}/gerfaut-core
           ref: ${{ steps.core.outputs.rev }}
           path: gerfaut-core
           persist-credentials: false
@@ -86,11 +97,7 @@ jobs:
           persist-credentials: false
       # The Flutter the release builds with: it decides which Android
       # libraries the plugins resolve to.
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.47.7
-          cache: true
+      - uses: ./.github/actions/flutter
       - name: Install osv-scanner
         run: |
           mkdir -p "$RUNNER_TEMP/bin"

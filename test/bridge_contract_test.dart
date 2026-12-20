@@ -270,6 +270,8 @@ final Map<String, _Entry> _contract = {
   'BranchState': _reads(BranchState.fromJson),
   'BranchTone': _enum(BranchTone.values, (v) => v.id, BranchTone.fromId),
   'BroadcastReport': _reads(BroadcastReport.fromJson),
+  'CoinStanding': _reads(CoinStanding.fromJson),
+  'CoinState': _reads(CoinState.fromJson),
   'BroadcastStanding': _enum(
     BroadcastStanding.values,
     (v) => v.id,
@@ -307,6 +309,13 @@ final Map<String, _Entry> _contract = {
     DerivationChoice.fromJson,
     encode: (choice) => (choice as DerivationChoice).toJson(),
   ),
+  'Diagnostic': _reads(Diagnostic.fromJson),
+  'DiagnosticContext': _Sent({
+    'context': () => const DiagnosticContext(
+      appVersion: '0.1.1',
+      language: 'en-US',
+    ).toJson(),
+  }),
   'ErrorCode': const _Code(),
   'ExportDirection': _enum(
     ExportDirection.values,
@@ -397,9 +406,11 @@ final Map<String, _Entry> _contract = {
   'PriceHistory': const _Away(_noChart),
   'PricePoint': const _Away(_noChart),
   'PriceQuote': _reads(PriceQuote.fromJson),
+  'PriceReading': _reads(PriceReading.fromJson),
   'PriceRange': const _Away(_noChart),
   'PriceSource': _enum(PriceSource.values, (v) => v.id, PriceSource.fromId),
   'PriceTable': _reads(PriceTable.fromJson),
+  'PriceTrouble': _reads(PriceTrouble.fromJson),
   'PublicServer': _reads(PublicServer.fromJson),
   'QrFormat': _enum(QrFormat.values, (v) => v.id, QrFormat.fromId),
   'QrProgress': _reads(QrProgress.fromJson),
@@ -444,8 +455,11 @@ final Map<String, _Entry> _contract = {
     TorSettings.fromJson,
     encode: (settings) => (settings as TorSettings).toJson(),
   ),
+  'TorActivity': _reads(TorActivity.fromJson),
   'TorStatus': _reads(TorStatus.fromJson),
   'TorVia': _enum(TorVia.values, (v) => v.id, TorVia.fromId),
+  'TotalBalance': _reads(TotalBalance.fromJson),
+  'TroubleKind': _enum(TroubleKind.values, (v) => v.id, TroubleKind.fromId),
   'TxDetail': _reads(TxDetail.fromJson),
   'TxExtras': _reads(TxExtras.fromJson),
   'TxInputPreview': _reads(TxInputPreview.fromJson),
@@ -521,6 +535,7 @@ const Map<String, String> _lenient = {
   'LiveTx': 'stage',
   'Notice': 'kind',
   'ParsedInput': 'script_options derivation_editable',
+  'PolicyBranch': 'coins',
   'PolicyKey': 'fingerprint',
   'PublicServer': 'self_signed',
   'QrProgress': 'warnings',
@@ -531,7 +546,7 @@ const Map<String, String> _lenient = {
   'TorRoute': 'via',
   'TorSettings': 'mode',
   'TorStatus': 'mode socks_proxy running bootstrapped bootstrap_percent embedded_available system_socks_trusted',
-  'TxExtras': 'size_bytes vsize weight_wu version locktime rbf_signaled segwit taproot is_coinbase sigops raw_hex',
+  'TxExtras': 'size_bytes vsize weight_wu version locktime segwit taproot is_coinbase sigops raw_hex',
   'TxInputPreview': 'value_sats address',
   'TxIo': 'change',
   'TxOutputPreview': 'change',
@@ -980,7 +995,6 @@ void main() {
       ('lib/screens/broadcast.dart', {'invalid_input', 'too_many_parts'}),
       ('lib/screens/scan.dart', {'too_many_parts'}),
       ('lib/screens/settings/about_section.dart', {'tor'}),
-      ('lib/screens/settings/general_section.dart', {'tor'}),
       (
         'lib/src/bridge.dart',
         {'private_material', 'descriptor', 'false_proof'},
@@ -1029,6 +1043,7 @@ void main() {
       [for (final s in table.sources) (s.source, s.label)],
     );
     expect(kPriceTable.refresh, table.refresh);
+    expect(kPriceTable.keep, table.keep);
   });
 
   test('finds the reference files of the core', () {

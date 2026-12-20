@@ -148,13 +148,14 @@ String reportedFailure(String kind, String message) =>
 /// name a layer instead of the thing refused. A private key is refused
 /// wherever it comes from, and the sentence says what to bring instead.
 /// A descriptor the wallet engine will not take is said to be that,
-/// with the engine's reason after it.
-String materialRefusal(BridgeException error, {bool backup = false}) {
+/// with the engine's reason after it. `privateKey` is the sentence the
+/// screen says of a private key.
+String materialRefusal(
+  BridgeException error, {
+  String privateKey = privateMaterialMessage,
+}) {
   return switch (error.kind) {
-    'private_material' when backup =>
-      'A wallet in this backup holds a private key, and Gerfaut only '
-          'watches: nothing was restored.',
-    'private_material' => privateMaterialMessage,
+    'private_material' => privateKey,
     'descriptor' =>
       'This descriptor could not be used: '
           '${error.message.replaceFirst('descriptor error: ', '')}',
@@ -167,6 +168,11 @@ String materialRefusal(BridgeException error, {bool backup = false}) {
 const String privateMaterialMessage =
     'This holds a private key, and Gerfaut only watches: nothing was saved. '
     'Bring the public descriptor or extended public key instead.';
+
+/// What the restore says of a backup that holds a private key.
+const String privateKeyInABackup =
+    'A wallet in this backup holds a private key, and Gerfaut only '
+    'watches: nothing was restored.';
 
 /// The same refusal on the screens that do not import a wallet: each
 /// says what it waited for instead. The same words as on the desktop.
@@ -215,6 +221,9 @@ abstract class GerfautBridge {
     Network network,
   );
   Future<List<WalletMeta>> listWallets([Network? network]);
+
+  /// What the wallets of [network] hold together, each coin once.
+  Future<TotalBalance> totalBalance(Network network);
   Future<WalletSnapshot> walletSnapshot(String id);
 
   /// The wallet's descriptor read as a spending policy: keys, branches
@@ -224,6 +233,11 @@ abstract class GerfautBridge {
   Future<TxDetail> txDetail(String id, String txid);
   Future<List<UtxoInfo>> utxos(String id);
   Future<List<AddressEntry>> receiveAddresses(String id, int lookahead);
+
+  /// Keeps every receive address up to [index] revealed: shown, it
+  /// counts as handed out and is never offered as new again. Already
+  /// revealed, or a single-address wallet: nothing changes.
+  Future<void> revealReceiveAddress(String id, int index);
 
   /// Revealed addresses by keychain, with usage and the balance on
   /// each. Capped by the core to 200 rows per keychain.
@@ -287,6 +301,11 @@ abstract class GerfautBridge {
   /// minutes.
   Future<BackendCheck> checkBackend(Network network);
 
+  /// Stops the test of [network]'s backend under way, which then
+  /// answers [BackendCancelled]: whether one was running. The backend
+  /// stays saved. Returns before a test asked for next can start.
+  bool cancelBackendCheck(Network network);
+
   /// Public servers offered for a network, in settings order. Empty on
   /// regtest, which has no public server.
   Future<List<PublicServer>> publicServers(Network network);
@@ -312,8 +331,15 @@ abstract class GerfautBridge {
   Future<PriceTable> priceTable();
 
   /// The current BTC price, in the currency and from the source of the
-  /// preferences.
-  Future<PriceQuote> fetchPrice();
+  /// preferences: fresh, kept while the source fails, or missing. A
+  /// source that fails is in the reading; only an internal failure
+  /// throws.
+  Future<PriceReading> fetchPrice();
+
+  /// [fetchPrice] at a person's request: the source is asked now,
+  /// unless it asked to be left alone, and the reading in hand comes
+  /// back then.
+  Future<PriceReading> retryPrice();
 
   /// What to say about releases to someone running [currentVersion].
   /// Reads only.
@@ -392,11 +418,20 @@ abstract class GerfautBridge {
 
   /// Where Tor stands for `.onion` backends.
   Future<TorStatus> torStatus();
+
+  /// Whether the connections go through Tor right now. Starts nothing.
+  Future<TorActivity> torActivity();
   Future<void> setTorSettings(TorSettings settings);
 
   /// Resolves the route now, bootstrapping the built-in client if that
   /// is the path. Up to a minute and a half on a first run.
   Future<TorRoute> torConnect();
+
+  // --- diagnostics -------------------------------------------------------
+
+  /// The diagnostics text the core writes from [context] and what it
+  /// reads itself, naming nothing of the person's. Sends nothing.
+  Future<Diagnostic> diagnostic(DiagnosticContext context);
 
   // --- live watch --------------------------------------------------------
 
@@ -527,6 +562,13 @@ class RustBridge implements GerfautBridge {
   }
 
   @override
+  Future<TotalBalance> totalBalance(Network network) async {
+    return TotalBalance.fromJson(
+      _object(await rust.totalBalance(network: network.id)),
+    );
+  }
+
+  @override
   Future<WalletSnapshot> walletSnapshot(String id) async {
     return WalletSnapshot.fromJson(_object(await rust.walletSnapshot(id: id)));
   }
@@ -550,6 +592,11 @@ class RustBridge implements GerfautBridge {
   Future<List<AddressEntry>> receiveAddresses(String id, int lookahead) async {
     final raw = await rust.receiveAddresses(id: id, lookahead: lookahead);
     return _list(raw).map(AddressEntry.fromJson).toList();
+  }
+
+  @override
+  Future<void> revealReceiveAddress(String id, int index) async {
+    _ok(await rust.revealReceiveAddress(id: id, index: index));
   }
 
   @override
@@ -667,6 +714,10 @@ class RustBridge implements GerfautBridge {
   }
 
   @override
+  bool cancelBackendCheck(Network network) =>
+      rust.cancelBackendCheck(network: network.id);
+
+  @override
   Future<List<PublicServer>> publicServers(Network network) async {
     final raw = await rust.publicServers(network: network.id);
     return _list(raw).map(PublicServer.fromJson).toList();
@@ -719,8 +770,13 @@ class RustBridge implements GerfautBridge {
   }
 
   @override
-  Future<PriceQuote> fetchPrice() async {
-    return PriceQuote.fromJson(_object(await rust.fetchPrice()));
+  Future<PriceReading> fetchPrice() async {
+    return PriceReading.fromJson(_object(await rust.fetchPrice()));
+  }
+
+  @override
+  Future<PriceReading> retryPrice() async {
+    return PriceReading.fromJson(_object(await rust.retryPrice()));
   }
 
   @override
@@ -874,6 +930,11 @@ class RustBridge implements GerfautBridge {
   }
 
   @override
+  Future<TorActivity> torActivity() async {
+    return TorActivity.fromJson(_object(await rust.torActivity()));
+  }
+
+  @override
   Future<void> setTorSettings(TorSettings settings) async {
     _ok(await rust.setTorSettings(settingsJson: jsonEncode(settings.toJson())));
   }
@@ -881,6 +942,14 @@ class RustBridge implements GerfautBridge {
   @override
   Future<TorRoute> torConnect() async {
     return TorRoute.fromJson(_object(await rust.torConnect()));
+  }
+
+  @override
+  Future<Diagnostic> diagnostic(DiagnosticContext context) async {
+    final raw = await rust.diagnostic(
+      contextJson: jsonEncode(context.toJson()),
+    );
+    return Diagnostic.fromJson(_object(raw));
   }
 
   @override

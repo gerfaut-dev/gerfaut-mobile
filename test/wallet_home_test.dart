@@ -12,6 +12,7 @@ import 'package:gerfaut/widgets/status_pill.dart';
 import 'package:gerfaut/widgets/sync_button.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:gerfaut/screens/wallet_home.dart';
+import 'package:gerfaut/screens/wallet_rows.dart';
 import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/models.dart';
@@ -157,7 +158,7 @@ void main() {
     // Freshness line, the reason under it, and the balance note: the
     // snackbar is not the only trace of the failure.
     expect(find.textContaining('Sync failed · last sync'), findsOneWidget);
-    expect(find.text('mempool.space: timed out'), findsOneWidget);
+    expect(find.text('mempool.space: timed out.'), findsOneWidget);
     expect(
       find.text('Sync failed: showing the last known balance.'),
       findsOneWidget,
@@ -619,7 +620,7 @@ void main() {
     // A transaction still waiting is named by its txid, cut in the
     // middle to the room there is: its last characters are still its
     // last characters.
-    final pending = tester.widget<Text>(find.textContaining('...'));
+    final pending = tester.widget<Text>(find.textContaining('…'));
     expect(pending.data, startsWith('bbbb'));
     expect(pending.data, endsWith('cdef'));
   });
@@ -710,7 +711,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.text('the vault could not be written'), findsOneWidget);
+    expect(find.text('The vault could not be written.'), findsOneWidget);
     expect(tester.widget<TextField>(field).controller?.text, 'Vault');
     expect(find.text('Wallet renamed'), findsNothing);
 
@@ -1341,7 +1342,7 @@ void main() {
     await tester.tap(find.text('Policy'));
     await tester.pumpAndSettle();
     expect(find.byType(LoadFailure), findsOneWidget);
-    expect(find.text('the policy cannot be read'), findsOneWidget);
+    expect(find.text('The policy cannot be read.'), findsOneWidget);
   });
 }
 
@@ -1433,13 +1434,13 @@ Future<_UtxoBridge> _openUtxos(
 
 void _utxoTests() {
   group('the UTXOs tab', () {
-    testWidgets('one row per coin: outpoint, address, state, amount', (
-      tester,
-    ) async {
+    testWidgets('one line per coin: state, address, amount', (tester) async {
       final semantics = tester.ensureSemantics();
       await _openUtxos(tester);
 
-      expect(find.textContaining('a1b2c3d4'), findsNWidgets(2));
+      // The address, cut in its middle; the outpoint waits in the sheet.
+      expect(find.textContaining('a1b2c3d4'), findsNothing);
+      expect(find.textContaining(RegExp(r'^tb1q6rz28mcf.*…')), findsOneWidget);
       // The state is a glyph, as on the transaction list, never a pill
       // on every row: a mined coin is settled and reads quiet, only the
       // one still waiting keeps its colour.
@@ -1454,24 +1455,32 @@ void _utxoTests() {
       expect(clock.semanticLabel, 'Pending');
       expect(find.textContaining('0.00100000', findRichText: true), findsOne);
       // A coin with no address says so rather than leaving a gap.
-      expect(find.text('n/a'), findsOneWidget);
-      expect(find.bySemanticsLabel('No address'), findsOneWidget);
-      // TalkBack hears what each chip is; the outpoint shortened, the
-      // address in full, since hearing it is how it is checked.
+      expect(find.text('No address'), findsOneWidget);
+      // Each row is one button, read as one sentence: the amount, the
+      // state in its word (a settled coin keeps "Confirmed" even though
+      // its check is quiet), its age once settled, the address short and
+      // the start of its outpoint, which tells two coins on one address apart.
       expect(
-        find.bySemanticsLabel(RegExp(r'^Copy outpoint a1b2c3d4, output 1')),
-        findsOneWidget,
-      );
-      expect(
-        find.bySemanticsLabel(RegExp(r'^Copy outpoint a1b2c3d4, output 0')),
+        find.bySemanticsLabel(
+          RegExp(
+            r'^0\.00100000 BTC, Confirmed, 6 blocks, tb1q6r…pvkl, [0-9a-f]{8}, output \d+$',
+          ),
+        ),
         findsOneWidget,
       );
       expect(
         find.bySemanticsLabel(
-          RegExp(r'^Copy address tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl'),
+          RegExp(
+            r'^0\.00050000 BTC, Pending, No address, [0-9a-f]{8}, output \d+$',
+          ),
         ),
         findsOneWidget,
       );
+      // One line each: the copy chips, two 48 dp targets stacked, no
+      // longer make the row.
+      for (final row in tester.widgetList(find.byType(UtxoRow))) {
+        expect(tester.getSize(find.byWidget(row)).height, 48);
+      }
       semantics.dispose();
     });
 
@@ -1541,7 +1550,7 @@ void _utxoTests() {
     ) async {
       final bridge = await _openUtxos(tester, fails: true);
       expect(find.text('The UTXOs could not be loaded.'), findsOneWidget);
-      expect(find.text('vault read failed'), findsOneWidget);
+      expect(find.text('Vault read failed.'), findsOneWidget);
       expect(find.text('No unspent outputs'), findsNothing);
 
       bridge.fails = false;

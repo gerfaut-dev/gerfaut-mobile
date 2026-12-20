@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +16,7 @@ import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/window.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/notice.dart';
+import 'package:gerfaut/widgets/setting_switch.dart';
 
 import 'fakes.dart';
 
@@ -105,7 +108,7 @@ Finder _disguiseSwitch() => find.descendant(
     of: find.text('Disguise the app'),
     matching: find.byType(Row),
   ),
-  matching: find.byType(Switch),
+  matching: find.byType(GerfautSwitch),
 );
 
 void main() {
@@ -115,7 +118,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Disguise the app'), findsOneWidget);
-      expect(tester.widget<Switch>(_disguiseSwitch()).onChanged, isNotNull);
+      expect(
+        tester.widget<GerfautSwitch>(_disguiseSwitch()).onChanged,
+        isNotNull,
+      );
     });
 
     testWidgets('is disabled and explained without a PIN lock', (tester) async {
@@ -124,7 +130,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(tester.widget<Switch>(_disguiseSwitch()).onChanged, isNull);
+      expect(tester.widget<GerfautSwitch>(_disguiseSwitch()).onChanged, isNull);
       expect(find.textContaining('Needs a PIN lock'), findsOneWidget);
     });
 
@@ -260,9 +266,9 @@ void main() {
 
       // Widgets off before the launcher swap, so nothing "Gerfaut" is
       // left on the home screen next to the calculator.
-      expect(disguise.calls, ['widgets:false', 'disguise:true']);
+      expect(disguise.calls, ['widgets:false', 'disguise:true', 'reopen:true']);
       expect(disguise.disguised, isTrue);
-      expect(tester.widget<Switch>(_disguiseSwitch()).value, isTrue);
+      expect(tester.widget<GerfautSwitch>(_disguiseSwitch()).value, isTrue);
     });
 
     testWidgets('turning it on takes what was said off the shade', (
@@ -307,7 +313,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(disguise.disguised, isTrue);
-      expect(tester.widget<Switch>(_disguiseSwitch()).value, isTrue);
+      expect(tester.widget<GerfautSwitch>(_disguiseSwitch()).value, isTrue);
     });
 
     testWidgets('a launcher that refuses leaves the switch off and says why', (
@@ -327,8 +333,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(disguise.disguised, isFalse);
-      expect(tester.widget<Switch>(_disguiseSwitch()).value, isFalse);
+      expect(tester.widget<GerfautSwitch>(_disguiseSwitch()).value, isFalse);
       expect(find.text('the component could not be enabled'), findsOneWidget);
+      // Nothing was swapped, so the app stays open where it is.
+      expect(disguise.calls, ['widgets:false', 'disguise:true']);
     });
 
     testWidgets('cancelling the sheet changes nothing', (tester) async {
@@ -357,12 +365,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(tester.widget<Switch>(_disguiseSwitch()).value, isTrue);
+      expect(tester.widget<GerfautSwitch>(_disguiseSwitch()).value, isTrue);
       await tester.tap(_disguiseSwitch());
       await tester.pumpAndSettle();
 
       // The app's own face back first, then its widgets.
-      expect(disguise.calls, ['disguise:false', 'widgets:true']);
+      expect(disguise.calls, [
+        'disguise:false',
+        'widgets:true',
+        'reopen:false',
+      ]);
       expect(disguise.disguised, isFalse);
       expect(notifications.cleared, 0);
     });
@@ -381,7 +393,7 @@ void main() {
           of: find.text('App lock'),
           matching: find.byType(Row),
         ),
-        matching: find.byType(Switch),
+        matching: find.byType(GerfautSwitch),
       );
       await tester.tap(appLock);
       await tester.pumpAndSettle();
@@ -394,7 +406,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('lock.current')), '0000');
       await tester.tap(find.text('Turn off'));
       await tester.pumpAndSettle();
-      expect(find.text('wrong PIN or password'), findsOneWidget);
+      expect(find.text('Wrong PIN or password.'), findsOneWidget);
       expect(bridge.lock, isNotNull);
       expect(disguise.disguised, isTrue);
       expect(disguise.calls, isEmpty);
@@ -406,7 +418,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(bridge.lock, isNull);
       expect(disguise.disguised, isFalse);
-      expect(disguise.calls, ['disguise:false', 'widgets:true']);
+      expect(disguise.calls, [
+        'disguise:false',
+        'widgets:true',
+        'reopen:false',
+      ]);
     });
   });
 
@@ -447,7 +463,11 @@ void main() {
       // and the launcher gets its own face and its widgets back.
       expect(find.text('Cold storage'), findsOneWidget);
       expect(disguise.disguised, isFalse);
-      expect(disguise.calls, ['disguise:false', 'widgets:true']);
+      expect(disguise.calls, [
+        'disguise:false',
+        'widgets:true',
+        'reopen:false',
+      ]);
     });
 
     testWidgets('stays while a lock stands', (tester) async {
@@ -474,6 +494,15 @@ void main() {
   });
 
   group('notifications while disguised', () {
+    test('a marker that cannot be read counts as disguised', () async {
+      expect(
+        await isDisguisedFromDisk(
+          directory: () async => throw const FileSystemException('denied'),
+        ),
+        isTrue,
+      );
+    });
+
     test('the open app posts nothing when disguised', () async {
       final service = _RecordingNotifications();
       final bridge = FakeBridge(wallets: [makeMeta()])..syncedIds.add('w1');

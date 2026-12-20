@@ -12,6 +12,7 @@ import 'format.dart';
 import 'models.dart';
 import 'notifications.dart';
 import 'prefs.dart';
+import 'sentence.dart';
 
 /// The bridge to the core. Widget tests override this with a fake.
 final bridgeProvider = Provider<GerfautBridge>((ref) => const RustBridge());
@@ -40,6 +41,17 @@ final settingsProvider = FutureProvider<Settings>((ref) {
   return ref.watch(bridgeProvider).getSettings();
 });
 
+/// When the background check last looked for transactions, as it wrote
+/// it in the vault; null when none ever did. Read again each time the
+/// app comes back, and when a sync the screens did not start ends.
+final lastBackgroundCheckProvider = FutureProvider.autoDispose<DateTime?>((
+  ref,
+) async {
+  ref.watch(appInFrontProvider);
+  final settings = await ref.watch(bridgeProvider).getSettings();
+  return AppPrefs(settings.appPrefs).lastCheck;
+});
+
 /// Public servers offered for a network, in the order the settings list
 /// them. A fixed catalogue: it only changes with the app.
 final publicServersProvider =
@@ -54,6 +66,52 @@ final walletsProvider = FutureProvider<List<WalletMeta>>((ref) async {
   final bridge = ref.watch(bridgeProvider);
   final settings = await ref.watch(settingsProvider.future);
   return bridge.listWallets(settings.activeNetwork);
+});
+
+/// What the wallets of the active network hold together, each coin
+/// once: read again whenever the list of wallets is, after every sync.
+final totalBalanceProvider = FutureProvider<TotalBalance>((ref) async {
+  final bridge = ref.watch(bridgeProvider);
+  final settings = await ref.watch(settingsProvider.future);
+  await ref.watch(walletsProvider.future);
+  return bridge.totalBalance(settings.activeNetwork);
+});
+
+/// How often the Tor indicator is read again: often while Tor is being
+/// reached, since that is when it moves, and every few seconds
+/// otherwise, which also catches a sync starting Tor.
+const torActivityEvery = (
+  connecting: Duration(seconds: 1),
+  otherwise: Duration(seconds: 5),
+);
+
+/// Whether the connections go through Tor right now, read from the
+/// core's transport while something on screen shows it.
+final torActivityProvider = FutureProvider.autoDispose<TorActivity>((
+  ref,
+) async {
+  final bridge = ref.watch(bridgeProvider);
+  // Read again at once after any write of the settings, a backend saved
+  // without Tor or another network among them: the next tick would come
+  // within seconds, and those seconds would say Tor of syncs that
+  // already go out without it. Once per write: the settings are kept
+  // while they are read again.
+  ref.watch(settingsProvider.select((settings) => settings.value));
+  TorActivity? activity;
+  try {
+    return activity = await bridge.torActivity();
+  } finally {
+    // Read again after a failed read too: the next one may answer.
+    if (ref.mounted) {
+      final again = Timer(
+        activity is TorConnecting
+            ? torActivityEvery.connecting
+            : torActivityEvery.otherwise,
+        ref.invalidateSelf,
+      );
+      ref.onDispose(again.cancel);
+    }
+  }
 });
 
 /// Full view of one wallet.
@@ -107,6 +165,24 @@ final receiveProvider = FutureProvider.autoDispose
           .receiveAddresses(key.walletId, key.lookahead);
     });
 
+/// Keeps the receive address at [index] of wallet [walletId] revealed,
+/// with every one before it. The upcoming addresses and the audit list
+/// both change: it now counts as handed out.
+///
+/// Takes the [container] rather than a ref: the screen that asks may be
+/// left before the core answers, and the lists still need reading again.
+Future<void> keepReceiveAddressRevealed(
+  ProviderContainer container,
+  String walletId,
+  int index,
+) async {
+  await container.read(bridgeProvider).revealReceiveAddress(walletId, index);
+  container
+    // Keyed by more than the wallet: all of them are read again.
+    ..invalidate(receiveProvider)
+    ..invalidate(addressListProvider(walletId));
+}
+
 // --- preferences -------------------------------------------------------
 
 /// Theme preference. Light is the default; dark and system are options.
@@ -136,6 +212,19 @@ class ThemeNotifier extends VaultPrefNotifier<ThemePref> {
 final themeProvider = NotifierProvider<ThemeNotifier, ThemePref>(
   ThemeNotifier.new,
 );
+
+/// Whether Receive lists only the addresses never seen on chain, in
+/// every wallet. A refusal of the vault leaves the choice on screen for
+/// this session: only the next launch misses it.
+class ReceiveUnusedOnlyNotifier extends VaultPrefNotifier<bool> {
+  @override
+  VaultPref<bool> get pref => AppPref.receiveUnusedOnly;
+}
+
+final receiveUnusedOnlyProvider =
+    NotifierProvider<ReceiveUnusedOnlyNotifier, bool>(
+      ReceiveUnusedOnlyNotifier.new,
+    );
 
 /// What the screens hold before the vault answers. Never a default
 /// anyone sees: the screens wait for the vault, which always answers
@@ -375,7 +464,7 @@ class MaskedNotifier extends Notifier<bool> {
     final preferences = ref.read(preferencesProvider.notifier);
     final shown = await preferences.show(PreferencesChange(masked: masked));
     if (shown == Shown.overtaken) return;
-    unsaved.set(masked && shown == Shown.refused);
+    unsaved.put(masked && shown == Shown.refused);
   }
 }
 
@@ -384,17 +473,10 @@ final maskedProvider = NotifierProvider<MaskedNotifier, bool>(
   MaskedNotifier.new,
 );
 
-class MaskUnsavedNotifier extends Notifier<bool> {
-  @override
-  bool build() => false;
-
-  void set(bool unsaved) => state = unsaved;
-}
-
 /// Balances are hidden in the app and the vault refused, twice, to keep
 /// them hidden: see [MaskedNotifier].
-final maskUnsavedProvider = NotifierProvider<MaskUnsavedNotifier, bool>(
-  MaskUnsavedNotifier.new,
+final maskUnsavedProvider = NotifierProvider<Slot<bool>, bool>(
+  () => Slot(false),
 );
 
 class UnitNotifier extends Notifier<AmountUnit> {
@@ -520,15 +602,35 @@ final relativeClockProvider = NotifierProvider.autoDispose<RelativeClock, int>(
 
 /// Current BTC price, in the currency and from the source of the
 /// preferences, asked again at the core's cadence while fiat display is
-/// on and the app is on screen. Failures surface as an error state:
-/// amounts degrade to no fiat and the settings screen shows a quiet
-/// hint.
-class PriceNotifier extends AsyncNotifier<PriceQuote?> {
+/// on and the app is on screen. A source that fails is in the reading,
+/// which keeps the last quote for a while: the core decides how long,
+/// and how often the source is really asked, so asking it every minute
+/// costs nothing. Only an internal failure is an error state, and
+/// amounts show no fiat then: nothing vouches for the quote in hand.
+class PriceNotifier extends AsyncNotifier<PriceReading?> {
   Timer? _timer;
   int _builds = 0;
 
+  /// The "Try again" of the settings: the reading it brings takes the
+  /// place of the one in hand, and the minute clock runs on untouched.
+  /// A failure leaves the reading in hand, which still says what is
+  /// wrong.
+  Future<void> retry() async {
+    final build = _builds;
+    final PriceReading reading;
+    try {
+      reading = await ref.read(bridgeProvider).retryPrice();
+    } on BridgeException {
+      return;
+    }
+    // A build began meanwhile, for a new pair or on the clock: its
+    // reading is the one that holds.
+    if (build != _builds) return;
+    state = AsyncData(reading);
+  }
+
   @override
-  Future<PriceQuote?> build() async {
+  Future<PriceReading?> build() async {
     _timer?.cancel();
     final build = ++_builds;
     final enabled = ref.watch(fiatEnabledProvider);
@@ -538,8 +640,8 @@ class PriceNotifier extends AsyncNotifier<PriceQuote?> {
     ref.watch(fiatSourceProvider);
     final inFront = ref.watch(appInFrontProvider);
     if (!enabled) return null;
-    // Out of sight nothing is asked, and no clock runs: the quote in
-    // hand stays, and a fresh one is asked the moment the app is back.
+    // Out of sight nothing is asked, and no clock runs: the reading in
+    // hand stays, and a new one is asked the moment the app is back.
     // A failure stands too: returned as a value, the quote it had
     // hidden would come back on every amount as if it were fresh.
     if (!inFront) {
@@ -563,7 +665,7 @@ class PriceNotifier extends AsyncNotifier<PriceQuote?> {
   }
 }
 
-final priceProvider = AsyncNotifierProvider<PriceNotifier, PriceQuote?>(
+final priceProvider = AsyncNotifierProvider<PriceNotifier, PriceReading?>(
   PriceNotifier.new,
 );
 
@@ -693,10 +795,12 @@ class WalletSyncs {
       (isSyncing(wallet.id) || (refreshing && failureOf(wallet.id) == null));
 
   /// The failure the wallet shows: its last sync's, still shown while a
-  /// new one runs. Null when the last one did not fail.
+  /// new one runs. Null when the last one did not fail. Said alone, so
+  /// as a sentence.
   String? failureOf(String walletId) => switch (of(walletId)) {
-    WalletSyncFailed(:final message) => message,
-    WalletSyncing(:final previousFailure) => previousFailure,
+    WalletSyncFailed(:final message) => sentence(message),
+    WalletSyncing(:final previousFailure) =>
+      previousFailure == null ? null : sentence(previousFailure),
     WalletSyncIdle() => null,
   };
 
@@ -888,6 +992,13 @@ class SyncController extends Notifier<WalletSyncs> {
   /// The ticket of the last sync this app started.
   int _tickets = 0;
 
+  /// The wallets a sync or rescan of this app runs on now. The core
+  /// takes over their state as soon as it says the sync runs, ticket
+  /// and all, so its word alone cannot say whose sync just ended.
+  /// Counted: a rescan may start while the app's own sync of the wallet
+  /// runs, once the core has taken that sync's ticket.
+  final Map<String, int> _ownRuns = {};
+
   @override
   WalletSyncs build() {
     ref.onDispose(() {
@@ -937,13 +1048,37 @@ class SyncController extends Notifier<WalletSyncs> {
         .read(bridgeProvider)
         .syncChanges()
         .listen(
-          (told) => _apply(_toldBy(told)),
+          _heard,
           onError: (_) {},
           // The core's side never ends but on a failure: the next time
           // the app comes on screen listens anew.
           onDone: lost,
         );
   }
+
+  /// One word of the core. A sync this app did not start, the
+  /// background check's or Live's, wrote what it found to the vault and
+  /// told nobody here: once the core says it ended, the wallet is read
+  /// again, so a payment just notified is on screen without a pull.
+  /// The app's own syncs read theirs again as they end ([_run],
+  /// [syncAll]); a wallet only listed as idle, as the core does first
+  /// for every wallet, had no sync to end.
+  void _heard(WalletSync told) {
+    final id = told.walletId;
+    final change = _toldBy(told);
+    final ended = change is CoreSyncSettled && state.of(id) is WalletSyncing;
+    _apply(change);
+    if (ended && !_ownRuns.containsKey(id) && state.syncingAll == null) {
+      _invalidateWallet(id);
+      ref.invalidate(lastBackgroundCheckProvider);
+    }
+  }
+
+  /// Back on screen after a trip away: what is on screen is read again
+  /// from the vault, without the network, in case a word of the core
+  /// went unheard meanwhile (its changes stopped, the app's listener
+  /// came back after the sync ended).
+  void readAgain() => _invalidateWallet(null);
 
   /// The wallet is gone from the vault: where its sync stood, and the
   /// failure it showed, go with it.
@@ -972,6 +1107,7 @@ class SyncController extends Notifier<WalletSyncs> {
     if (refused(state)) return null;
     final ticket = ++_tickets;
     _apply(SyncStarted(id, ticket));
+    _ownRuns.update(id, (runs) => runs + 1, ifAbsent: () => 1);
     String? failure;
     try {
       final report = await operation(ref.read(bridgeProvider));
@@ -983,6 +1119,7 @@ class SyncController extends Notifier<WalletSyncs> {
       failure = syncFailure(error);
       rethrow;
     } finally {
+      if (_ownRuns.update(id, (runs) => runs - 1) == 0) _ownRuns.remove(id);
       _apply(SyncEnded(id, ticket, failure));
       _invalidateWallet(id);
     }
@@ -997,6 +1134,33 @@ class SyncController extends Notifier<WalletSyncs> {
     // one would.
     refused: (syncs) => syncs.isSyncing(id),
   );
+
+  /// The first sync of a wallet just added, as [syncWallet], once the
+  /// sync of every wallet under way has ended: see [_afterSyncAll].
+  Future<SyncReport?> syncAdded(String id) async {
+    await _afterSyncAll();
+    return syncWallet(id);
+  }
+
+  /// The first sync of the wallets just restored on [network], as
+  /// [syncAll] of it, once the sync of every wallet under way has
+  /// ended: see [_afterSyncAll].
+  Future<SyncAllReport?> syncRestored(Network network) async {
+    await _afterSyncAll();
+    return syncAll(network);
+  }
+
+  /// Ends with the sync of every wallet under way, if any. That sync
+  /// listed the wallets before the ones just put in the vault were
+  /// there, so it stands in for none of them: refused by it, their
+  /// first sync would wait ten minutes for the next one, and say
+  /// "Never synced" meanwhile. Waited for rather than run beside it,
+  /// so a public server is not asked for two wallets at once; while
+  /// it runs, every wallet says it syncs.
+  Future<void> _afterSyncAll() => _syncAllEnded?.future ?? Future.value();
+
+  /// Completed when the sync of every wallet under way ends.
+  Completer<void>? _syncAllEnded;
 
   /// Scans one wallet again from its first address, with the same
   /// bookkeeping as [syncWallet].
@@ -1019,6 +1183,7 @@ class SyncController extends Notifier<WalletSyncs> {
     if (state.syncingAll != null) return null;
     final ticket = ++_tickets;
     _apply(SyncAllStarted(ticket));
+    final ended = _syncAllEnded = Completer<void>();
     var outcomes = const <String, String?>{};
     try {
       final report = await ref.read(bridgeProvider).syncAll(network);
@@ -1030,8 +1195,15 @@ class SyncController extends Notifier<WalletSyncs> {
       await ref.read(syncAnnouncerProvider).announce(report.reports);
       return report;
     } finally {
-      _apply(SyncAllEnded(ticket, outcomes, network, clock()));
-      _invalidateWallet(null);
+      try {
+        _apply(SyncAllEnded(ticket, outcomes, network, clock()));
+        _invalidateWallet(null);
+      } finally {
+        // After the state says it ended: what waited starts from there,
+        // and never stays waiting.
+        if (identical(_syncAllEnded, ended)) _syncAllEnded = null;
+        ended.complete();
+      }
     }
   }
 }

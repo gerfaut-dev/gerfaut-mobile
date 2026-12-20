@@ -12,6 +12,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:gerfaut/screens/broadcast.dart';
 import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/format.dart';
+import 'package:gerfaut/src/import_files.dart';
 import 'package:gerfaut/src/lock.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
@@ -23,6 +24,7 @@ import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/icon_chip.dart';
 import 'package:gerfaut/widgets/notice.dart';
 import 'package:gerfaut/widgets/op_return_preview.dart';
+import 'package:gerfaut/widgets/toast.dart';
 import 'package:gerfaut/widgets/tx_diagram.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -126,6 +128,28 @@ void main() {
     });
   });
 
+  testWidgets('says which files Import a file opens, under the button', (
+    tester,
+  ) async {
+    await tester.pumpWidget(broadcastApp(FakeBridge()));
+    await tester.pumpAndSettle();
+    final button = tester.getRect(find.text('Import a file'));
+    final hint = find.text(transactionFileHint);
+    expect(hint, findsOneWidget);
+    // Under the two ways in, in sight before the picker opens.
+    expect(tester.getRect(hint).top, greaterThan(button.bottom));
+    // Read with the button, once.
+    expect(
+      tester.getSemantics(find.text('Import a file')),
+      isSemantics(
+        label: 'Import a file',
+        hint: transactionFileHint,
+        isButton: true,
+      ),
+    );
+    expect(find.bySemanticsLabel(transactionFileHint), findsNothing);
+  });
+
   testWidgets('the preview needs something to decode', (tester) async {
     await tester.pumpWidget(broadcastApp(FakeBridge()));
     await tester.pumpAndSettle();
@@ -167,7 +191,7 @@ void main() {
     );
     expect(announced, findsOneWidget);
     expect(find.text('Preview'), findsOneWidget);
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byType(ToastView), findsNothing);
   });
 
   testWidgets('a pasted qr code with too many parts is unreadable input', (
@@ -231,17 +255,20 @@ void main() {
         'transaction in hex, or a PSBT.';
     final hint = find.ancestor(
       of: find.textContaining('Gerfaut never signs.'),
-      matching: find.byType(Visibility),
+      matching: find.byType(AnimatedOpacity),
     );
     expect(find.text(headline), findsOneWidget);
-    // Kept under the error, hidden: it holds the slot's height.
-    expect(tester.widget<Visibility>(hint).visible, isFalse);
+    // Kept under the error, faded out: it holds the slot's height.
+    expect(tester.widget<AnimatedOpacity>(hint).opacity, 0);
     expect(tester.getTopLeft(find.text('Preview')), previewAt);
 
     await tester.enterText(find.byType(TextField), 'hello world!');
     await tester.pump();
+    // The error is gone at the first keystroke, fading out of a place
+    // that closes as the hint fades back in.
     expect(find.text(headline), findsNothing);
-    expect(tester.widget<Visibility>(hint).visible, isTrue);
+    expect(tester.widget<AnimatedOpacity>(hint).opacity, 1);
+    await tester.pumpAndSettle();
     // Back where everything was before the error.
     expect(tester.getTopLeft(find.text('Import a file')), importBefore);
     expect(tester.getTopLeft(find.text('Preview')), previewAt);
@@ -337,7 +364,7 @@ void main() {
     // hand, not that the source failed to answer.
     expect(await container.read(priceProvider.future), isNotNull);
     await tester.pumpAndSettle();
-    expect(container.read(priceProvider).value?.rate, 50000);
+    expect(container.read(priceProvider).value?.quote?.rate, 50000);
     expect(container.read(fiatCurrencyProvider), FiatCurrency('eur'));
 
     // The preview and the transaction detail are one page with two
@@ -967,11 +994,15 @@ void main() {
     await tester.tap(find.text('Broadcast').last);
     await tester.pump();
 
-    // The lock takes the screen away while the transaction travels.
+    // The lock takes the screen away while the transaction travels; the
+    // app keeps its theme, and the dialog still closing is drawn in it.
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: SizedBox()),
+        child: MaterialApp(
+          theme: themeFrom(GerfautTokens.light, Brightness.light),
+          home: const SizedBox(),
+        ),
       ),
     );
     sent.complete(
@@ -1112,7 +1143,7 @@ void main() {
       blockOf(tester, 'The network refused this transaction.').color,
       GerfautTokens.light.pendingSurface,
     );
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byType(ToastView), findsNothing);
     // It lands in reaction to the tap that sent the transaction, so it
     // is announced rather than waiting to be walked into.
     expect(
@@ -1310,7 +1341,7 @@ void main() {
         expect(find.text(stale), findsNothing);
       }
       // The error first, then the last answer, dated.
-      final error = find.text('mempool.space did not answer');
+      final error = find.text('mempool.space did not answer.');
       final last = find.text(lastAnswer);
       expect(error, findsOneWidget);
       expect(last, findsOneWidget);
@@ -1346,7 +1377,7 @@ void main() {
     // failure: the failure stays until a new answer replaces it.
     expect(find.text('Checking…'), findsOneWidget);
     expect(find.text('Could not check'), findsOneWidget);
-    expect(find.text('mempool.space did not answer'), findsOneWidget);
+    expect(find.text('mempool.space did not answer.'), findsOneWidget);
     expect(find.textContaining('Last answer'), findsOneWidget);
     expect(find.text('Waiting to be mined'), findsNothing);
 
@@ -1385,7 +1416,7 @@ void main() {
 
     expect(find.text('Could not check'), findsOneWidget);
     expect(find.byIcon(LucideIcons.triangleAlert), findsOneWidget);
-    expect(find.text('mempool.space did not answer'), findsOneWidget);
+    expect(find.text('mempool.space did not answer.'), findsOneWidget);
     // Nothing came back before, so there is no last answer to date.
     expect(find.textContaining('Last answer'), findsNothing);
     expect(find.text('Not checked yet'), findsOneWidget);

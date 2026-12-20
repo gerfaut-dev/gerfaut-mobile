@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -7,12 +8,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/receive.dart';
+import 'package:gerfaut/src/bridge.dart';
+import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/address_chip.dart';
 import 'package:gerfaut/widgets/buttons.dart';
+import 'package:gerfaut/widgets/setting_switch.dart';
 import 'package:gerfaut/widgets/status_pill.dart';
+import 'package:gerfaut/widgets/toast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -22,13 +27,14 @@ Widget receiveApp(
   FakeBridge bridge, {
   GerfautTokens? tokens,
   Brightness brightness = Brightness.light,
+  String walletId = 'w1',
 }) {
   return ProviderScope(
     retry: noRetry,
     overrides: [bridgeProvider.overrideWithValue(bridge)],
     child: creditedApp(
       theme: themeFrom(tokens ?? GerfautTokens.light, brightness),
-      home: const ReceiveScreen(walletId: 'w1'),
+      home: ReceiveScreen(walletId: walletId),
     ),
   );
 }
@@ -225,6 +231,8 @@ void main() {
       expect(find.text('EXTERNAL'), findsNothing);
       expect(find.text('CHANGE'), findsNothing);
       expect(find.text('No change addresses revealed yet.'), findsNothing);
+      // One address, nothing to filter: no switch.
+      expect(find.byType(GerfautSwitch), findsNothing);
     });
 
     testWidgets('the derivation path shows when the core provides one', (
@@ -494,7 +502,7 @@ void main() {
 
       // As on the desktop app: night ground and foam text in either
       // theme, never the light block the dark theme's text colour made.
-      final toast = find.byType(SnackBar);
+      final toast = find.byType(ToastView);
       expect(toast, findsOneWidget);
       final ground = tester.widget<Material>(
         find.descendant(of: toast, matching: find.byType(Material)).first,
@@ -516,20 +524,39 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 4));
     });
 
-    test('the toast has an edge only where the page shares its ground', () {
+    testWidgets('the toast has an edge only where the page shares its ground', (
+      tester,
+    ) async {
+      Future<Material> toastIn(GerfautTokens tokens, Brightness b) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: themeFrom(tokens, b),
+            home: const Scaffold(body: ToastView('Copied')),
+          ),
+        );
+        // Past the change of theme, which eases from one to the other.
+        await tester.pumpAndSettle();
+        return tester.widget<Material>(
+          find
+              .descendant(
+                of: find.byType(ToastView),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+      }
+
       // Dark ground on a light page: it stands out by itself.
-      final light = themeFrom(GerfautTokens.light, Brightness.light);
-      final lightShape = light.snackBarTheme.shape! as RoundedRectangleBorder;
-      expect(
-        light.snackBarTheme.backgroundColor,
-        GerfautTokens.dark.background,
-      );
-      expect(lightShape.side, BorderSide.none);
+      final light = await toastIn(GerfautTokens.light, Brightness.light);
+      expect(light.color, GerfautTokens.dark.background);
+      expect((light.shape! as RoundedRectangleBorder).side, BorderSide.none);
       // Dark ground on a dark page of the same colour: the hairline.
-      final dark = themeFrom(GerfautTokens.dark, Brightness.dark);
-      final darkShape = dark.snackBarTheme.shape! as RoundedRectangleBorder;
-      expect(dark.snackBarTheme.backgroundColor, GerfautTokens.dark.background);
-      expect(darkShape.side.color, GerfautTokens.dark.border);
+      final dark = await toastIn(GerfautTokens.dark, Brightness.dark);
+      expect(dark.color, GerfautTokens.dark.background);
+      expect(
+        (dark.shape! as RoundedRectangleBorder).side.color,
+        GerfautTokens.dark.border,
+      );
     });
 
     testWidgets('the small QR code opens large and closes on a tap', (
@@ -855,6 +882,136 @@ void main() {
     });
   });
 
+  group('unused addresses only', () {
+    /// One used and one fresh receive address, one used change address.
+    FakeBridge mixed() => bridgeWith(
+      AddressList(
+        external: [row(0, used: true), row(1)],
+        internal: [row(7, used: true)],
+      ),
+    );
+
+    testWidgets('starts off, then lists only fresh addresses and keeps the '
+        'choice', (tester) async {
+      useTallSurface(tester);
+      final bridge = mixed();
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+
+      // A vault that never held it, as on every install from before
+      // the switch: off, every address listed.
+      expect(
+        tester.getSemantics(find.byType(GerfautSwitch)),
+        isSemantics(
+          label: 'Unused addresses only',
+          hasToggledState: true,
+          isToggled: false,
+        ),
+      );
+      expect(find.text('Used'), findsNWidgets(2));
+      expect(find.text('Fresh'), findsOneWidget);
+
+      await tester.tap(find.byType(GerfautSwitch));
+      await tester.pumpAndSettle();
+      expect(find.text('Used'), findsNothing);
+      expect(find.text('Fresh'), findsOneWidget);
+      expect(
+        find.text('Every address in this list has been used.'),
+        findsOneWidget,
+      );
+      expect(bridge.appPrefs['receive.unused_only'], '1');
+
+      // By its name too, and back to every address.
+      await tester.tap(find.text('Unused addresses only'));
+      await tester.pumpAndSettle();
+      expect(find.text('Used'), findsNWidgets(2));
+      expect(bridge.appPrefs['receive.unused_only'], '0');
+    });
+
+    testWidgets('the fold counts the fresh rows only', (tester) async {
+      useTallSurface(tester);
+      final bridge = bridgeWith(
+        AddressList(
+          external: [for (var i = 0; i < 8; i++) row(i, used: i < 2)],
+          internal: const [],
+        ),
+      );
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      expect(find.text('Show all 8'), findsOneWidget);
+
+      await tester.tap(find.byType(GerfautSwitch));
+      await tester.pumpAndSettle();
+      expect(find.text('Show all 6'), findsOneWidget);
+    });
+
+    testWidgets('a choice held by the vault opens Receive filtered', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(receiveApp(mixed()));
+      await tester.pumpAndSettle();
+      // What the launch does with a "1" the vault holds.
+      ProviderScope.containerOf(tester.element(find.byType(ReceiveScreen)))
+          .read(receiveUnusedOnlyProvider.notifier)
+          .hydrate('1');
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(find.byType(GerfautSwitch)),
+        isSemantics(label: 'Unused addresses only', isToggled: true),
+      );
+      expect(find.text('Used'), findsNothing);
+      expect(find.text('Fresh'), findsOneWidget);
+    });
+
+    testWidgets('a capped keychain used up to the cap does not claim every '
+        'address is used', (tester) async {
+      useTallSurface(tester);
+      final bridge = bridgeWith(
+        AddressList(
+          external: [for (var i = 0; i < 200; i++) row(i, used: true)],
+          internal: [row(0, used: true)],
+          truncated: true,
+        ),
+      );
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(GerfautSwitch));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('The first 200 addresses have all been used.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Every address in this list has been used.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a launch reads the choice from the vault', (tester) async {
+      final meta = makeMeta();
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+      )..appPrefs['receive.unused_only'] = '1';
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: noRetry,
+          overrides: [
+            bridgeProvider.overrideWithValue(bridge),
+            disguiseServiceProvider.overrideWithValue(FakeDisguise()),
+          ],
+          child: const GerfautApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(GerfautApp)),
+      );
+      expect(container.read(receiveUnusedOnlyProvider), isTrue);
+    });
+  });
+
   group('address state pills', () {
     /// Decoration of the pill carrying [label].
     BoxDecoration pill(WidgetTester tester, String label) {
@@ -957,6 +1114,400 @@ void main() {
       expect(pill(tester, 'Used').color, dark.alert.withValues(alpha: 0.1));
       expect(pillText(tester, 'Fresh').color, dark.primary);
       expect(pill(tester, 'Fresh').color, dark.primary.withValues(alpha: 0.1));
+    });
+  });
+
+  group('New address', () {
+    /// A wallet whose next unused address, index 4, and the one after
+    /// it were handed out before: the first never shown is index 6.
+    FakeBridge revealedBridge() {
+      final meta = makeMeta();
+      return FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+        addresses: {
+          'w1': const [
+            AddressEntry(
+              index: 4,
+              address: 'tb1qgiven4',
+              used: false,
+              revealed: true,
+            ),
+            AddressEntry(
+              index: 5,
+              address: 'tb1qgiven5',
+              used: false,
+              revealed: true,
+            ),
+          ],
+        },
+        addressLists: {
+          'w1': AddressList(external: [row(4), row(5)], internal: []),
+        },
+      );
+    }
+
+    final newAddress = find.widgetWithText(SecondaryButton, 'New address');
+    const shownBeforeNote =
+        'This address may have been shown before. Make sure it was not '
+        'already used or given to someone.';
+    const noneInReach =
+        'Every address within 200 of the first unused one was shown '
+        'before. Use one of them, or wait for a payment to free the next '
+        'ones.';
+
+    testWidgets('keeps every address it shows revealed, once each, Next '
+        'address included', (tester) async {
+      useTallSurface(tester);
+      final gate = Completer<void>();
+      final bridge = bridgeWith(const AddressList(external: [], internal: []))
+        ..revealGate = gate;
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      expect(bridge.revealCalls, [('w1', 0)]);
+
+      await tester.tap(find.text('Next address'));
+      await tester.pumpAndSettle();
+      // Shown again while the core answers: asked once all the same.
+      await tester.tap(find.text('First unused'));
+      await tester.pumpAndSettle();
+      expect(bridge.revealCalls, [('w1', 0), ('w1', 1)]);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next address'));
+      await tester.pumpAndSettle();
+      expect(bridge.revealCalls, [('w1', 0), ('w1', 1)]);
+    });
+
+    testWidgets('a reveal that failed is asked again the next time the '
+        'address shows', (tester) async {
+      useTallSurface(tester);
+      final bridge = bridgeWith(const AddressList(external: [], internal: []))
+        ..revealError = const BridgeException('internal', 'vault busy');
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      expect(bridge.revealCalls, [('w1', 0)]);
+
+      // Index 1 fails too: revealed, it would have kept index 0 with it.
+      await tester.tap(find.text('Next address'));
+      await tester.pumpAndSettle();
+      bridge.revealError = null;
+      await tester.tap(find.text('First unused'));
+      await tester.pumpAndSettle();
+      expect(
+        bridge.revealCalls.where((call) => call == ('w1', 0)),
+        hasLength(2),
+      );
+      expect(bridge.revealCalls.last, ('w1', 0));
+    });
+
+    testWidgets('shows on an address handed out before, not on a fresh one', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      // The reveal of index 6 never answers: it stays as it was read.
+      final bridge = revealedBridge()..revealGate = Completer<void>();
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      expect(find.text('NEXT UNUSED ADDRESS · INDEX 4'), findsOneWidget);
+      expect(newAddress, findsOneWidget);
+      expect(tester.widget<SecondaryButton>(newAddress).icon, LucideIcons.plus);
+
+      await tester.tap(find.text('Next address'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next address'));
+      await tester.pumpAndSettle();
+      expect(find.text('UNUSED ADDRESS · INDEX 6'), findsOneWidget);
+      expect(newAddress, findsNothing);
+    });
+
+    testWidgets('says nothing of an address on its first showing, even once '
+        'the core keeps it revealed', (tester) async {
+      useTallSurface(tester);
+      final bridge = bridgeWith(const AddressList(external: [], internal: []));
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      expect(bridge.revealCalls, [('w1', 0)]);
+      // Read again since: the core now says index 0 was handed out.
+      expect(bridge.receiveLookaheads.length, greaterThan(1));
+      expect(find.text(shownBeforeNote), findsNothing);
+      expect(newAddress, findsNothing);
+    });
+
+    testWidgets('an address shown in an earlier run is still the one '
+        'offered, with the note', (tester) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(receiveApp(revealedBridge()));
+      await tester.pumpAndSettle();
+      expect(find.text('NEXT UNUSED ADDRESS · INDEX 4'), findsOneWidget);
+      expect(find.text(shownBeforeNote), findsOneWidget);
+    });
+
+    testWidgets('an address seen earlier in the visit, or on a visit '
+        'before, carries the note', (tester) async {
+      useTallSurface(tester);
+      final bridge = bridgeWith(const AddressList(external: [], internal: []));
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: noRetry,
+          overrides: [bridgeProvider.overrideWithValue(bridge)],
+          child: MaterialApp(
+            theme: themeFrom(GerfautTokens.light, Brightness.light),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ReceiveScreen(walletId: 'w1'),
+                    ),
+                  ),
+                  child: const Text('Open receive'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open receive'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next address'));
+      await tester.pumpAndSettle();
+      expect(find.text(shownBeforeNote), findsNothing);
+      await tester.tap(find.text('First unused'));
+      await tester.pumpAndSettle();
+      expect(find.text(shownBeforeNote), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open receive'));
+      await tester.pumpAndSettle();
+      expect(find.text('NEXT UNUSED ADDRESS · INDEX 0'), findsOneWidget);
+      expect(find.text(shownBeforeNote), findsOneWidget);
+    });
+
+    testWidgets('a payment in the mempool takes the shown address away, and '
+        'the next one comes without the note', (tester) async {
+      useTallSurface(tester);
+      final bridge = revealedBridge();
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      expect(find.text(shownBeforeNote), findsOneWidget);
+
+      // A sync finds an unconfirmed payment to index 4 and 5: the core
+      // no longer offers either.
+      bridge.addresses['w1'] = const [
+        AddressEntry(index: 6, address: 'tb1qnext6', used: false),
+      ];
+      ProviderScope.containerOf(tester.element(find.byType(ReceiveScreen)))
+          .read(syncProvider.notifier)
+          .refreshed('w1');
+      await tester.pumpAndSettle();
+      expect(find.text('NEXT UNUSED ADDRESS · INDEX 6'), findsOneWidget);
+      expect(find.text('tb1qgiven4'), findsNothing);
+      expect(find.text(shownBeforeNote), findsNothing);
+    });
+
+    testWidgets('hides where the screen can go no further', (tester) async {
+      useTallSurface(tester);
+      final meta = makeMeta(gapLimit: 500);
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+        addresses: {
+          'w1': [
+            for (var i = 0; i <= maxReceivePeek; i++)
+              AddressEntry(
+                index: i,
+                address: 'tb1qgiven$i',
+                used: false,
+                revealed: true,
+              ),
+          ],
+        },
+      );
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < maxReceivePeek; i++) {
+        await tester.tap(find.text('Next address'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('UNUSED ADDRESS · INDEX 200'), findsOneWidget);
+      expect(newAddress, findsNothing);
+    });
+
+    testWidgets('goes to the first address never shown, which needs no '
+        'note and no other way out', (tester) async {
+      useTallSurface(tester);
+      final bridge = revealedBridge();
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      // What the audit list reads once the core has revealed index 6.
+      bridge.addressLists['w1'] = AddressList(
+        external: [row(4), row(5), row(6)],
+        internal: [],
+      );
+
+      await tester.tap(newAddress);
+      await tester.pump();
+      expect(tester.widget<SecondaryButton>(newAddress).busy, isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('UNUSED ADDRESS · INDEX 6'), findsOneWidget);
+      expect(find.text('tb1qgiven42'), findsOneWidget);
+      expect(bridge.revealCalls, [('w1', 6)]);
+      expect(find.byType(AddressStatePill), findsNWidgets(3));
+      expect(find.text(shownBeforeNote), findsNothing);
+      expect(newAddress, findsNothing);
+
+      await tester.tap(find.text('First unused'));
+      await tester.pumpAndSettle();
+      expect(find.text('NEXT UNUSED ADDRESS · INDEX 4'), findsOneWidget);
+      expect(find.text(shownBeforeNote), findsOneWidget);
+    });
+
+    testWidgets('never offers an address reached with Next address', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = revealedBridge();
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next address'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next address'));
+      await tester.pumpAndSettle();
+      expect(find.text('UNUSED ADDRESS · INDEX 6'), findsOneWidget);
+      await tester.tap(find.text('First unused'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(newAddress);
+      await tester.pumpAndSettle();
+      expect(find.text('UNUSED ADDRESS · INDEX 7'), findsOneWidget);
+    });
+
+    testWidgets('with none never shown within reach, stays and says so', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final meta = makeMeta(gapLimit: 500);
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+        addresses: {
+          'w1': [
+            for (var i = 0; i <= maxReceivePeek; i++)
+              AddressEntry(
+                index: i,
+                address: 'tb1qgiven$i',
+                used: false,
+                revealed: true,
+              ),
+          ],
+        },
+      );
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+
+      await tester.tap(newAddress);
+      await tester.pumpAndSettle();
+      expect(find.text('NEXT UNUSED ADDRESS · INDEX 0'), findsOneWidget);
+      expect(newAddress, findsNothing);
+      expect(find.text(noneInReach), findsOneWidget);
+      final handle = tester.ensureSemantics();
+      expect(
+        tester
+            .getSemantics(find.text(noneInReach))
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      handle.dispose();
+
+      // Moving on takes the line away, and New address is back.
+      await tester.tap(find.text('Next address'));
+      await tester.pumpAndSettle();
+      expect(find.text(noneInReach), findsNothing);
+      expect(newAddress, findsOneWidget);
+    });
+
+    testWidgets('never offers an address shown in this visit, even when '
+        'keeping it failed', (tester) async {
+      useTallSurface(tester);
+      final bridge = revealedBridge()
+        ..revealError = const BridgeException('internal', 'vault busy');
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next address'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next address'));
+      await tester.pumpAndSettle();
+      expect(find.text('UNUSED ADDRESS · INDEX 6'), findsOneWidget);
+      expect(bridge.revealCalls, contains(('w1', 6)));
+      await tester.tap(find.text('First unused'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(newAddress);
+      await tester.pumpAndSettle();
+      expect(find.text('UNUSED ADDRESS · INDEX 7'), findsOneWidget);
+    });
+
+    testWidgets('a sync brings New address back after none was found', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final meta = makeMeta(gapLimit: 500);
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+        addresses: {
+          'w1': [
+            for (var i = 0; i <= maxReceivePeek; i++)
+              AddressEntry(
+                index: i,
+                address: 'tb1qgiven$i',
+                used: false,
+                revealed: true,
+              ),
+          ],
+        },
+      );
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      await tester.tap(newAddress);
+      await tester.pumpAndSettle();
+      expect(find.text(noneInReach), findsOneWidget);
+
+      // What a finished sync does: the wallet is read again.
+      ProviderScope.containerOf(tester.element(find.byType(ReceiveScreen)))
+          .invalidate(snapshotProvider('w1'));
+      await tester.pumpAndSettle();
+      expect(find.text(noneInReach), findsNothing);
+      expect(newAddress, findsOneWidget);
+    });
+
+    testWidgets('a press before a wallet switch changes nothing in the '
+        'other wallet', (tester) async {
+      useTallSurface(tester);
+      final bridge = revealedBridge();
+      bridge.addresses['w2'] = const [
+        AddressEntry(
+          index: 10,
+          address: 'tb1qother10',
+          used: false,
+          revealed: true,
+        ),
+        AddressEntry(index: 11, address: 'tb1qother11', used: false),
+      ];
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+
+      await tester.tap(newAddress);
+      await tester.pump();
+      await tester.pumpWidget(receiveApp(bridge, walletId: 'w2'));
+      await tester.pumpAndSettle();
+      // Had the press carried over, the screen would sit on index 11.
+      expect(find.text('NEXT UNUSED ADDRESS · INDEX 10'), findsOneWidget);
+      expect(tester.widget<SecondaryButton>(newAddress).busy, isFalse);
     });
   });
 }

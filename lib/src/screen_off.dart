@@ -2,9 +2,7 @@
 //
 // Whoever turns the screen back on may not be the one who turned it
 // off, so the app lock does not wait out its delay for that: it comes
-// up at once. Android says so when the screen goes off. iOS says
-// nothing to an app it has suspended, which is every app behind by the
-// time the phone locks: there the delay alone decides.
+// up at once. Android says so when the screen goes off.
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

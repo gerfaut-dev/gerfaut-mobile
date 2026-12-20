@@ -1777,6 +1777,23 @@ void main() {
         find.textContaining('an operator already in the rotation'),
         findsOneWidget,
       );
+      expect(find.textContaining('.onion address'), findsNothing);
+    });
+
+    testWidgets('with Automatic through Tor, says it is the .onion address', (
+      tester,
+    ) async {
+      final bridge = _bridge(
+        prefs: onPrefs,
+        network: Network.mainnet,
+        backends: const {Network.mainnet: PublicEsplora(tor: true)},
+      );
+      await _open(tester, _settings(bridge, platform: FakeLivePlatform()));
+      await _pick(tester, 'Live');
+      expect(
+        find.textContaining('in the rotation, at its .onion address'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('another cadence turns Live off at once', (tester) async {
@@ -1856,10 +1873,10 @@ void main() {
           disguise: FakeDisguise(disguised: true),
         ),
       );
-      Switch drawn() => tester.widget<Switch>(
+      GerfautSwitch drawn() => tester.widget<GerfautSwitch>(
         find.descendant(
           of: find.widgetWithText(SettingSwitch, 'New transactions'),
-          matching: find.byType(Switch),
+          matching: find.byType(GerfautSwitch),
         ),
       );
       expect(drawn().value, isFalse);
@@ -2057,7 +2074,7 @@ void main() {
     await pumpEventQueue();
     final errors = container.read(syncErrorsProvider);
     expect(errors['w1'], falseProofMessage);
-    expect(errors['w2'], 'sync failed via mempool.space: timed out');
+    expect(errors['w2'], 'Sync failed via mempool.space: timed out.');
   });
 
   group('notices the system no longer lets through', () {

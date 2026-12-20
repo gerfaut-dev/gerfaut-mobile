@@ -7,7 +7,7 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `console_log_level`, `core_error_json`, `decode_key`, `error_json`, `forward_sync_changes`, `from_json`, `manager`, `ok_json`, `parse_network_opt`, `parse_network`, `parse_variant`, `put_down`, `stopped_json`, `then_always`, `to_json`
+// These functions are ignored because they are not marked as `pub`: `console_log_level`, `core_error_json`, `decode_key`, `diagnostic_of`, `error_json`, `forward_sync_changes`, `from_json`, `manager_or_send`, `manager`, `ok_json`, `parse_network_opt`, `parse_network`, `parse_variant`, `put_down`, `reply_ok`, `reply`, `stopped_json`, `then_always`, `to_json`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `RunEnd`
 
 /// Opens (or creates) the vault under `data_dir` with a 32-byte key given
@@ -106,6 +106,11 @@ Future<String> addWallet({
 Future<String> listWallets({String? network}) =>
     RustLib.instance.api.crateApiListWallets(network: network);
 
+/// What the wallets of a network hold together, each coin once.
+/// Returns a serialized `TotalBalance`.
+Future<String> totalBalance({required String network}) =>
+    RustLib.instance.api.crateApiTotalBalance(network: network);
+
 /// Removes a wallet from this device.
 Future<String> removeWallet({required String id}) =>
     RustLib.instance.api.crateApiRemoveWallet(id: id);
@@ -152,6 +157,12 @@ Future<String> utxos({required String id}) =>
 /// The next unused receive address plus `lookahead` upcoming ones.
 Future<String> receiveAddresses({required String id, required int lookahead}) =>
     RustLib.instance.api.crateApiReceiveAddresses(id: id, lookahead: lookahead);
+
+/// Keeps every receive address up to `index` revealed: shown on screen,
+/// it counts as handed out, a sync watches it, and it is never offered
+/// as new again. A wallet with a single address has nothing to reveal.
+Future<String> revealReceiveAddress({required String id, required int index}) =>
+    RustLib.instance.api.crateApiRevealReceiveAddress(id: id, index: index);
 
 /// Revealed addresses of a wallet, by keychain, with usage and balance.
 /// Capped by the core: an audit view, not an infinite scroll.
@@ -240,6 +251,12 @@ Future<String> setBackendTrusting({
 Future<String> checkBackend({required String network}) =>
     RustLib.instance.api.crateApiCheckBackend(network: network);
 
+/// Stops the test of a network's backend under way, which then answers
+/// `cancelled`: whether one was running. The backend stays saved. Sync,
+/// so a test asked for right after it is never the one it stops.
+bool cancelBackendCheck({required String network}) =>
+    RustLib.instance.api.crateApiCancelBackendCheck(network: network);
+
 /// The public servers offered for a network, in settings order.
 /// Returns a serialized `Vec<PublicServer>`, empty on regtest, which
 /// has no public server by definition.
@@ -315,6 +332,10 @@ Future<String> forgetBroadcast({required String txid}) =>
 /// client has bootstrapped.
 Future<String> torStatus() => RustLib.instance.api.crateApiTorStatus();
 
+/// Whether the connections of the active network go through Tor right
+/// now. Returns a serialized `TorActivity`. Starts nothing.
+Future<String> torActivity() => RustLib.instance.api.crateApiTorActivity();
+
 /// Sets how `.onion` backends reach Tor from serialized `TorSettings`
 /// (`mode`: auto, system, embedded; `socks_proxy`: `host:port` or null).
 Future<String> setTorSettings({required String settingsJson}) =>
@@ -324,6 +345,14 @@ Future<String> setTorSettings({required String settingsJson}) =>
 /// the path. Up to a minute and a half on a first run. Returns a
 /// serialized `TorRoute`.
 Future<String> torConnect() => RustLib.instance.api.crateApiTorConnect();
+
+/// The diagnostics text, to show whole before it is copied, from a
+/// serialized `DiagnosticContext`: the app's version and the system's
+/// language, which the core filters. The core reads the
+/// rest and names nothing of the person's. Returns a serialized
+/// `Diagnostic`. Sends nothing anywhere and writes nothing down.
+Future<String> diagnostic({required String contextJson}) =>
+    RustLib.instance.api.crateApiDiagnostic(contextJson: contextJson);
 
 /// The lock in place without its hash, serialized, or `null`.
 Future<String> appLock() => RustLib.instance.api.crateApiAppLock();
@@ -484,13 +513,21 @@ Future<String> usesTor() => RustLib.instance.api.crateApiUsesTor();
 /// table, which only changes with the core.
 Future<String> priceTable() => RustLib.instance.api.crateApiPriceTable();
 
-/// Fetches the current BTC price, in the currency and from the source
-/// of the preferences. Returns a `PriceQuote`.
+/// Reads the current BTC price, in the currency and from the source of
+/// the preferences. Returns a `PriceReading`: the quote, fresh or kept
+/// while the source fails, and the trouble when there is one.
 ///
 /// Through the manager, so the request takes the route the syncs take:
 /// with a .onion node on any network it goes through Tor, and with Tor
-/// out of reach it does not go at all and comes back as `tor`.
+/// out of reach it does not go at all and the reading says `tor`. A
+/// source that fails is in the reading too, never an error: only an
+/// internal failure or a pair the core refuses come back as one.
 Future<String> fetchPrice() => RustLib.instance.api.crateApiFetchPrice();
+
+/// [`fetch_price`] at a person's request, the "Try again" of the
+/// settings: the source is asked now, unless it asked for the wait
+/// itself. Returns a `PriceReading`.
+Future<String> retryPrice() => RustLib.instance.api.crateApiRetryPrice();
 
 /// What to say about releases to someone running `current_version`, as
 /// the core decides it from what the vault keeps. Reads only. Returns a

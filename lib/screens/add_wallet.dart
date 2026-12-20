@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
@@ -7,10 +8,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../src/bridge.dart';
 import '../src/documents.dart';
+import '../src/import_files.dart';
 import '../src/lock.dart';
 import '../src/models.dart';
+import '../src/sentence.dart';
 import '../src/state.dart';
-import '../src/wallet_files.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
@@ -232,7 +234,7 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
         cameUp: (error) => error is FileReadException,
       );
     } on FileReadException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
       return;
     } catch (_) {
       // No picker came up.
@@ -332,11 +334,12 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
       container.invalidate(walletsProvider);
       // First sync in the background; its outcome lands on the wallet
       // screen's freshness indicator.
-      // ignore: unawaited_futures
-      container
-          .read(syncProvider.notifier)
-          .syncWallet(meta.id)
-          .catchError((_) => null);
+      unawaited(
+        container
+            .read(syncProvider.notifier)
+            .syncAdded(meta.id)
+            .catchError((_) => null),
+      );
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(

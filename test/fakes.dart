@@ -76,6 +76,7 @@ final kPriceTable = PriceTable(
     ),
   ],
   refresh: const Duration(seconds: 60),
+  keep: const Duration(hours: 6),
 );
 
 /// What GerfautApp puts around every screen for the credit of the
@@ -272,6 +273,12 @@ class FakeLivePlatform implements LivePlatform {
     calls.add('appSettings');
     return opensAppSettings;
   }
+
+  /// What Android says of the app's place in the background.
+  BackgroundLimit limit = BackgroundLimit.none;
+
+  @override
+  Future<BackgroundLimit> backgroundLimit() async => limit;
 }
 
 class FakeDisguise implements Disguise {
@@ -295,6 +302,11 @@ class FakeDisguise implements Disguise {
     final refusal = this.refusal;
     if (refusal != null) throw refusal;
     this.disguised = disguised;
+  }
+
+  @override
+  Future<void> reopen(bool disguised) async {
+    calls.add('reopen:$disguised');
   }
 
   @override
@@ -870,6 +882,25 @@ class FakeBridge implements GerfautBridge {
     return listed.where((w) => w.network == network).toList();
   }
 
+  /// The total of a network, as the core would give it for wallets that
+  /// share no coin: the synced wallets' totals added up. A test that
+  /// needs the core's own answer (a shared coin) sets [total].
+  TotalBalance? total;
+
+  @override
+  Future<TotalBalance> totalBalance(Network network) async {
+    final given = total;
+    if (given != null) return given;
+    final listed = await listWallets(network);
+    final synced = listed.where((wallet) => wallet.lastSync != null);
+    return TotalBalance(
+      network: network,
+      totalSats: synced.fold(0, (sum, w) => sum + w.cachedBalance.total),
+      wallets: listed.length,
+      unsynced: listed.length - synced.length,
+    );
+  }
+
   /// Wallets a sync has completed for, the way the core stamps them.
   final Set<String> syncedIds = {};
 
@@ -967,17 +998,62 @@ class FakeBridge implements GerfautBridge {
     final wanted = (lookahead < 200 ? lookahead : 200) + 1;
     for (var step = 1; entries.length < wanted; step++) {
       if (paid.contains(first.index + step)) continue;
-      entries.add(
-        step < base.length
-            ? base[step]
-            : AddressEntry(
-                index: first.index + step,
-                address: '${first.address}$step',
-                used: false,
-              ),
-      );
+      entries.add(_receiveEntry(base, step));
     }
-    return entries;
+    // An index New address handed out counts as revealed from then on.
+    final through = revealedThrough[id];
+    if (through == null) return entries;
+    return [
+      for (final entry in entries)
+        entry.index <= through && !entry.revealed
+            ? AddressEntry(
+                index: entry.index,
+                address: entry.address,
+                used: entry.used,
+                derivation: entry.derivation,
+                revealed: true,
+              )
+            : entry,
+    ];
+  }
+
+  /// The configured entry [step] places past the first, or one made up
+  /// past the end of the list.
+  AddressEntry _receiveEntry(List<AddressEntry> base, int step) {
+    final first = base.first;
+    return step < base.length
+        ? base[step]
+        : AddressEntry(
+            index: first.index + step,
+            address: '${first.address}$step',
+            used: false,
+          );
+  }
+
+  /// The last receive index kept revealed, by wallet.
+  final Map<String, int> revealedThrough = {};
+
+  /// Wallet and index of every revealReceiveAddress call, for assertions.
+  final List<(String, int)> revealCalls = [];
+
+  /// When set, a reveal waits for it before answering.
+  Completer<void>? revealGate;
+
+  /// When set, a reveal fails with it.
+  Object? revealError;
+
+  @override
+  Future<void> revealReceiveAddress(String id, int index) async {
+    revealCalls.add((id, index));
+    final gate = revealGate;
+    if (gate != null) await gate.future;
+    final error = revealError;
+    if (error != null) throw error;
+    // Mirrors the core: every address up to the index stays revealed; a
+    // wallet with one address has nothing to reveal.
+    if (withoutWildcard.contains(id)) return;
+    final through = revealedThrough[id];
+    if (through == null || index > through) revealedThrough[id] = index;
   }
 
   @override
@@ -1317,6 +1393,15 @@ class FakeBridge implements GerfautBridge {
     return backendCheckCase('reached_electrum');
   }
 
+  /// Every network whose test was cancelled, in order.
+  final List<Network> cancelledBackendChecks = [];
+
+  @override
+  bool cancelBackendCheck(Network network) {
+    cancelledBackendChecks.add(network);
+    return true;
+  }
+
   /// Catalogue hook; throw a [BridgeException] to simulate a bridge
   /// that cannot answer. The default serves [defaultPublicServers].
   List<PublicServer> Function(Network network)? onPublicServers;
@@ -1440,18 +1525,39 @@ class FakeBridge implements GerfautBridge {
   /// rate keeps fiat lines deterministic in tests.
   PriceQuote Function(PriceSource source, FiatCurrency currency)? onFetchPrice;
 
+  /// Reading hook, for a source in trouble: takes the place of
+  /// [onFetchPrice], whose quote reads as fresh.
+  PriceReading Function(PriceSource source, FiatCurrency currency)? onReadPrice;
+
+  /// The "Try again" hook; without it, a retry reads as [fetchPrice].
+  /// Throw a [BridgeException] to simulate an internal failure.
+  Future<PriceReading> Function()? onRetryPrice;
+  int retryPriceCalls = 0;
+
   @override
-  Future<PriceQuote> fetchPrice() async {
+  Future<PriceReading> fetchPrice() async {
     final source = settings.preferences.priceSource;
     final currency = settings.preferences.fiatCurrency;
+    final read = onReadPrice;
+    if (read != null) return read(source, currency);
     final fetch = onFetchPrice;
-    if (fetch != null) return fetch(source, currency);
-    return PriceQuote(
-      rate: 50000,
-      currency: currency,
-      source: source,
-      at: 1755000000,
+    if (fetch != null) return PriceFresh(fetch(source, currency));
+    return PriceFresh(
+      PriceQuote(
+        rate: 50000,
+        currency: currency,
+        source: source,
+        at: 1755000000,
+      ),
     );
+  }
+
+  @override
+  Future<PriceReading> retryPrice() async {
+    retryPriceCalls++;
+    final retry = onRetryPrice;
+    if (retry != null) return retry();
+    return fetchPrice();
   }
 
   // --- live watch ------------------------------------------------------
@@ -1962,6 +2068,25 @@ class FakeBridge implements GerfautBridge {
   FutureOr<TorRoute> Function()? onTorConnect;
   final List<TorSettings> torSettingsCalls = [];
 
+  /// What the indicator reads: a clearnet backend unless a test says.
+  TorActivity torActivityAnswer = const TorOff();
+
+  @override
+  Future<TorActivity> torActivity() async => torActivityAnswer;
+
+  /// What the diagnostics read, unless a test says; every context the
+  /// app sent, as JSON.
+  FutureOr<Diagnostic> Function()? onDiagnostic;
+  final List<Map<String, dynamic>> diagnosticContexts = [];
+
+  @override
+  Future<Diagnostic> diagnostic(DiagnosticContext context) async {
+    diagnosticContexts.add(context.toJson());
+    final answer = onDiagnostic;
+    if (answer != null) return answer();
+    return const Diagnostic('Gerfaut diagnostics\nWallets: 0');
+  }
+
   @override
   Future<TorStatus> torStatus() async {
     final status = onTorStatus;
@@ -2111,7 +2236,7 @@ class FakeUpdates {
   /// Tor is needed and cannot be had: nothing goes out.
   bool torDown = false;
 
-  /// The next session asks GitHub.
+  /// The next session asks the site.
   bool due = false;
 
   bool automatic = true;
@@ -2127,7 +2252,7 @@ class FakeUpdates {
   /// How many sessions the app opened.
   int sessions = 0;
 
-  /// How many times GitHub was asked.
+  /// How many times the site was asked.
   int checks = 0;
 
   UpdateStatus get status => UpdateStatus(
@@ -2137,7 +2262,7 @@ class FakeUpdates {
     torUnavailable: torUnavailable,
   );
 
-  /// One request to GitHub, as the core would make it; false when Tor
+  /// One request to the site, as the core would make it; false when Tor
   /// kept it from going.
   bool ask() {
     if (torDown) {

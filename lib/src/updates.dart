@@ -2,13 +2,14 @@
 // the app tells it that a session is open.
 //
 // The core decides all of it and keeps it in the vault: when it asks
-// GitHub on its own (at most once a day, never within a day of the
-// first session, and a day Tor is needed and not running does not
-// count), which release is worth announcing (never a pre-release) and
-// which one the user closed. The request takes the route the syncs
-// take: with a .onion node configured it goes through Tor, and with Tor
-// out of reach it does not go at all. The check of a session never
-// starts the built-in Tor for itself, as the price widget does not: it
+// the site (gerfaut-wallet.com/releases/android.json) on its own (at
+// most once a day, never within a day of the first session, and a day
+// Tor is needed and not running does not count), which release is
+// worth announcing (never a pre-release) and which one the user closed.
+// The request takes the route the syncs take: with a server reached
+// through Tor it goes through Tor, and with Tor out of reach it does not
+// go at all. The check of a session never starts the built-in Tor for
+// itself, as the price widget does not: it
 // waits for the one a sync or Live brought up, and the next return to
 // the screen asks again. The app says when the wallets come on screen,
 // never while it is locked or disguised, and shows what comes back.
@@ -23,23 +24,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'bridge.dart';
 import 'disguise.dart';
 import 'models.dart';
-import 'platform_features.dart';
 import 'state.dart';
 
 /// Application version shown in About, and the one the core compares
 /// releases with. The same as `version` in pubspec.yaml, which the
 /// build stamps on the APK: a test fails the moment the two part, so a
 /// release never announces itself to the people already running it.
-const String appVersion = '0.1.0';
+const String appVersion = '0.1.1';
 
-/// Where "View release" goes. The one place to change when the app is
-/// listed on a store.
-const String releasePageUrl =
-    'https://github.com/gerfaut-wallet/gerfaut-mobile/releases/latest';
+/// Where "View release" and "Get" go: the Android card of the download
+/// page of the site. The one place to change when the app is listed on a
+/// store.
+const String releasePageUrl = 'https://gerfaut-wallet.com/download#android';
 
-/// Where "Report a problem" goes: the issues of this repository.
-const String issuesPageUrl =
-    'https://github.com/gerfaut-wallet/gerfaut-mobile/issues';
+/// Where "Report a problem" goes: the site sends it on to the issues of
+/// this repository. An installed app keeps this address.
+const String issuesPageUrl = 'https://gerfaut-wallet.com/issues/android';
 
 /// Whether a version of this app is a beta: every 0.x version is, and
 /// the label goes away by itself at 1.0.0.
@@ -73,7 +73,7 @@ class UpdateController extends Notifier<UpdateState> {
 
   GerfautBridge get _bridge => ref.read(bridgeProvider);
 
-  /// Reads what the core says, asking GitHub nothing. A core that does
+  /// Reads what the core says, asking the site nothing. A core that does
   /// not answer leaves everything as it was.
   Future<void> load() async {
     try {
@@ -90,8 +90,6 @@ class UpdateController extends Notifier<UpdateState> {
   ///
   /// Nothing while disguised: the notice names Gerfaut.
   Future<void> sessionStarted() async {
-    // Where the store delivers the app, GitHub is not asked at all.
-    if (!ref.read(platformFeaturesProvider).releaseChecks) return;
     final disguise = ref.read(disguiseProvider);
     if (!disguise.loaded || disguise.disguised) {
       state = UpdateState(status: state.status);

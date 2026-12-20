@@ -15,8 +15,8 @@ import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
-import 'package:gerfaut/src/platform_features.dart';
 import 'package:gerfaut/src/notifications.dart';
+import 'package:gerfaut/src/sentence.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/updates.dart' show isBetaVersion;
 import 'package:gerfaut/theme/tokens.dart';
@@ -33,24 +33,48 @@ import 'fakes.dart';
 import 'menu.dart';
 
 /// The settings opened on [section], or on the root list of sections.
-Widget settingsApp(
-  FakeBridge bridge, {
-  SettingsSection? section,
-  PlatformFeatures? platform,
-}) {
+Widget settingsApp(FakeBridge bridge, {SettingsSection? section}) {
   return ProviderScope(
     retry: noRetry,
     overrides: [
       bridgeProvider.overrideWithValue(bridge),
       disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-      if (platform != null)
-        platformFeaturesProvider.overrideWithValue(platform),
     ],
     child: creditedApp(
       theme: themeFrom(GerfautTokens.light, Brightness.light),
       home: SettingsScreen(section: section),
     ),
   );
+}
+
+/// A lasting trouble of [kind], unless said otherwise.
+PriceTrouble _trouble(
+  TroubleKind kind, {
+  bool lasting = true,
+  int nextTry = 1750000900,
+}) => PriceTrouble(
+  kind: kind,
+  since: 1750000060,
+  nextTry: nextTry,
+  lasting: lasting,
+);
+
+/// The General section with fiat on, its price read from [bridge].
+Future<ProviderContainer> _showRate(
+  WidgetTester tester,
+  FakeBridge bridge,
+) async {
+  useTallSurface(tester);
+  await tester.pumpWidget(
+    settingsApp(bridge, section: SettingsSection.general),
+  );
+  await tester.pumpAndSettle();
+  final container = ProviderScope.containerOf(
+    tester.element(find.byType(SettingsScreen)),
+  );
+  container.read(fiatEnabledProvider.notifier).set(true);
+  await tester.pumpAndSettle();
+  return container;
 }
 
 /// A surface tall enough to build every settings section at once.
@@ -130,30 +154,205 @@ void main() {
   testWidgets('with Tor out of reach, the price line says so', (tester) async {
     // With a .onion node the core sends the price through Tor, and
     // nothing at all while Tor cannot be had: not a source that failed
-    // to answer.
-    useTallSurface(tester);
+    // to answer, and no other source to switch to would help.
     final bridge = FakeBridge()
-      ..onFetchPrice = (_, _) => throw coreFailure(
-        'tor',
-        'tor: no Tor proxy answers at 127.0.0.1:9050',
-      );
-    await tester.pumpWidget(
-      settingsApp(bridge, section: SettingsSection.general),
-    );
-    await tester.pumpAndSettle();
-    ProviderScope.containerOf(tester.element(find.byType(SettingsScreen)))
-        .read(fiatEnabledProvider.notifier)
-        .set(true);
-    await tester.pumpAndSettle();
+      ..onReadPrice = (_, _) => PriceMissing(_trouble(TroubleKind.tor));
+    await _showRate(tester, bridge);
 
     expect(
       find.text(
         'Tor is not available, so no price was asked. Amounts show '
-        'without fiat until it is.',
+        'without fiat until Tor is back.',
       ),
       findsOneWidget,
     );
-    expect(find.textContaining('did not answer'), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.textContaining('not answering'), findsNothing);
+  });
+
+  group('the price under the source', () {
+    final readings = coreCases('PriceReading');
+    PriceReading reading(String name) =>
+        PriceReading.fromJson(readings[name] as Map<String, dynamic>);
+    final kept = reading('kept') as PriceKept;
+    final quote = kept.quote;
+
+    testWidgets('a source that fails once and then again keeps the price, '
+        'then says why', (tester) async {
+      // The report this answers: the price went missing on a single
+      // failed request, and an amber line came up at once.
+      var now = reading('fresh');
+      final bridge = FakeBridge()..onReadPrice = (_, _) => now;
+      final container = await _showRate(tester, bridge);
+      expect(
+        find.textContaining('1 BTC = €92\u00A0034 · updated'),
+        findsOneWidget,
+      );
+
+      // One failure: the core keeps the quote and the screen stays quiet.
+      now = kept;
+      container.invalidate(priceProvider);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('1 BTC = €92\u00A0034 · updated'),
+        findsOneWidget,
+      );
+      expect(find.byType(GerfautNotice), findsNothing);
+
+      // It goes on failing: the price stays, and the note says so.
+      now = PriceKept(quote, _trouble(TroubleKind.unreachable));
+      container.invalidate(priceProvider);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('1 BTC = €92\u00A0034 · updated'),
+        findsOneWidget,
+      );
+      final note = tester.widget<GerfautNotice>(find.byType(GerfautNotice));
+      expect(note.tone, NoticeTone.info);
+      expect(
+        note.message,
+        'mempool.space is not answering. Amounts use the last price until '
+        'it answers. You can also switch to CoinGecko.',
+      );
+      expect(find.text('Try again'), findsOneWidget);
+    });
+
+    testWidgets('with no quote yet, a first failure reads as the wait', (
+      tester,
+    ) async {
+      final bridge = FakeBridge()
+        ..onReadPrice = (_, _) =>
+            PriceMissing(_trouble(TroubleKind.unreachable, lasting: false));
+      await _showRate(tester, bridge);
+      expect(find.text('Fetching the current price…'), findsOneWidget);
+      expect(find.byType(GerfautNotice), findsNothing);
+    });
+
+    testWidgets('with no quote, a lasting failure says amounts go without '
+        'fiat', (tester) async {
+      final bridge = FakeBridge()..onReadPrice = (_, _) => reading('missing');
+      await _showRate(tester, bridge);
+      expect(find.textContaining('1 BTC'), findsNothing);
+      expect(
+        find.text(
+          'mempool.space is not answering. Amounts show without fiat until '
+          'it answers. You can also switch to CoinGecko.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a refusal says so, and a currency one source quotes '
+        'offers no other', (tester) async {
+      final bridge = FakeBridge()
+        ..onReadPrice = (_, _) => PriceMissing(_trouble(TroubleKind.refused));
+      final container = await _showRate(tester, bridge);
+      // The pair the vault stored, as hydration puts it on the screens.
+      holdPreferences(
+        container,
+        const PreferencesChange(
+          fiatCurrency: FiatCurrency('inr'),
+          priceSource: PriceSource.coingecko,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'CoinGecko refused the request. Amounts show without fiat until it '
+          'answers.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a rate limit says when Gerfaut asks again, with nothing '
+        'to try', (tester) async {
+      final soon = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 5 * 60;
+      final bridge = FakeBridge()
+        ..onReadPrice = (_, _) =>
+            PriceKept(quote, _trouble(TroubleKind.rateLimited, nextTry: soon));
+      await _showRate(tester, bridge);
+      expect(
+        find.text(
+          'mempool.space is limiting requests from this connection. Amounts '
+          'use the last price until it answers. Gerfaut asks again in 5 min.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Try again'), findsNothing);
+    });
+
+    testWidgets('a rate limit about to end says a minute', (tester) async {
+      final bridge = FakeBridge()
+        ..onReadPrice = (_, _) =>
+            PriceMissing(_trouble(TroubleKind.rateLimited, nextTry: 0));
+      await _showRate(tester, bridge);
+      expect(
+        find.textContaining('Gerfaut asks again in a minute.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('try again asks now, says so meanwhile, and shows what it '
+        'brings', (tester) async {
+      final answer = Completer<PriceReading>();
+      final bridge = FakeBridge()
+        ..onReadPrice = ((_, _) => reading('missing'))
+        ..onRetryPrice = (() => answer.future);
+      await _showRate(tester, bridge);
+
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      expect(bridge.retryPriceCalls, 1);
+      expect(find.text('Trying…'), findsOneWidget);
+      expect(
+        tester.widget<SecondaryButton>(find.byType(SecondaryButton)).busy,
+        isTrue,
+      );
+      // Pressed again while it runs, it asks nothing more.
+      await tester.tap(find.text('Trying…'));
+      await tester.pump();
+      expect(bridge.retryPriceCalls, 1);
+
+      answer.complete(reading('fresh'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('1 BTC = €92\u00A0034 · updated'),
+        findsOneWidget,
+      );
+      expect(find.byType(GerfautNotice), findsNothing);
+    });
+
+    testWidgets('a try that fails leaves the note as it was', (tester) async {
+      final bridge = FakeBridge()
+        ..onReadPrice = ((_, _) => reading('missing'))
+        ..onRetryPrice = (() async => throw coreFailure('internal', 'boom'));
+      await _showRate(tester, bridge);
+
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(bridge.retryPriceCalls, 1);
+      expect(find.textContaining('is not answering'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+    });
+
+    testWidgets('a try leaves the minute clock running', (tester) async {
+      var asked = 0;
+      final bridge = FakeBridge()
+        ..onReadPrice = (_, _) {
+          asked++;
+          return reading('missing');
+        }
+        ..onRetryPrice = () async => reading('fresh');
+      await _showRate(tester, bridge);
+      final before = asked;
+
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 61));
+      await tester.pumpAndSettle();
+      expect(asked, before + 1);
+    });
   });
 
   testWidgets('the theme options carry a glyph each', (tester) async {
@@ -210,7 +409,7 @@ void main() {
       find.text('Serves the fiat value and the overview price.'),
       findsNothing,
     );
-    await tester.tap(find.byType(Switch).first);
+    await tester.tap(find.byType(GerfautSwitch).first);
     await tester.pumpAndSettle();
     expect(
       find.text('Serves the fiat value and the overview price.'),
@@ -478,7 +677,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.widgetWithText(SettingSwitch, 'Spending'),
-          matching: find.byType(Switch),
+          matching: find.byType(GerfautSwitch),
         ),
       );
       await tester.pumpAndSettle();
@@ -531,7 +730,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.widgetWithText(SettingSwitch, 'Cold storage'),
-          matching: find.byType(Switch),
+          matching: find.byType(GerfautSwitch),
         ),
       );
       await tester.pumpAndSettle();
@@ -867,7 +1066,7 @@ void main() {
     /// Turns the fiat display on: the currency and source controls only
     /// exist once it is.
     Future<void> enableFiat(WidgetTester tester) async {
-      await tester.tap(find.byType(Switch).first);
+      await tester.tap(find.byType(GerfautSwitch).first);
       await tester.pumpAndSettle();
     }
 
@@ -1132,10 +1331,19 @@ void main() {
       );
       // What it does is a line of the open list; closed, the field
       // still says it to a screen reader.
-      expect(find.text('Rotates over every public Esplora.'), findsNothing);
+      expect(find.text('Public servers, tried in turn.'), findsNothing);
       expect(
         tester.getSemantics(find.byType(GerfautSelect<String?>)).value,
-        'Automatic, Rotates over every public Esplora.',
+        'Automatic, Public servers, tried in turn.',
+      );
+      // With Live watch, syncs go to its server first: the rotation is
+      // not the whole story, and the line under the field says so.
+      expect(
+        find.text(
+          'Every public server is tried in turn until one answers. With '
+          'Live watch on, syncs go first to the server it listens to.',
+        ),
+        findsOneWidget,
       );
       // The hint says who answers, and nothing about fee estimates: the
       // app no longer serves any.
@@ -1488,13 +1696,25 @@ void main() {
       await tester.pumpAndSettle();
       await save(tester);
 
-      expect(find.text(reason), findsOneWidget);
+      expect(
+        find.text(
+          'Invalid server address: x.onion:50001 is not a server name.',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Setting saved'), findsNothing);
       expect(bridge.savedBackends, isEmpty);
       // Announced: nothing else on screen says the save was turned down.
       final handle = tester.ensureSemantics();
       expect(
-        tester.getSemantics(find.text(reason)).flagsCollection.isLiveRegion,
+        tester
+            .getSemantics(
+              find.text(
+                'Invalid server address: x.onion:50001 is not a server name.',
+              ),
+            )
+            .flagsCollection
+            .isLiveRegion,
         isTrue,
       );
       handle.dispose();
@@ -1735,6 +1955,52 @@ void main() {
       );
     }
 
+    testWidgets('an Esplora in plain HTTP is said in the clear before Save', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = ownEsplora('http://192.168.1.20:3002/api');
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+
+      expect(bridge.savedBackends, isEmpty);
+      expect(find.text(inTheClear), findsOneWidget);
+    });
+
+    for (final (host, said) in [
+      ('node.local', true),
+      ('abcdef.onion', false),
+      ('ABCDEF.ONION.', false),
+    ]) {
+      testWidgets(
+        'an Electrum at $host with TLS off is ${said ? '' : 'not '}said '
+        'to be in the clear before Save',
+        (tester) async {
+          useTallSurface(tester);
+          final bridge = FakeBridge(
+            settings: Settings(
+              preferences: kPreferences,
+              activeNetwork: Network.mainnet,
+              backends: {
+                Network.mainnet: CustomElectrum(url: 'tcp://$host:50001'),
+              },
+              appPrefs: const {},
+              electrumCerts: const {},
+            ),
+          );
+          await tester.pumpWidget(
+            settingsApp(bridge, section: SettingsSection.network),
+          );
+          await tester.pumpAndSettle();
+
+          expect(bridge.savedBackends, isEmpty);
+          expect(find.text(inTheClear), said ? findsOneWidget : findsNothing);
+        },
+      );
+    }
+
     testWidgets('a server that does not answer is saved anyway', (
       tester,
     ) async {
@@ -1878,7 +2144,10 @@ void main() {
         await tester.tap(find.text('Accept and save'));
         await tester.pumpAndSettle();
 
-        expect(find.text(reason), findsOneWidget);
+        expect(
+          find.text('Invalid server address: not a server name.'),
+          findsOneWidget,
+        );
         expect(bridge.savedBackends, isEmpty);
         expect(bridge.trustedCertificates, isEmpty);
         expect(bridge.settings.electrumCerts, isEmpty);
@@ -1908,7 +2177,10 @@ void main() {
         await tester.tap(find.text('Trust it anyway'));
         await tester.pumpAndSettle();
 
-        expect(find.text(reason), findsOneWidget);
+        expect(
+          find.text('Invalid server address: not a server name.'),
+          findsOneWidget,
+        );
         expect(bridge.settings.electrumCerts, {
           'node.local:50002': _fingerprint,
         });
@@ -2252,7 +2524,10 @@ void main() {
         await tester.pumpAndSettle();
         // The reason is on the page, which stays to say it.
         expect(find.byType(SettingsSectionScreen), findsOneWidget);
-        expect(find.text(reason), findsOneWidget);
+        expect(
+          find.text('Invalid server address: not a server name.'),
+          findsOneWidget,
+        );
         expect(bridge.savedBackends, isEmpty);
       });
 
@@ -2412,7 +2687,7 @@ void main() {
 
     Finder ownNodeSwitch() => find.descendant(
       of: find.widgetWithText(SettingSwitch, 'This is my node'),
-      matching: find.byType(Switch),
+      matching: find.byType(GerfautSwitch),
     );
 
     Future<void> save(WidgetTester tester) async {
@@ -2433,7 +2708,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(tester.widget<Switch>(ownNodeSwitch()).value, isFalse);
+      expect(tester.widget<GerfautSwitch>(ownNodeSwitch()).value, isFalse);
       expect(
         find.textContaining('Live then follows up to 20 000 addresses'),
         findsOneWidget,
@@ -2460,7 +2735,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(tester.widget<Switch>(ownNodeSwitch()).value, isTrue);
+      expect(tester.widget<GerfautSwitch>(ownNodeSwitch()).value, isTrue);
       // Another port, and nothing said about the switch: the save must
       // not take it for off.
       await tester.enterText(
@@ -2515,6 +2790,202 @@ void main() {
         bridge.savedBackends[Network.mainnet]!.toJson().containsKey('own_node'),
         isFalse,
       );
+    });
+  });
+
+  group('Automatic through Tor', () {
+    FakeBridge withBackend(BackendConfig config) {
+      return FakeBridge(
+        settings: Settings(
+          preferences: kPreferences,
+          activeNetwork: Network.mainnet,
+          backends: {Network.mainnet: config},
+          appPrefs: const {},
+        ),
+      );
+    }
+
+    final Finder torSwitch = find.descendant(
+      of: find.widgetWithText(SettingSwitch, 'Through Tor'),
+      matching: find.byType(GerfautSwitch),
+    );
+
+    bool torOn(WidgetTester tester) =>
+        tester.widget<GerfautSwitch>(torSwitch).value;
+
+    Future<void> open(WidgetTester tester, FakeBridge bridge) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pickServer(WidgetTester tester, String label) async {
+      await tester.tap(find.byType(GerfautSelect<String?>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> save(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Save backend'));
+      await tester.tap(find.text('Save backend'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('off by default; turned on, the save carries it', (
+      tester,
+    ) async {
+      final bridge = FakeBridge();
+      await open(tester, bridge);
+
+      expect(torOn(tester), isFalse);
+      expect(find.text(throughTorHint), findsOneWidget);
+      // Only the save writes it: the switch is the form's.
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      expect(torOn(tester), isTrue);
+      expect(bridge.savedBackends, isEmpty);
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+        'tor': true,
+      });
+    });
+
+    testWidgets('turned off, the save drops the field', (tester) async {
+      final bridge = withBackend(const PublicEsplora(tor: true));
+      await open(tester, bridge);
+
+      expect(torOn(tester), isTrue);
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+      });
+    });
+
+    /// The built-in Tor stays up once started, after the backend has
+    /// left it for the clear. The card says where the syncs go, from
+    /// the transport, as soon as the save lands: the person must not
+    /// read Tor while they go out without it.
+    testWidgets('turned off, the Tor card says at once that the server '
+        'is reached without Tor', (tester) async {
+      final bridge = withBackend(const PublicEsplora(tor: true))
+        ..torActivityAnswer = const TorOn(TorVia.embedded)
+        ..onTorStatus = (tor) => TorStatus(
+          mode: tor.mode,
+          socksProxy: '127.0.0.1:9050',
+          via: TorVia.embedded,
+          socks: null,
+          running: true,
+          bootstrapped: true,
+          bootstrapPercent: 100,
+          error: null,
+          embeddedAvailable: true,
+        );
+      bridge.onSetBackend = (_, config) {
+        if (config case PublicEsplora(tor: false)) {
+          bridge.torActivityAnswer = const TorOff();
+        }
+      };
+      await open(tester, bridge);
+      expect(
+        find.text('Connections go through the built-in Tor.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      await save(tester);
+
+      expect(
+        find.text('Your server is reached directly, without Tor.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('through the built-in Tor'), findsNothing);
+    });
+
+    testWidgets('a save that changes something else keeps it on', (
+      tester,
+    ) async {
+      final bridge = withBackend(const PublicEsplora(tor: true));
+      await open(tester, bridge);
+
+      // Another source, then back: the form is rebuilt, the switch
+      // with it.
+      await tester.tap(find.text('My own Esplora'));
+      await tester.pumpAndSettle();
+      expect(find.text('Through Tor'), findsNothing);
+      await tester.tap(find.text('Public API'));
+      await tester.pumpAndSettle();
+      // A named server hides it; Automatic shows it as it was saved.
+      await pickServer(tester, 'blockstream.info');
+      expect(find.text('Through Tor'), findsNothing);
+      await pickServer(tester, 'Automatic');
+      expect(torOn(tester), isTrue);
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+        'tor': true,
+      });
+    });
+
+    testWidgets('a named server is saved without it', (tester) async {
+      final bridge = withBackend(const PublicEsplora(tor: true));
+      await open(tester, bridge);
+
+      await pickServer(tester, 'blockstream.info');
+      expect(find.text('Through Tor'), findsNothing);
+      expect(find.text(throughTorHint), findsNothing);
+      await save(tester);
+
+      expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
+        'type': 'public_esplora',
+        'server': 'blockstream.info',
+      });
+    });
+
+    testWidgets('read as one switch, with its line and its state', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await open(tester, withBackend(const PublicEsplora(tor: true)));
+
+      final node = tester.getSemantics(
+        find.widgetWithText(SettingSwitch, 'Through Tor'),
+      );
+      expect(node.label, contains('Through Tor'));
+      expect(node.label, contains(throughTorHint));
+      expect(node.flagsCollection.isToggled, Tristate.isTrue);
+      handle.dispose();
+    });
+
+    testWidgets("the core's refusal is said under the button", (tester) async {
+      final bridge = FakeBridge()
+        ..onSetBackend = (_, _) => throw coreFailure(
+          'invalid_input',
+          'regtest has no public server reached through Tor',
+        );
+      await open(tester, bridge);
+
+      await tester.tap(torSwitch);
+      await tester.pumpAndSettle();
+      await save(tester);
+
+      expect(
+        find.text('Regtest has no public server reached through Tor.'),
+        findsOneWidget,
+      );
+      expect(find.text('Setting saved'), findsNothing);
+      expect(bridge.savedBackends, isEmpty);
+      // The switch keeps what was asked, to be turned off or tried again.
+      expect(torOn(tester), isTrue);
     });
   });
 
@@ -2604,9 +3075,7 @@ void main() {
       expect(find.textContaining('pose as Tor'), findsNothing);
     });
 
-    testWidgets('the hint of Automatic follows the core, not the platform', (
-      tester,
-    ) async {
+    testWidgets('the hint of Automatic follows the core', (tester) async {
       useTallSurface(tester);
       const builtIn =
           'The built-in Tor. A Tor app on this device is used only when you '
@@ -2626,29 +3095,21 @@ void main() {
         systemSocksTrusted: trusted,
       );
 
-      // An iPhone whose core trusts no local port says what Android says.
+      // A core that trusts no local port says the built-in Tor.
       final phone = withTor(TorMode.auto)
         ..onTorStatus = (tor) => status(tor, trusted: false);
       await tester.pumpWidget(
-        settingsApp(
-          phone,
-          section: SettingsSection.network,
-          platform: PlatformFeatures.ios,
-        ),
+        settingsApp(phone, section: SettingsSection.network),
       );
       await tester.pumpAndSettle();
       expect(find.text(builtIn), findsOneWidget);
       expect(find.text(ifItAnswers), findsNothing);
 
-      // And an Android whose core did trust it would say the other.
+      // And one that did trust it says the other.
       final trusting = withTor(TorMode.auto)
         ..onTorStatus = (tor) => status(tor, trusted: true);
       await tester.pumpWidget(
-        settingsApp(
-          trusting,
-          section: SettingsSection.network,
-          platform: PlatformFeatures.android,
-        ),
+        settingsApp(trusting, section: SettingsSection.network),
       );
       await tester.pumpAndSettle();
       expect(find.text(ifItAnswers), findsOneWidget);
@@ -2700,6 +3161,71 @@ void main() {
       expect(find.text('Reached through the built-in Tor.'), findsOneWidget);
     });
 
+    /// The status is read when the screen opens; a sync may finish
+    /// starting Tor after that. The count it read then is not left on
+    /// screen under a line that says Tor is up.
+    testWidgets('a start counted when the screen opened is not left '
+        'under Tor at work', (tester) async {
+      useTallSurface(tester);
+      final bridge = withTor(TorMode.auto)
+        ..torActivityAnswer = const TorOn(TorVia.embedded)
+        ..onTorStatus = (tor) => TorStatus(
+          mode: tor.mode,
+          socksProxy: '127.0.0.1:9050',
+          via: TorVia.embedded,
+          socks: null,
+          running: true,
+          bootstrapped: false,
+          bootstrapPercent: 40,
+          error: null,
+          embeddedAvailable: true,
+        );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Connections go through the built-in Tor.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Starting the built-in Tor'), findsNothing);
+    });
+
+    /// The test's failure comes with the core's prefix, the
+    /// transport's without: the same failure is said once.
+    testWidgets('a failed test is said once', (tester) async {
+      useTallSurface(tester);
+      final bridge = withTor(TorMode.system)
+        ..torActivityAnswer = const TorFailed(
+          'no Tor proxy answers at 127.0.0.1:9050',
+        )
+        ..onTorConnect = () => throw const BridgeException(
+          'tor',
+          'tor: no Tor proxy answers at 127.0.0.1:9050',
+        );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No Tor proxy answers at 127.0.0.1:9050.'),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(find.text('Test the connection'));
+      await tester.tap(find.text('Test the connection'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Tor: no Tor proxy answers at 127.0.0.1:9050.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('No Tor proxy answers at 127.0.0.1:9050.'),
+        findsNothing,
+      );
+    });
+
     testWidgets('a build without its own Tor says what to choose', (
       tester,
     ) async {
@@ -2726,10 +3252,11 @@ void main() {
       // follows the node through Tor, as the update check does.
       expect(
         find.text(
-          'An address ending in .onion goes through Tor. This build has no '
+          'A .onion address goes through Tor, and so do the public '
+          'servers with Through Tor on. This build has no '
           'Tor of its own: choose System below, with a Tor app such as '
-          'Orbot running on this device. When one of your nodes is a '
-          '.onion address, the price goes through Tor too, or is not '
+          'Orbot running on this device. When any of your servers is '
+          'reached through Tor, the price goes through Tor too, or is not '
           'fetched while Tor is out of reach.',
         ),
         findsOneWidget,
@@ -2801,12 +3328,12 @@ void main() {
     /// Where the TLS toggle of the Electrum form stands.
     bool tlsOn(WidgetTester tester) {
       return tester
-          .widget<Switch>(
+          .widget<GerfautSwitch>(
             find.descendant(
               of: find
                   .ancestor(of: find.text('TLS'), matching: find.byType(Row))
                   .first,
-              matching: find.byType(Switch),
+              matching: find.byType(GerfautSwitch),
             ),
           )
           .value;
@@ -2884,7 +3411,7 @@ void main() {
       );
       Finder ownNodeSwitch() => find.descendant(
         of: find.widgetWithText(SettingSwitch, 'This is my node'),
-        matching: find.byType(Switch),
+        matching: find.byType(GerfautSwitch),
       );
 
       // The stored server read again keeps the switch.
@@ -2893,7 +3420,7 @@ void main() {
       await tester.pumpWidget(settingsWithCamera(bridge, 'node.local:50002:s'));
       await tester.pumpAndSettle();
       await scan(tester);
-      expect(tester.widget<Switch>(ownNodeSwitch()).value, isTrue);
+      expect(tester.widget<GerfautSwitch>(ownNodeSwitch()).value, isTrue);
 
       // Another one turns it off.
       bridge = declared();
@@ -2905,7 +3432,7 @@ void main() {
       await tester.pumpAndSettle();
       await scan(tester);
       expect(fieldTexts(tester).first, 'electrum.example.org');
-      expect(tester.widget<Switch>(ownNodeSwitch()).value, isFalse);
+      expect(tester.widget<GerfautSwitch>(ownNodeSwitch()).value, isFalse);
     });
 
     testWidgets('the onion fact names the Tor mode in force', (tester) async {
@@ -3033,13 +3560,16 @@ void main() {
 
       await scan(tester);
 
-      expect(find.text(reason), findsOneWidget);
+      expect(find.text(sentence(reason)), findsOneWidget);
       // A hint under the field, not a panel — but announced: it lands
       // in reaction to a scan, the camera has closed by then, and
       // nothing else on screen says the code was turned down.
       final handle = tester.ensureSemantics();
       expect(
-        tester.getSemantics(find.text(reason)).flagsCollection.isLiveRegion,
+        tester
+            .getSemantics(find.text(sentence(reason)))
+            .flagsCollection
+            .isLiveRegion,
         isTrue,
       );
       handle.dispose();
@@ -3118,6 +3648,258 @@ void main() {
 
       expect(bridge.parsedBackends, isEmpty);
       expect(fieldTexts(tester).take(2), ['node.local', '50002']);
+    });
+  });
+
+  group('the TLS switch follows the typed port', () {
+    const offFor50001 = 'TLS turned off: port 50001 usually runs without it.';
+    const offForOnion =
+        'TLS turned off: Tor already encrypts the connection to an onion '
+        'server.';
+
+    /// What the core makes of `host:port` with no scheme in front: the
+    /// Electrum port conventions, and an onion on any other port in the
+    /// clear. Half an address is refused, as the core refuses it.
+    ScannedBackend coreReading(String input) {
+      final colon = input.lastIndexOf(':');
+      final port = int.tryParse(input.substring(colon + 1));
+      if (colon <= 0 || port == null || port == 0) {
+        throw const BridgeException('server', 'not an address');
+      }
+      final host = input.substring(0, colon);
+      // A bare name is not read as an address, as the core refuses it.
+      if (!host.contains('.') && host != 'localhost') {
+        throw const BridgeException('server', 'not an address');
+      }
+      final onion = host.endsWith('.onion');
+      final tls = switch (port) {
+        50001 || 60001 || 20001 || 50003 => false,
+        50002 || 60002 || 20002 || 50004 => true,
+        _ => !onion,
+      };
+      return ScannedBackend(
+        kind: 'electrum',
+        url: '${tls ? 'ssl' : 'tcp'}://$host:$port',
+        host: host,
+        port: port,
+        tls: tls,
+        onion: onion,
+      );
+    }
+
+    FakeBridge withBackends(Map<Network, BackendConfig> backends) {
+      return FakeBridge(
+        settings: Settings(
+          preferences: kPreferences,
+          activeNetwork: Network.mainnet,
+          backends: backends,
+          appPrefs: const {},
+        ),
+      )..onParseBackend = coreReading;
+    }
+
+    /// The network section with the Electrum form open, as the workspace
+    /// left it.
+    Future<void> openElectrumForm(
+      WidgetTester tester,
+      FakeBridge bridge,
+    ) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+      if (find.text('HOST').evaluate().isEmpty) {
+        await tester.tap(find.text('My own Electrum server'));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    Future<void> typeHost(WidgetTester tester, String host) async {
+      await tester.enterText(find.byType(TextField).at(0), host);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> typePort(WidgetTester tester, String port) async {
+      await tester.enterText(find.byType(TextField).at(1), port);
+      await tester.pumpAndSettle();
+    }
+
+    Finder tlsSwitch() => find.descendant(
+      of: find.ancestor(of: find.text('TLS'), matching: find.byType(Row)).first,
+      matching: find.byType(GerfautSwitch),
+    );
+
+    bool tlsOn(WidgetTester tester) =>
+        tester.widget<GerfautSwitch>(tlsSwitch()).value;
+
+    testWidgets('a plain port typed on an empty form turns TLS off, and says '
+        'so', (tester) async {
+      final bridge = withBackends(const {});
+      await openElectrumForm(tester, bridge);
+      expect(tlsOn(tester), isTrue);
+
+      await typeHost(tester, 'gerfautexample123.onion');
+      // Port 50002 still: the onion alone moves nothing.
+      expect(tlsOn(tester), isTrue);
+      await typePort(tester, '50001');
+
+      // The core read the address as a scan would hand it over.
+      expect(bridge.parsedBackends, contains('gerfautexample123.onion:50001'));
+      expect(tlsOn(tester), isFalse);
+      expect(find.text(offForOnion), findsOneWidget);
+      // It lands while the eyes are on the port field: announced.
+      final handle = tester.ensureSemantics();
+      expect(
+        tester
+            .getSemantics(find.text(offForOnion))
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      handle.dispose();
+
+      // An ordinary host on the same port: the port is the reason.
+      await typeHost(tester, 'node.example.org');
+      expect(tlsOn(tester), isFalse);
+      expect(find.text(offFor50001), findsOneWidget);
+
+      // Back to where it started: nothing left to explain.
+      await typePort(tester, '50002');
+      expect(tlsOn(tester), isTrue);
+      expect(find.textContaining('TLS turned'), findsNothing);
+    });
+
+    /// A name of the local network, with no dot: the core does not read
+    /// it as an address, so the port decides alone.
+    testWidgets('a bare host name leaves the port to decide', (tester) async {
+      final bridge = withBackends(const {});
+      await openElectrumForm(tester, bridge);
+      await typeHost(tester, 'umbrel');
+      await typePort(tester, '50001');
+
+      expect(bridge.parsedBackends, contains('electrum.invalid:50001'));
+      expect(tlsOn(tester), isFalse);
+      expect(find.text(offFor50001), findsOneWidget);
+    });
+
+    /// An onion turned TLS off; the host is then replaced by one the
+    /// onion reason no longer covers. The switch must not stay off with
+    /// a reason that is no longer true.
+    testWidgets('TLS comes back on when the address that turned it off is '
+        'gone', (tester) async {
+      final bridge = withBackends(const {});
+      await openElectrumForm(tester, bridge);
+      await typeHost(tester, 'gerfautexample123.onion');
+      await typePort(tester, '50005');
+      expect(tlsOn(tester), isFalse);
+
+      await typeHost(tester, 'umbrel');
+      expect(tlsOn(tester), isTrue);
+      expect(find.textContaining('TLS turned'), findsNothing);
+
+      // And with no address left to read at all.
+      await typeHost(tester, 'gerfautexample123.onion');
+      expect(tlsOn(tester), isFalse);
+      await typePort(tester, '');
+      expect(tlsOn(tester), isTrue);
+      expect(find.textContaining('TLS turned'), findsNothing);
+    });
+
+    /// Saved, it is a stored server, as when the page reopens on it.
+    testWidgets('a server saved in this visit keeps its TLS', (tester) async {
+      final bridge = withBackends(const {});
+      await openElectrumForm(tester, bridge);
+      await typeHost(tester, 'node.example.org');
+      await typePort(tester, '50001');
+      expect(tlsOn(tester), isFalse);
+
+      await tester.tap(find.text('Save backend'));
+      await tester.pumpAndSettle();
+      expect(
+        bridge.savedBackends[Network.mainnet],
+        isA<CustomElectrum>().having(
+          (config) => config.url,
+          'url',
+          'tcp://node.example.org:50001',
+        ),
+      );
+
+      await typePort(tester, '50002');
+      expect(tlsOn(tester), isFalse);
+      expect(find.textContaining('TLS turned'), findsNothing);
+    });
+
+    testWidgets('a switch set by hand is never overridden by the port', (
+      tester,
+    ) async {
+      final bridge = withBackends(const {});
+      await openElectrumForm(tester, bridge);
+      await typeHost(tester, 'node.example.org');
+
+      // Off and on again: on is now the person's choice, not the default.
+      await tester.tap(tlsSwitch());
+      await tester.pumpAndSettle();
+      await tester.tap(tlsSwitch());
+      await tester.pumpAndSettle();
+      await typePort(tester, '50001');
+
+      expect(tlsOn(tester), isTrue);
+      expect(find.textContaining('TLS turned'), findsNothing);
+    });
+
+    testWidgets('a saved server keeps its TLS while it is edited', (
+      tester,
+    ) async {
+      final bridge = withBackends(const {
+        Network.mainnet: CustomElectrum(url: 'ssl://node.local:50001'),
+      });
+      await openElectrumForm(tester, bridge);
+      expect(tlsOn(tester), isTrue);
+
+      await typePort(tester, '60001');
+      await typeHost(tester, 'node.lan');
+
+      expect(tlsOn(tester), isTrue);
+      expect(find.textContaining('TLS turned'), findsNothing);
+    });
+
+    testWidgets('an onion on another port turns TLS off, for Tor\'s sake', (
+      tester,
+    ) async {
+      final bridge = withBackends(const {});
+      await openElectrumForm(tester, bridge);
+      await typePort(tester, '50005');
+      await typeHost(tester, 'gerfautexample123.onion');
+
+      expect(tlsOn(tester), isFalse);
+      expect(find.text(offForOnion), findsOneWidget);
+
+      // Touched by hand: the line no longer explains anything.
+      await tester.tap(tlsSwitch());
+      await tester.pumpAndSettle();
+      expect(tlsOn(tester), isTrue);
+      expect(find.text(offForOnion), findsNothing);
+    });
+
+    testWidgets('a TLS port on an ordinary host leaves the switch on, '
+        'silently', (tester) async {
+      final bridge = withBackends(const {});
+      await openElectrumForm(tester, bridge);
+      await typeHost(tester, 'electrum.example.org');
+      await typePort(tester, '50002');
+
+      expect(bridge.parsedBackends, contains('electrum.example.org:50002'));
+      expect(tlsOn(tester), isTrue);
+      expect(find.textContaining('TLS turned'), findsNothing);
+      // The Tor card is pointed at for which Tor, not for a test.
+      expect(
+        find.text(
+          'An address ending in .onion goes through Tor; the Tor card '
+          'below says which one.',
+        ),
+        findsOneWidget,
+      );
     });
   });
 

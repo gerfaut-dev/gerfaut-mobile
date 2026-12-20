@@ -14,7 +14,6 @@ import 'package:gerfaut/screens/welcome.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/lock.dart';
 import 'package:gerfaut/src/models.dart';
-import 'package:gerfaut/src/platform_features.dart';
 import 'package:gerfaut/src/prefs.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/screen_off.dart';
@@ -23,6 +22,7 @@ import 'package:gerfaut/src/window.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/pin_pad.dart';
 import 'package:gerfaut/widgets/setting_switch.dart';
+import 'package:gerfaut/widgets/toast.dart';
 
 import 'fakes.dart';
 import 'menu.dart';
@@ -193,6 +193,18 @@ void main() {
       expect(find.text('Cold storage'), findsNothing);
     });
 
+    testWidgets('no toast is ever drawn over the lock', (tester) async {
+      await tester.pumpWidget(app(locked(wallets: [makeMeta()])));
+      await tester.pumpAndSettle();
+
+      // A save that finishes behind the lock still says so.
+      Toast.of(tester.element(find.byType(LockScreen))).show('Setting saved');
+      await tester.pump();
+      await tester.pump(GerfautMotion.slow);
+      expect(find.text('Setting saved'), findsNothing);
+      expect(find.byType(ToastView), findsNothing);
+    });
+
     testWidgets('a wrong PIN is said plainly and the screen stays', (
       tester,
     ) async {
@@ -206,7 +218,10 @@ void main() {
       await unlockWithPin(tester, '9999');
 
       expect(find.text('Wrong PIN'), findsOneWidget);
-      expect(find.text('Enter your PIN'), findsOneWidget);
+      // The refused digits stay as dots in the alert colour until the
+      // next key, with no shake.
+      final dots = tester.widget<PinDots>(find.byType(PinDots));
+      expect((dots.count, dots.refused), (4, true));
       expect(find.byType(LockScreen), findsOneWidget);
     });
 
@@ -236,7 +251,8 @@ void main() {
         await tester.tap(find.byKey(Key('pin.$digit')), warnIfMissed: false);
       }
       await tester.pump();
-      expect(find.text('Enter your PIN'), findsOneWidget);
+      // No digit went in: the refused dots are still the ones shown.
+      expect(tester.widget<PinDots>(find.byType(PinDots)).refused, isTrue);
 
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Too many attempts. Try again in 4 s'), findsOneWidget);
@@ -488,7 +504,7 @@ void main() {
         find
             .descendant(
               of: find.byType(SecuritySection),
-              matching: find.byType(Switch),
+              matching: find.byType(GerfautSwitch),
             )
             // The app lock is the first switch of the card; the disguise
             // switch sits below it once a lock stands.
@@ -518,7 +534,7 @@ void main() {
         find
             .descendant(
               of: find.byType(SecuritySection),
-              matching: find.byType(Switch),
+              matching: find.byType(GerfautSwitch),
             )
             // The app lock is the first switch of the card; the disguise
             // switch sits below it once a lock stands.
@@ -547,7 +563,7 @@ void main() {
         find
             .descendant(
               of: find.byType(SecuritySection),
-              matching: find.byType(Switch),
+              matching: find.byType(GerfautSwitch),
             )
             // The app lock is the first switch of the card; the disguise
             // switch sits below it once a lock stands.
@@ -574,7 +590,7 @@ void main() {
         find
             .descendant(
               of: find.byType(SecuritySection),
-              matching: find.byType(Switch),
+              matching: find.byType(GerfautSwitch),
             )
             .first,
       );
@@ -603,7 +619,7 @@ void main() {
         find
             .descendant(
               of: find.byType(SecuritySection),
-              matching: find.byType(Switch),
+              matching: find.byType(GerfautSwitch),
             )
             // The app lock is the first switch of the card; the disguise
             // switch sits below it once a lock stands.
@@ -631,7 +647,7 @@ void main() {
         find
             .descendant(
               of: find.byType(SecuritySection),
-              matching: find.byType(Switch),
+              matching: find.byType(GerfautSwitch),
             )
             // The app lock is the first switch of the card; the disguise
             // switch sits below it once a lock stands.
@@ -643,7 +659,7 @@ void main() {
       await tester.tap(find.text('Turn off'));
       await tester.pumpAndSettle();
 
-      expect(find.text('wrong PIN or password'), findsOneWidget);
+      expect(find.text('Wrong PIN or password.'), findsOneWidget);
       expect(bridge.lock, isNotNull);
     });
 
@@ -695,34 +711,6 @@ void main() {
       expect(find.text('Lock now'), findsOneWidget);
     });
 
-    testWidgets('on iOS, the hint promises nothing of the screen', (
-      tester,
-    ) async {
-      useTallSurface(tester);
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: noRetry,
-          overrides: [
-            ..._overrides(locked(), null),
-            platformFeaturesProvider.overrideWithValue(PlatformFeatures.ios),
-          ],
-          child: MaterialApp(
-            theme: themeFrom(GerfautTokens.light, Brightness.light),
-            home: const SettingsScreen(section: SettingsSection.security),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('Counted from when Gerfaut leaves the screen.'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Turning the screen off'), findsNothing);
-      // No picker leaves the app there, so no trip to excuse.
-      expect(find.textContaining('file picker'), findsNothing);
-    });
-
     testWidgets('a PIN lock can keep its keypad in order', (tester) async {
       useTallSurface(tester);
       final bridge = locked();
@@ -741,7 +729,9 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.descendant(of: row, matching: find.byType(Switch)));
+      await tester.tap(
+        find.descendant(of: row, matching: find.byType(GerfautSwitch)),
+      );
       await tester.pumpAndSettle();
       expect(bridge.appPrefs[Pref.lockShuffle], '0');
       expect(tester.widget<SettingSwitch>(row).value, isFalse);
@@ -840,7 +830,7 @@ void main() {
             of: find.text('Unlock with biometrics'),
             matching: find.byType(SettingSwitch),
           ),
-          matching: find.byType(Switch),
+          matching: find.byType(GerfautSwitch),
         ),
       );
       await tester.pumpAndSettle();
@@ -859,7 +849,7 @@ void main() {
             of: find.text('Unlock with biometrics'),
             matching: find.byType(SettingSwitch),
           ),
-          matching: find.byType(Switch),
+          matching: find.byType(GerfautSwitch),
         ),
       );
       await tester.pumpAndSettle();
@@ -886,7 +876,7 @@ void main() {
             of: find.text('Unlock with biometrics'),
             matching: find.byType(SettingSwitch),
           ),
-          matching: find.byType(Switch),
+          matching: find.byType(GerfautSwitch),
         ),
       );
       await tester.pumpAndSettle();
@@ -979,7 +969,9 @@ void main() {
       expect(guard.calls, [true, false, true]);
     });
 
-    test('disguised, the window is plain while the calculator shows', () async {
+    testWidgets('disguised, the window is plain while the calculator shows', (
+      tester,
+    ) async {
       final guard = FakeWindowGuard();
       final container = ProviderContainer(
         retry: noRetry,
@@ -999,19 +991,54 @@ void main() {
 
       // The lock lands before the platform has said which face the app
       // wears: secure first, then plain once the calculator is known
-      // to be what shows.
+      // to be what shows, and has drawn.
       lock.syncFromSettings(pinLock);
       expect(guard.calls, [true]);
-      await Future<void>.delayed(Duration.zero);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(guard.calls, [true]);
+      await tester.pump();
       expect(guard.calls, [true, false]);
 
       // Unlocked, the wallet is on screen and photographed blank.
-      await lock.unlock('1234');
+      await tester.runAsync(() => lock.unlock('1234'));
       expect(guard.secure, isTrue);
 
-      // Locked again, the calculator is back and the card shows it.
+      // Locked again, the window stays secure until the calculator
+      // has drawn a frame, then the card shows it.
       lock.lockNow();
+      expect(guard.calls, [true, false, true]);
+      await tester.pump();
       expect(guard.calls, [true, false, true, false]);
+    });
+
+    testWidgets('disguised, a lock lifted before the calculator draws '
+        'keeps the window secure', (tester) async {
+      final guard = FakeWindowGuard();
+      final container = ProviderContainer(
+        retry: noRetry,
+        overrides: [
+          bridgeProvider.overrideWithValue(locked()),
+          biometricGateProvider.overrideWithValue(
+            FakeBiometrics(available: false),
+          ),
+          windowGuardProvider.overrideWithValue(guard),
+          disguiseServiceProvider.overrideWithValue(
+            FakeDisguise(disguised: true),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final lock = container.read(lockProvider.notifier);
+      lock.syncFromSettings(pinLock);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      await tester.runAsync(() => lock.unlock('1234'));
+      expect(guard.calls, [true, false, true]);
+
+      lock.lockNow();
+      await tester.runAsync(() => lock.unlock('1234'));
+      await tester.pump();
+      expect(guard.calls, [true, false, true, true]);
     });
   });
 
@@ -1227,36 +1254,6 @@ void main() {
       app.lock.noteResumed();
       return app.container.read(lockProvider).locked;
     }
-
-    /// The app with its lock, on iOS: pickers drawn over the app.
-    Future<({ProviderContainer container, LockController lock})>
-    unlockedOnIos() async {
-      final container = ProviderContainer(
-        retry: noRetry,
-        overrides: [
-          ..._overrides(locked(), null),
-          platformFeaturesProvider.overrideWithValue(PlatformFeatures.ios),
-        ],
-      );
-      addTearDown(container.dispose);
-      lockOnEveryTrip(container);
-      final lock = container.read(lockProvider.notifier)
-        ..syncFromSettings(pinLock);
-      await lock.unlock('1234');
-      return (container: container, lock: lock);
-    }
-
-    test('on iOS, a picker over the app excuses no later absence', () async {
-      final app = await unlockedOnIos();
-      expect(await app.lock.excursion(() async => 'picked'), 'picked');
-      expect(await nextReturnLocks(app), isTrue);
-    });
-
-    test('on iOS, the system settings still excuse their return', () async {
-      final app = await unlockedOnIos();
-      await app.lock.excursion(() async => true, leavesApp: true);
-      expect(await nextReturnLocks(app), isFalse);
-    });
 
     test('an excursion that opened covers its return', () async {
       final app = lockedApp();
@@ -1758,6 +1755,25 @@ void main() {
       gate.complete();
       expect((await unlocking).unlocked, isFalse);
       expect(app.container.read(lockProvider).locked, isTrue);
+    });
+
+    testWidgets('a right PIN still checked as it goes off is not called '
+        'wrong', (tester) async {
+      final screen = FakeScreenOffWatch();
+      final bridge = locked()..verifyGate = Completer<void>();
+      await tester.pumpWidget(app(bridge, screen: screen));
+      await tester.pumpAndSettle();
+      await typePin(tester, '1234');
+      await tester.tap(find.text('Unlock'));
+      await tester.pump();
+
+      screen.turnOff();
+      bridge.verifyGate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LockScreen), findsOneWidget);
+      expect(find.text('Wrong PIN'), findsNothing);
+      expect(find.text('Enter your PIN'), findsOneWidget);
     });
 
     testWidgets('takes a PIN half typed with it', (tester) async {

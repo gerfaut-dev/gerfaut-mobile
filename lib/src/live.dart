@@ -21,7 +21,6 @@ import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'background.dart';
 import 'bridge.dart';
@@ -30,7 +29,6 @@ import 'format.dart';
 import 'lock.dart';
 import 'models.dart';
 import 'notifications.dart';
-import 'platform_features.dart';
 import 'state.dart';
 import 'prefs.dart';
 import 'vault_key.dart';
@@ -80,7 +78,54 @@ abstract class LivePlatform {
   /// Opens Gerfaut's own page in the system settings, where every maker
   /// keeps its per-app battery switches. False when it did not open.
   Future<bool> openAppSettings();
+
+  /// How far Android holds Gerfaut back in the background right now.
+  Future<BackgroundLimit> backgroundLimit();
 }
+
+/// How far Android holds the app back in the background, which decides
+/// how often it lets the periodic check run. Read without a permission:
+/// an app may always ask about itself.
+enum BackgroundLimit {
+  /// Nothing beyond Doze and the usual delays.
+  none,
+
+  /// The app is seldom opened (standby bucket `rare`): Android runs its
+  /// tasks for ten minutes a day at most, and cuts their network. The
+  /// battery exemption lifts it.
+  rare,
+
+  /// The user, or the system for them, restricted the app's battery use
+  /// (bucket `restricted`, or background restricted): its tasks come
+  /// about once a day, if at all. Only the app's page in the system
+  /// settings lifts it.
+  restricted;
+
+  static BackgroundLimit fromPlatform(String? name) => switch (name) {
+    'rare' => rare,
+    'restricted' => restricted,
+    _ => none,
+  };
+}
+
+/// Whether Android holds the background check back right now, and how:
+/// none when it does not, or the battery exemption already lifts what
+/// it does. Read again each time the app comes back, since both are
+/// changed in the system settings.
+final backgroundHeldProvider = FutureProvider.autoDispose<BackgroundLimit>((
+  ref,
+) async {
+  ref.watch(appInFrontProvider);
+  final platform = ref.watch(livePlatformProvider);
+  return switch (await platform.backgroundLimit()) {
+    BackgroundLimit.none => BackgroundLimit.none,
+    BackgroundLimit.rare =>
+      await platform.isBatteryExempt()
+          ? BackgroundLimit.none
+          : BackgroundLimit.rare,
+    BackgroundLimit.restricted => BackgroundLimit.restricted,
+  };
+});
 
 /// The real thing: a method channel the Android activity answers.
 class SystemLivePlatform implements LivePlatform {
@@ -137,58 +182,16 @@ class SystemLivePlatform implements LivePlatform {
 
   @override
   Future<bool> openAppSettings() => _ask('openAppSettings', false);
-}
-
-/// A system without Live: nothing runs, nothing is wanted, nothing is
-/// asked. The settings page opens all the same, by the address iOS
-/// gives every app for its own page in Settings.
-class NoLivePlatform implements LivePlatform {
-  const NoLivePlatform();
-
-  /// `UIApplication.openSettingsURLString`.
-  static const String appSettingsUrl = 'app-settings:';
 
   @override
-  Future<bool> start() async => false;
-
-  @override
-  Future<void> stop() async {}
-
-  @override
-  Future<void> hold() async {}
-
-  @override
-  Future<bool> isHeld() async => false;
-
-  @override
-  Future<bool> isRunning() async => false;
-
-  @override
-  Future<bool> isWanted() async => false;
-
-  @override
-  Future<bool> isBatteryExempt() async => true;
-
-  @override
-  Future<bool?> requestBatteryExemption() async => null;
-
-  @override
-  Future<String> manufacturer() async => '';
-
-  @override
-  Future<bool> openAppSettings() async {
-    try {
-      return await launchUrl(Uri.parse(appSettingsUrl));
-    } catch (_) {
-      return false;
-    }
-  }
+  Future<BackgroundLimit> backgroundLimit() async =>
+      BackgroundLimit.fromPlatform(
+        await _ask<String?>('backgroundLimit', null),
+      );
 }
 
 final livePlatformProvider = Provider<LivePlatform>(
-  (ref) => ref.watch(platformFeaturesProvider).liveWatch
-      ? const SystemLivePlatform()
-      : const NoLivePlatform(),
+  (ref) => const SystemLivePlatform(),
 );
 
 /// One change to make in a maker's own settings.

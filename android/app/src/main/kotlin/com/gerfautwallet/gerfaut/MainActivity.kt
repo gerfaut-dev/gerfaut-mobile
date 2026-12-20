@@ -2,6 +2,8 @@ package com.gerfautwallet.gerfaut
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.ActivityNotFoundException
@@ -23,6 +25,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Parcel
 import android.os.PersistableBundle
 import android.os.PowerManager
 import android.os.SystemClock
@@ -32,6 +35,7 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
 import java.io.ByteArrayOutputStream
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -65,13 +69,63 @@ class MainActivity : FlutterFragmentActivity() {
     // The engine flags are read from the intent itself, never asked for,
     // and one Dart flag outside the engine's list aborts the process. So
     // a release build takes the extras off the intent before the
-    // embedding or a plugin sees it; nothing in Gerfaut reads them. A
-    // debuggable build keeps them: the Flutter tool hands its flags to
-    // the app that way, and such a build never leaves a developer's
-    // machine.
-    private fun dropExtras(intent: Intent) {
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
-            intent.replaceExtras(null as Bundle?)
+    // embedding or a plugin sees it. One is put back: the wallet a tap
+    // on a transaction notice names, which the notifications plugin
+    // reads from the extra "payload" of its own action. It goes back
+    // as a string of a wallet id's shape, under that action only, and
+    // the app opens it only behind the lock, for a wallet the vault
+    // lists: an intent made to look like a tap can at most open one of
+    // the user's own wallets, once they unlock. A debuggable build
+    // keeps every extra: the Flutter tool hands its flags to the app
+    // that way, and such a build never leaves a developer's machine.
+    //
+    // The data, the clip data and the selector go in every build, and
+    // the action becomes a plain launch unless it is a tap's. Gerfaut is
+    // opened from a launcher entry, the Live notification, a widget or
+    // one of its own notifications, and reads nothing but the entry it
+    // came through (the component, kept) and a tap's wallet: the intent
+    // becomes one of those before the embedding or a plugin reads it,
+    // whatever another app put in it. The plugin reads a reply typed in
+    // a notice from the clip data, Gerfaut asks for none, and a forged
+    // one crashes the plugin's reading. [restored]: the activity is made
+    // anew, its tap served already (see NotificationTap.kept).
+    private fun dropExtras(intent: Intent, restored: Boolean = false) {
+        intent.clipData = null
+        intent.selector = null
+        intent.data = null
+        val replayed = restored ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            if (intent.action != NotificationTap.ACTION || replayed) {
+                intent.action = Intent.ACTION_MAIN
+            }
+            return
+        }
+        val wallet = NotificationTap.kept(
+            intent.action,
+            replayed = replayed,
+            bytes = { parcelledSize(intent) },
+            payload = { intent.getStringExtra(NotificationTap.PAYLOAD) },
+        )
+        intent.replaceExtras(null as Bundle?)
+        if (wallet == null) {
+            intent.action = Intent.ACTION_MAIN
+        } else {
+            intent.action = NotificationTap.ACTION
+            intent.putExtra(NotificationTap.PAYLOAD, wallet)
+        }
+    }
+
+    // The weight of the intent's extras, written out as they came:
+    // still parcelled, they are copied as bytes, none of them read.
+    private fun parcelledSize(intent: Intent): Int {
+        val extras = intent.extras ?: return 0
+        val parcel = Parcel.obtain()
+        try {
+            extras.writeToParcel(parcel, 0)
+            return parcel.dataSize()
+        } finally {
+            parcel.recycle()
         }
     }
 
@@ -196,7 +250,11 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        dropExtras(intent)
+        dropExtras(intent, restored = savedInstanceState != null)
+        // Secure from the window's first frame: the Dart side only
+        // knows whether a lock exists once the vault is read, and takes
+        // the flag off then when nothing calls for it.
+        setSecure(true)
         super.onCreate(savedInstanceState)
         // Another app's window drawn over this one could hide what a
         // button does and let the tap through to it. From Android 12 the
@@ -207,6 +265,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
         // The task switcher must show the calculator from the first frame
         // of a disguised app, before the Dart side has asked anything.
+        mendFaces()
         val disguised = isDisguised()
         applyTaskDescription(disguised)
         applyRecentsScreenshot(disguised)
@@ -339,6 +398,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "requestBatteryExemption" -> requestBatteryExemption(result)
                     "manufacturer" -> result.success(Build.MANUFACTURER ?: "")
                     "openAppSettings" -> result.success(openAppSettings())
+                    "backgroundLimit" -> result.success(backgroundLimit())
                     else -> result.notImplemented()
                 }
             } catch (error: Exception) {
@@ -355,6 +415,15 @@ class MainActivity : FlutterFragmentActivity() {
                             result.error("bad_argument", "setDisguised takes a boolean", null)
                         } else {
                             setDisguised(disguised)
+                            result.success(null)
+                        }
+                    }
+                    "reopen" -> {
+                        val disguised = call.arguments as? Boolean
+                        if (disguised == null) {
+                            result.error("bad_argument", "reopen takes a boolean", null)
+                        } else {
+                            reopen(disguised)
                             result.success(null)
                         }
                     }
@@ -376,6 +445,39 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // --- live watch -----------------------------------------------------
+
+    // How far Android holds this app back in the background, which is
+    // what decides how often the periodic check runs (BackgroundHold).
+    // Every question is about the app itself and needs no permission;
+    // before Android 9 none exists.
+    private fun backgroundLimit(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return "none"
+        val activities = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val usage = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        // As far back as Android keeps the events, about ten days.
+        val now = System.currentTimeMillis()
+        val changes = mutableListOf<Int>()
+        try {
+            val events = usage.queryEventsForSelf(now - 10 * 24 * 3600 * 1000L, now)
+            val event = UsageEvents.Event()
+            while (events.getNextEvent(event)) {
+                if (event.eventType == UsageEvents.Event.STANDBY_BUCKET_CHANGED) {
+                    changes.add(event.appStandbyBucket)
+                }
+            }
+        } catch (_: RuntimeException) {
+            // Unread, the last bucket kept stands for it.
+        }
+        val kept = getSharedPreferences(HOLD_PREFS, Context.MODE_PRIVATE)
+        BackgroundHold.lastAway(changes)?.let { kept.edit().putInt(HOLD_AWAY, it).apply() }
+        return BackgroundHold.of(
+            restricted = activities.isBackgroundRestricted,
+            changes = changes,
+            remembered = if (kept.contains(HOLD_AWAY)) kept.getInt(HOLD_AWAY, 0) else null,
+            current = usage.appStandbyBucket,
+            restrictedBucket = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+        )
+    }
 
     private fun isBatteryExempt(): Boolean =
         (getSystemService(Context.POWER_SERVICE) as PowerManager)
@@ -433,8 +535,9 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // FLAG_SECURE blanks this window in screenshots, in screen
-    // recordings and in the task switcher's thumbnail. The Dart side
-    // sets it only while an app lock exists: the thumbnail is taken
+    // recordings and in the task switcher's thumbnail. Every window
+    // starts with it; the Dart side keeps it only while an app lock
+    // exists: the thumbnail is taken
     // before the lock screen draws, so the lock alone leaves a balance
     // readable there; without a lock the user keeps the right to
     // capture their own screen.
@@ -830,26 +933,98 @@ class MainActivity : FlutterFragmentActivity() {
         return disguised
     }
 
-    private fun readDisguised(): Boolean =
-        packageManager.getComponentEnabledSetting(calculatorAlias) ==
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+    private fun readDisguised(): Boolean = faceInForce() == Face.CALCULATOR
 
-    private fun setDisguised(disguised: Boolean) {
-        val shown = if (disguised) calculatorAlias else launcherAlias
-        val hidden = if (disguised) launcherAlias else calculatorAlias
-        // The new entry first: the launcher never sees a moment with
-        // neither. DONT_KILL_APP, or the swap would end the very screen
-        // asking for it.
+    private fun faceInForce(): Face = DisguiseFace.inForce(
+        isEnabled(launcherAlias),
+        isEnabled(calculatorAlias),
+        swapTo,
+        launchedThrough(),
+        marked(),
+    )
+
+    // The face the marker names, read without bringing it in line.
+    private fun marked(): Face = if (disguiseMarker.exists()) Face.CALCULATOR else Face.WALLET
+
+    private fun alias(face: Face): ComponentName =
+        if (face == Face.CALCULATOR) calculatorAlias else launcherAlias
+
+    // The entry this task was started through: each entry starts a task
+    // of its own (the activity has no task affinity), so the intent that
+    // created this activity names it.
+    private fun launchedThrough(): Face? = when (intent?.component) {
+        launcherAlias -> Face.WALLET
+        calculatorAlias -> Face.CALCULATOR
+        else -> null
+    }
+
+    // Never set, an entry is what the manifest says.
+    private fun isEnabled(alias: ComponentName): Boolean =
+        when (packageManager.getComponentEnabledSetting(alias)) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> try {
+                packageManager.getActivityInfo(alias, PackageManager.MATCH_DISABLED_COMPONENTS).enabled
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            }
+            else -> false
+        }
+
+    private fun disable(face: Face) {
         packageManager.setComponentEnabledSetting(
-            shown,
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP,
-        )
-        packageManager.setComponentEnabledSetting(
-            hidden,
+            alias(face),
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             PackageManager.DONT_KILL_APP,
         )
+    }
+
+    // A swap cut short leaves both entries enabled, two icons on the
+    // home screen, and nothing would bring them back to one: the process
+    // ended between setDisguised() and reopen(), or both of reopen()'s
+    // attempts failed. Each start mends it, past a swap under way in
+    // this process, whose own second half is still to come.
+    private fun mendFaces() {
+        val wallet = isEnabled(launcherAlias)
+        val calculator = isEnabled(calculatorAlias)
+        val drop = DisguiseFace.toDisable(wallet, calculator, swapTo, launchedThrough(), marked()) ?: return
+        try {
+            disable(drop)
+        } catch (_: RuntimeException) {
+            // Both entries stay until the next start; the app still
+            // wears one face, the one read below.
+        }
+        wear(drop.other)
+    }
+
+    // What the face decides beyond the launcher entry, for a face the
+    // Dart side did not set up: the marker the background reads, the
+    // widgets, and nothing headed "Gerfaut" left in sight of a
+    // calculator. A swap cut short may have stopped before any of it.
+    private fun wear(face: Face) {
+        val disguised = face == Face.CALCULATOR
+        writeMarker(disguised)
+        try {
+            setWidgetsEnabled(!disguised)
+        } catch (_: RuntimeException) {
+            // The widgets follow at the next swap.
+        }
+        if (disguised) {
+            LiveService.stop(this)
+            NotificationManagerCompat.from(this).cancelAll()
+        }
+    }
+
+    // The first half of a swap: the new entry is enabled, the old one
+    // stays until reopen() below, so the launcher never sees a moment
+    // with neither. DONT_KILL_APP, or the swap would end the process.
+    private fun setDisguised(disguised: Boolean) {
+        val face = if (disguised) Face.CALCULATOR else Face.WALLET
+        packageManager.setComponentEnabledSetting(
+            alias(face),
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+        swapTo = face
         writeMarker(disguised)
         // A permanent notification headed "Gerfaut" is the opposite of a
         // disguise. The Dart side turns Live off before it asks for the
@@ -857,6 +1032,50 @@ class MainActivity : FlutterFragmentActivity() {
         if (disguised) LiveService.stop(this)
         applyTaskDescription(disguised)
         applyRecentsScreenshot(disguised)
+    }
+
+    // The second half, asked last. Disabling an entry makes the system
+    // remove every task started through it, DONT_KILL_APP or not: the
+    // recent tasks drop a task whose base intent names a disabled
+    // component. This task was started through the old entry, so the
+    // app would close to the home screen. A task keeps the entry it was
+    // started through, even when cleared and started again. So this
+    // task goes from the recent apps first, then the old entry goes, and
+    // the app starts again in a task of its own, through the entry left.
+    // This task goes first: while this activity is on top, the
+    // single-top launch would hand it the intent instead. The old entry
+    // goes before the new start, so that a failure can still be undone:
+    // the new entry goes instead, and the app comes back in its old
+    // face. The new activity starts a fresh Flutter engine, which opens
+    // locked: on the calculator when disguised, on the lock screen
+    // otherwise.
+    private fun reopen(disguised: Boolean) {
+        val asked = if (disguised) Face.CALCULATOR else Face.WALLET
+        finishAndRemoveTask()
+        val face = try {
+            disable(asked.other)
+            asked
+        } catch (_: RuntimeException) {
+            try {
+                disable(asked)
+                asked.other
+            } catch (_: RuntimeException) {
+                // Both entries stay; the new start mends them, keeping
+                // the entry it comes through.
+                asked
+            }
+        }
+        swapTo = null
+        if (face != asked) wear(face)
+        startActivity(
+            Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(alias(face))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
+        )
+        // No transition: the app only changes faces.
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     // Disguised, the task switcher keeps no picture of the app at all
@@ -1014,6 +1233,15 @@ class MainActivity : FlutterFragmentActivity() {
         const val BIOMETRICS_CHANNEL = "gerfaut/biometrics"
         const val SCREEN_CHANNEL = "gerfaut/screen"
         const val DISGUISE_MARKER = "disguised"
+
+        // The last bucket Android put the app in while away (BackgroundHold).
+        const val HOLD_PREFS = "gerfaut_background_hold"
+        const val HOLD_AWAY = "away_bucket"
+
+        // The face a swap under way is heading for, between setDisguised()
+        // and reopen(). Kept by the process, not the activity: one rebuilt
+        // between the two halves must not take the swap for one cut short.
+        private var swapTo: Face? = null
 
         // As on the desktop app: a minute on the clipboard, then gone.
         const val SENSITIVE_CLEAR_MS = 60_000L

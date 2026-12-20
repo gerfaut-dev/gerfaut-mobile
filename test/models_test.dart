@@ -332,8 +332,10 @@ void main() {
           },
         ],
         'refresh_secs': 60,
+        'keep_secs': 21600,
       });
       expect(table.refresh, const Duration(seconds: 60));
+      expect(table.keep, const Duration(hours: 6));
       expect(table.currencies.map((entry) => entry.currency.code), [
         'EUR',
         'NGN',
@@ -374,6 +376,24 @@ void main() {
       expect(
         jsonEncode(config.toJson()),
         '{"type":"public_esplora","server":"blockstream.info"}',
+      );
+    });
+
+    test('the rotation through Tor is read and written back', () {
+      final config = BackendConfig.fromJson({
+        'type': 'public_esplora',
+        'tor': true,
+      });
+      expect((config as PublicEsplora).tor, isTrue);
+      expect(config.server, isNull);
+      expect(
+        jsonEncode(config.toJson()),
+        '{"type":"public_esplora","tor":true}',
+      );
+      // Off is the absence of the key, as a vault from before carries it.
+      expect(
+        jsonEncode(const PublicEsplora().toJson()),
+        '{"type":"public_esplora"}',
       );
     });
 
@@ -712,17 +732,29 @@ void main() {
         'wallets': [],
         'has_settings': true,
         'backends': [
-          {'network': 'mainnet', 'backend': 'electrum.example:50002'},
-          {'network': 'signet', 'backend': 'mempool.example'},
+          {
+            'network': 'mainnet',
+            'backend': 'electrum.example:50002',
+            'cleartext': false,
+          },
+          {
+            'network': 'signet',
+            'backend': 'mempool.example',
+            'cleartext': true,
+          },
         ],
         'electrum_hosts': ['electrum.example:50002'],
+        'gap_limit': 30,
       });
       expect(preview.hasSettings, isTrue);
       expect(preview.backends.length, 2);
       expect(preview.backends.first.network, Network.mainnet);
       expect(preview.backends.first.backend, 'electrum.example:50002');
+      expect(preview.backends.first.cleartext, isFalse);
       expect(preview.backends.last.network, Network.signet);
+      expect(preview.backends.last.cleartext, isTrue);
       expect(preview.electrumHosts, ['electrum.example:50002']);
+      expect(preview.gapLimit, 30);
     });
 
     test('a backup without settings carries neither list', () {
@@ -733,6 +765,7 @@ void main() {
       });
       expect(preview.backends, isEmpty);
       expect(preview.electrumHosts, isEmpty);
+      expect(preview.gapLimit, isNull);
     });
   });
 

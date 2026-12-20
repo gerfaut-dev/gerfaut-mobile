@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -11,6 +12,7 @@ import '../src/documents.dart';
 import '../src/format.dart';
 import '../src/lock.dart';
 import '../src/models.dart';
+import '../src/sentence.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_bar.dart';
@@ -146,7 +148,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         cameUp: (error) => error is FileReadException,
       );
     } on FileReadException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = sentence(error.message));
       return;
     } catch (_) {
       // No picker came up.
@@ -199,7 +201,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
     'wrong_key' => wrongPasswordMessage,
     'unreadable_backup' => notABackupMessage,
     'newer_format' => newerBackupMessage,
-    _ => materialRefusal(error, backup: true),
+    _ => materialRefusal(error, privateKey: privateKeyInABackup),
   };
 
   Future<void> _open() async {
@@ -238,7 +240,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       _restoring = true;
       _error = null;
     });
-    final messenger = ScaffoldMessenger.of(context);
+    final toast = Toast.of(context);
     final navigator = Navigator.of(context);
     // Held before the first await: `ref` belongs to this widget and
     // throws once it is gone, but the container it points at does not.
@@ -272,12 +274,12 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       unawaited(
         container
             .read(syncProvider.notifier)
-            .syncAll(active)
+            .syncRestored(active)
             .catchError((_) => null),
       );
       if (!mounted) return;
       navigator.pop();
-      messenger.showSnackBar(Toast(_restoredMessage(report)));
+      toast.show(_restoredMessage(report));
     } on BridgeException catch (error) {
       if (mounted) setState(() => _error = _restoreMessageOf(error));
     } finally {
@@ -472,11 +474,13 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             onChanged: (value) => setState(() => _applySettings = value),
           ),
           if (preview.backends.isNotEmpty ||
-              preview.electrumHosts.isNotEmpty) ...[
+              preview.electrumHosts.isNotEmpty ||
+              preview.gapLimit != null) ...[
             const SizedBox(height: GerfautSpacing.sm),
             _SettingsPanel(
               backends: preview.backends,
               hosts: preview.electrumHosts,
+              gapLimit: preview.gapLimit,
             ),
           ],
         ],
@@ -547,7 +551,11 @@ class _ReadPanel extends StatelessWidget {
 /// from a file sight unseen. A backup that carries no settings shows
 /// nothing here at all.
 class _SettingsPanel extends StatelessWidget {
-  const _SettingsPanel({required this.backends, required this.hosts});
+  const _SettingsPanel({
+    required this.backends,
+    required this.hosts,
+    required this.gapLimit,
+  });
 
   /// One node per network the backup names.
   final List<BackupBackend> backends;
@@ -555,10 +563,15 @@ class _SettingsPanel extends StatelessWidget {
   /// `host:port` of every Electrum certificate it would pin.
   final List<String> hosts;
 
+  /// The gap limit it would set, if it carries one.
+  final int? gapLimit;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final value = tokens.data;
+    final muted = tokens.bodySmall.copyWith(color: tokens.textMuted);
+    final inTheClear = backends.any((backend) => backend.cleartext);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(GerfautSpacing.sm + GerfautSpacing.xs),
@@ -591,9 +604,14 @@ class _SettingsPanel extends StatelessWidget {
                       // is accepted, and a name ending in an ellipsis
                       // is a name whose end nobody checked.
                       Expanded(
-                        child: Text(
-                          backend.backend,
-                          style: value,
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: backend.backend, style: value),
+                              if (backend.cleartext)
+                                TextSpan(text: ' · in the clear', style: muted),
+                            ],
+                          ),
                           textAlign: TextAlign.end,
                         ),
                       ),
@@ -602,14 +620,35 @@ class _SettingsPanel extends StatelessWidget {
                 ),
               ),
           ],
-          if (hosts.isNotEmpty) ...[
+          if (gapLimit case final gapLimit?) ...[
             if (backends.isNotEmpty) const SizedBox(height: GerfautSpacing.sm),
+            MergeSemantics(
+              child: Row(
+                children: [
+                  Expanded(child: Text('Gap limit', style: muted)),
+                  Text('$gapLimit', style: tokens.bodySmall),
+                ],
+              ),
+            ),
+          ],
+          if (hosts.isNotEmpty) ...[
+            if (backends.isNotEmpty || gapLimit != null)
+              const SizedBox(height: GerfautSpacing.sm),
             FieldLabel('Pinned certificates', tokens: tokens),
             for (final host in hosts)
               Padding(
                 padding: const EdgeInsets.only(top: GerfautSpacing.xs),
                 child: Text(host, style: value),
               ),
+          ],
+          if (inTheClear) ...[
+            const SizedBox(height: GerfautSpacing.sm),
+            Text(
+              'A server in the clear is reached without TLS: anything on the '
+              'path between this phone and it reads the addresses being '
+              'watched.',
+              style: muted,
+            ),
           ],
         ],
       ),
@@ -680,7 +719,11 @@ class _WalletRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(GerfautRadius.sm),
                 ),
                 onChanged: enabled
-                    ? (value) => onChanged!(value ?? false)
+                    ? (value) {
+                        // The click of a box ticked or cleared.
+                        HapticFeedback.selectionClick();
+                        onChanged!(value ?? false);
+                      }
                     : null,
               ),
               const SizedBox(width: GerfautSpacing.xs),

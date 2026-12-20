@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/tokens.dart';
 import 'focus_ring.dart';
 import 'tap_target.dart';
+import 'motion.dart';
 
 // Every labelled button is filled: a word alone, with no fill and no
 // edge, does not read as something to press. A button switched off
@@ -83,6 +84,7 @@ class SecondaryButton extends StatelessWidget {
     this.icon,
     this.expand = false,
     this.busy = false,
+    this.focusNode,
   });
 
   final String label;
@@ -92,6 +94,9 @@ class SecondaryButton extends StatelessWidget {
 
   /// As [PrimaryButton.busy].
   final bool busy;
+
+  /// For a screen that hands the keyboard's focus on to it.
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +120,7 @@ class SecondaryButton extends StatelessWidget {
             ),
       ink: tokens.text,
       edge: onTint ? tokens.border : null,
+      focusNode: focusNode,
     );
   }
 }
@@ -295,6 +301,7 @@ class _FilledAction extends StatefulWidget {
     required this.pressedFill,
     required this.ink,
     this.edge,
+    this.focusNode,
   });
 
   final String label;
@@ -308,59 +315,22 @@ class _FilledAction extends StatefulWidget {
 
   /// A hairline around the fill, for the secondary on a tint.
   final Color? edge;
+  final FocusNode? focusNode;
 
   @override
   State<_FilledAction> createState() => _FilledActionState();
 }
 
-class _FilledActionState extends State<_FilledAction>
-    with SingleTickerProviderStateMixin {
+class _FilledActionState extends State<_FilledAction> {
   /// A finger is down on it: the button gives a little.
   bool _pressed = false;
 
   /// Focused from a keyboard: the ring shows.
   bool _focused = false;
 
-  /// One turn of the spinner a second, while busy.
-  late final AnimationController _spin = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 1),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _turn();
-  }
-
-  @override
-  void didUpdateWidget(_FilledAction old) {
-    super.didUpdateWidget(old);
-    if (old.busy != widget.busy) _turn();
-  }
-
-  @override
-  void dispose() {
-    _spin.dispose();
-    super.dispose();
-  }
-
-  /// The spinner turns while busy, unless the phone asks for less
-  /// motion: then it stands still and the label carries the state.
-  void _turn() {
-    if (widget.busy && !MediaQuery.disableAnimationsOf(context)) {
-      if (!_spin.isAnimating) _spin.repeat();
-    } else {
-      _spin
-        ..stop()
-        ..value = 0;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    final still = MediaQuery.disableAnimationsOf(context);
     final busy = widget.busy;
     final off = widget.onPressed == null && !busy;
     final radius = BorderRadius.circular(GerfautRadius.md);
@@ -396,15 +366,6 @@ class _FilledActionState extends State<_FilledAction>
           ),
         );
 
-    final Widget? leading = busy
-        ? RotationTransition(
-            turns: _spin,
-            child: const Icon(LucideIcons.loaderCircle, size: _glyph),
-          )
-        : widget.icon == null
-        ? null
-        : Icon(widget.icon, size: _glyph);
-
     final live = !busy && widget.onPressed != null;
     void press(bool down) {
       if (_pressed != down) setState(() => _pressed = down);
@@ -427,16 +388,23 @@ class _FilledActionState extends State<_FilledAction>
         onPointerUp: (_) => press(false),
         onPointerCancel: (_) => press(false),
         child: AnimatedScale(
-          scale: _pressed && live && !still ? 0.96 : 1,
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut,
+          // The press moves nothing around the button, so it stays
+          // with animations reduced.
+          scale: _pressed && live ? GerfautMotion.press : 1,
+          duration: GerfautMotion.fast,
+          curve: GerfautMotion.ease,
           child: FilledButton(
             style: style,
+            focusNode: widget.focusNode,
             onFocusChange: (focused) {
               if (_focused != focused) setState(() => _focused = focused);
             },
             onPressed: live ? widget.onPressed : null,
-            child: _Content(label: widget.label, leading: leading),
+            child: _FilledContent(
+              label: widget.label,
+              icon: widget.icon,
+              busy: busy,
+            ),
           ),
         ),
       ),
@@ -448,6 +416,93 @@ class _FilledActionState extends State<_FilledAction>
         width: widget.expand ? double.infinity : null,
         child: button,
       ),
+    );
+  }
+}
+
+/// What a filled button shows: its glyph, or the spinner while busy,
+/// then its label. When its state changes ("Add wallet", then "Adding…";
+/// a busy label that moves on; a glyph that changes), the old fades into
+/// the new in place, and the button keeps the room of the widest label
+/// it showed, during the fade and after it, so neither it nor what
+/// stands beside it moves.
+///
+/// A label that changes at rest is a value ("Restore 3 wallets"): it is
+/// replaced in the same frame, as an amount is, and the button takes its
+/// width.
+class _FilledContent extends StatefulWidget {
+  const _FilledContent({
+    required this.label,
+    required this.icon,
+    required this.busy,
+  });
+
+  final String label;
+  final IconData? icon;
+  final bool busy;
+
+  @override
+  State<_FilledContent> createState() => _FilledContentState();
+}
+
+class _FilledContentState extends State<_FilledContent> {
+  /// Counts the changes of state, which fade.
+  int _change = 0;
+
+  /// The labels shown since the last change at rest, each with whether a
+  /// glyph stood before it: held unseen for their width.
+  final List<(String, bool)> _held = [];
+
+  @override
+  void didUpdateWidget(_FilledContent old) {
+    super.didUpdateWidget(old);
+    final was = (old.label, old.busy || old.icon != null);
+    final now = (widget.label, widget.busy || widget.icon != null);
+    if (old.label == widget.label &&
+        old.busy == widget.busy &&
+        old.icon == widget.icon) {
+      return;
+    }
+    if (old.busy || widget.busy || old.icon != widget.icon) {
+      _change++;
+      if (!_held.contains(was)) _held.add(was);
+    } else {
+      _held.clear();
+    }
+    _held.remove(now);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = widget.icon;
+    return Stack(
+      alignment: Alignment.center,
+      fit: StackFit.passthrough,
+      children: [
+        FadeInPlace(
+          state: _change,
+          alignment: Alignment.center,
+          child: _Content(
+            label: widget.label,
+            leading: widget.busy
+                // Still with animations reduced: the label carries the
+                // state.
+                ? const TurningIcon(turning: true, size: _glyph)
+                : (icon == null ? null : Icon(icon, size: _glyph)),
+          ),
+        ),
+        for (final (label, glyph) in _held)
+          HeldPlace(
+            // On one line, as the label it stands beside: wrapped, it
+            // would hold a height the button does not have.
+            child: glyph
+                ? _Content(
+                    label: label,
+                    leading: const SizedBox.square(dimension: _glyph),
+                  )
+                : Text(label, maxLines: 1, softWrap: false),
+          ),
+      ],
     );
   }
 }

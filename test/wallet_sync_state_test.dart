@@ -165,7 +165,7 @@ void main() {
         jsonDecode(coreCaseJson('WalletSync', 'failed'))
             as Map<String, dynamic>,
       )!;
-      final state = failed.state as CoreSyncFailed;
+      expect(failed.state, isA<CoreSyncFailed>());
       final bridge = _returning(wallets: [makeMeta(id: failed.walletId)])
         ..syncStates = [failed];
       await tester.pumpWidget(_app(bridge));
@@ -178,7 +178,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Sync failed'), findsOneWidget);
-      expect(find.text(state.message), findsOneWidget);
+      expect(
+        find.text('Sync failed via electrum.example.org: connection refused.'),
+        findsOneWidget,
+      );
       expect(find.text('Sync failed: nothing fetched yet.'), findsOneWidget);
     });
 
@@ -288,7 +291,7 @@ void main() {
         final sync = container.read(syncProvider.notifier);
         await expectLater(sync.syncWallet('w1'), throwsA(anything));
         expect(container.read(syncErrorsProvider), {
-          'w1': 'connection refused',
+          'w1': 'Connection refused.',
         });
 
         bridge
@@ -298,7 +301,7 @@ void main() {
         await pumpEventQueue();
         expect(container.read(syncProvider).isSyncing('w1'), isTrue);
         expect(container.read(syncErrorsProvider), {
-          'w1': 'connection refused',
+          'w1': 'Connection refused.',
         });
 
         bridge.syncGate!.complete();
@@ -348,10 +351,10 @@ void main() {
     // Late, from another channel: the sync that runs is not over.
     syncs = nextSyncs(syncs, const LiveSyncHeard('w1', null));
     expect(syncs.of('w1'), isA<WalletSyncing>());
-    expect(syncs.failureOf('w1'), 'timed out');
+    expect(syncs.failureOf('w1'), 'Timed out.');
     syncs = nextSyncs(syncs, const CoreSyncSettled('w1', null));
     syncs = nextSyncs(syncs, const LiveSyncHeard('w1', 'refused'));
-    expect(syncs.failureOf('w1'), 'refused');
+    expect(syncs.failureOf('w1'), 'Refused.');
   });
 
   test('a first sync is a sync of a wallet none has answered for', () {
@@ -381,7 +384,7 @@ void main() {
 
     // A failed first sync left alone says its zero, with the failure.
     final failed = nextSyncs(idle, const CoreSyncSettled('w1', 'timed out'));
-    expect(failed.failureOf('w1'), 'timed out');
+    expect(failed.failureOf('w1'), 'Timed out.');
     expect(failed.isFirstSync(fresh), isFalse);
     // Read again for another reason, a rename say, it still says it.
     expect(failed.isFirstSync(fresh, refreshing: true), isFalse);
@@ -391,6 +394,6 @@ void main() {
       const SyncStarted('w1', 2),
     );
     expect(retried.isFirstSync(fresh), isTrue);
-    expect(retried.failureOf('w1'), 'timed out');
+    expect(retried.failureOf('w1'), 'Timed out.');
   });
 }

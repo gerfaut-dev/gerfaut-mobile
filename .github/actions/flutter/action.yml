@@ -1,0 +1,70 @@
+name: Flutter
+description: >-
+  The Flutter the release builds with, cloned at the commit
+  reproducible/Dockerfile names and checked against it, then cached with
+  the pub packages of this pubspec.lock.
+
+# In place of a third-party setup action: the repository requires every
+# action to name a commit, and that includes the actions a composite
+# action calls in turn, which only their owner can pin.
+
+runs:
+  using: composite
+  steps:
+    - name: Read the Flutter of the release
+      id: pin
+      shell: bash
+      run: |
+        root="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        version="$(sed -n 's/^ARG FLUTTER_VERSION=//p' "$root/reproducible/Dockerfile")"
+        commit="$(sed -n 's/^ARG FLUTTER_COMMIT=//p' "$root/reproducible/Dockerfile")"
+        if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "reproducible/Dockerfile names no Flutter version and commit" >&2
+          exit 1
+        fi
+        {
+          echo "version=$version"
+          echo "commit=$commit"
+          echo "dir=$RUNNER_TOOL_CACHE/flutter/$commit"
+          echo "pub=$HOME/.pub-cache"
+          echo "lock=$(shasum -a 256 < "$root/pubspec.lock" | cut -d' ' -f1)"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Cache Flutter
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pin.outputs.dir }}
+        key: flutter-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.commit }}
+
+    - name: Cache the pub packages
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pin.outputs.pub }}
+        key: pub-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.commit }}-${{ steps.pin.outputs.lock }}
+
+    # A cached tree is checked like a fresh clone: the key says which
+    # commit it should be, not which one it is.
+    - name: Install Flutter
+      shell: bash
+      env:
+        VERSION: ${{ steps.pin.outputs.version }}
+        COMMIT: ${{ steps.pin.outputs.commit }}
+        FLUTTER_DIR: ${{ steps.pin.outputs.dir }}
+        PUB: ${{ steps.pin.outputs.pub }}
+      run: |
+        if [ ! -d "$FLUTTER_DIR/.git" ]; then
+          git clone --depth 1 --branch "$VERSION" https://github.com/flutter/flutter.git "$FLUTTER_DIR"
+        fi
+        test "$(git -C "$FLUTTER_DIR" rev-parse HEAD)" = "$COMMIT"
+        {
+          echo "FLUTTER_ROOT=$FLUTTER_DIR"
+          echo "PUB_CACHE=$PUB"
+        } >> "$GITHUB_ENV"
+        {
+          echo "$FLUTTER_DIR/bin"
+          echo "$FLUTTER_DIR/bin/cache/dart-sdk/bin"
+          echo "$PUB/bin"
+        } >> "$GITHUB_PATH"
+        export PUB_CACHE="$PUB"
+        "$FLUTTER_DIR/bin/flutter" config --no-analytics > /dev/null
+        "$FLUTTER_DIR/bin/flutter" --version

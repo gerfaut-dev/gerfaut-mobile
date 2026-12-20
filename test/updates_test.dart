@@ -19,11 +19,11 @@ import 'package:gerfaut/widgets/tap_target.dart';
 import 'package:gerfaut/widgets/status_pill.dart';
 import 'package:gerfaut/widgets/update_notice.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+import 'package:gerfaut/widgets/setting_switch.dart';
 
 import 'fakes.dart';
 
-const String _releases =
-    'https://github.com/gerfaut-wallet/gerfaut-mobile/releases/latest';
+const String _releases = 'https://gerfaut-wallet.com/download#android';
 
 /// A vault with one wallet, whose core already knows of [known], a
 /// newer release, and finds [finds] when a session asks.
@@ -211,7 +211,7 @@ void main() {
       expect(bridge.updates.checks, 0);
     });
 
-    testWidgets('the button opens the release page and nothing else', (
+    testWidgets('the button opens the download page and nothing else', (
       tester,
     ) async {
       final launcher = FakeUrlLauncher();
@@ -254,7 +254,7 @@ void main() {
       // One node each: the name, the hint and the tap together.
       for (final (label, hint) in [
         ('Later', 'Hides this notice until the next release'),
-        ('View release', 'Opens the release page in your browser'),
+        ('View release', 'Opens the download page in your browser'),
       ]) {
         final node = tester.getSemantics(
           find
@@ -369,28 +369,38 @@ void main() {
       // Two sentences, the most a setting's line may take.
       expect(
         find.text(
-          'Asks GitHub for the latest release at most once a day while '
-          'Gerfaut is unlocked, and downloads nothing. With a .onion node '
-          'it goes through Tor or not at all, and never while the app is '
-          'disguised.',
+          'Asks gerfaut-wallet.com for the latest version at most once '
+          'a day while Gerfaut is unlocked, and downloads nothing. '
+          'With a server reached through Tor it goes through Tor or not '
+          'at all, and '
+          'never while the app is disguised.',
         ),
         findsOne,
       );
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(
+        tester.widget<GerfautSwitch>(find.byType(GerfautSwitch)).value,
+        isTrue,
+      );
 
-      await tester.tap(find.byType(Switch));
+      await tester.tap(find.byType(GerfautSwitch));
       await tester.pumpAndSettle();
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(
+        tester.widget<GerfautSwitch>(find.byType(GerfautSwitch)).value,
+        isFalse,
+      );
       expect(bridge.updates.automatic, isFalse);
     });
 
     testWidgets('reads the setting from the core', (tester) async {
       final bridge = _bridge()..updates.automatic = false;
       await open(tester, bridge);
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(
+        tester.widget<GerfautSwitch>(find.byType(GerfautSwitch)).value,
+        isFalse,
+      );
     });
 
-    testWidgets('its own button opens the release page and nothing else', (
+    testWidgets('its own button opens the download page and nothing else', (
       tester,
     ) async {
       final launcher = FakeUrlLauncher();
@@ -401,6 +411,8 @@ void main() {
       await tester.tap(find.text('Check for updates'));
       await tester.pumpAndSettle();
       expect(bridge.updates.checks, 1);
+      expect(find.text('Gerfaut 0.2.0 is available.'), findsOneWidget);
+      expect(find.text('You are up to date.'), findsNothing);
       await tester.tap(find.text('Get 0.2.0'));
       await tester.pumpAndSettle();
       expect(launcher.launched, [_releases]);
@@ -438,9 +450,7 @@ void main() {
 
       await tester.tap(find.text('Report a problem'));
       await tester.pumpAndSettle();
-      expect(launcher.launched, [
-        'https://github.com/gerfaut-wallet/gerfaut-mobile/issues',
-      ]);
+      expect(launcher.launched, ['https://gerfaut-wallet.com/issues/android']);
     });
 
     testWidgets('opens the privacy policy on the site', (tester) async {
@@ -462,7 +472,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(bridge.updates.checks, 0);
       expect(find.textContaining('Tor could not be reached'), findsOne);
-      expect(find.textContaining('Could not reach the release'), findsNothing);
+      expect(find.textContaining('Could not check for updates'), findsNothing);
 
       // A check that goes out takes the line away.
       bridge.updates
@@ -493,7 +503,7 @@ void main() {
       await tester.tap(find.text('Check for updates'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Could not reach the release page. Try again later.'),
+        find.text('Could not check for updates. Try again later.'),
         findsOneWidget,
       );
     });
