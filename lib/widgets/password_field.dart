@@ -61,8 +61,10 @@ class _PasswordFieldState extends State<PasswordField> {
         ),
         const SizedBox(height: GerfautSpacing.sm),
         // Named on the field itself rather than merged with the caption:
-        // the eye inside it stays a button of its own.
+        // the eye inside it stays a button of its own. And a node apart from
+        // the text around it, which would join its name.
         Semantics(
+          container: true,
           label: widget.label,
           child: TextField(
             controller: widget.controller,

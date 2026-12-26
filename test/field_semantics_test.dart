@@ -4,6 +4,7 @@ import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/settings/fields.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/password_field.dart';
+import 'package:gerfaut/widgets/paste_card.dart';
 
 Widget host(Widget child) {
   return MaterialApp(
@@ -77,4 +78,61 @@ void main() {
     expect(field.label, startsWith('Host'));
     handle.dispose();
   });
+
+  final named = <String, Widget Function(TextEditingController)>{
+    'an identifier': (controller) => MonoField(
+      label: 'Name',
+      controller: controller,
+      hint: 'node.example.org',
+      onChanged: () {},
+      tokens: GerfautTokens.light,
+    ),
+    'a count': (controller) => CountField(
+      label: 'Name',
+      controller: controller,
+      hint: '1-730',
+      tokens: GerfautTokens.light,
+    ),
+    'a secret': (controller) =>
+        PasswordField(label: 'Name', controller: controller),
+    'a paste': (controller) => PasteCard(
+      label: 'Name',
+      example: 'wpkh(…)',
+      controller: controller,
+      onChanged: (_) {},
+      filesHint: 'A text file.',
+      onImport: () {},
+      onScan: () {},
+    ),
+  };
+  for (final MapEntry(key: what, value: field) in named.entries) {
+    testWidgets('the field of $what is read apart from the text around it', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final controller = TextEditingController(text: '30');
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        host(
+          // One node for all it holds, as a card is.
+          Semantics(
+            container: true,
+            child: Column(
+              children: [
+                const Text('Before'),
+                field(controller),
+                const Text('After'),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.getSemantics(find.byType(TextField)).label, 'Name');
+      // What stands around it is still read, on its own.
+      expect(find.bySemanticsLabel(RegExp('Before')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('After')), findsOneWidget);
+      handle.dispose();
+    });
+  }
 }
