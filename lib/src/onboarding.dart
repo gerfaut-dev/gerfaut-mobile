@@ -21,9 +21,6 @@ class OnboardingNotifier extends VaultPrefNotifier<bool> {
     if (state) return;
     unawaited(persist(true));
   }
-
-  /// Shows it again, from the settings.
-  void replay() => state = false;
 }
 
 /// The welcome tour has been seen, persisted as "onboarding.seen".

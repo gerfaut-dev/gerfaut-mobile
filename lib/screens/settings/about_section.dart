@@ -5,7 +5,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../src/bridge.dart';
 import '../../src/models.dart';
-import '../../src/onboarding.dart';
 import '../../src/updates.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
@@ -146,14 +145,9 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
             PrimaryButton(
               label: 'Show the welcome tour',
               icon: LucideIcons.compass,
-              onPressed: () {
-                ref.read(onboardingSeenProvider.notifier).replay();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const WelcomeScreen(),
-                  ),
-                );
-              },
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
+              ),
             ),
             SecondaryButton(
               label: 'Privacy policy',

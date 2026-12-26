@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
+import 'package:gerfaut/screens/home.dart';
 import 'package:gerfaut/screens/lock_screen.dart';
 import 'package:gerfaut/screens/settings.dart';
 import 'package:gerfaut/screens/settings/security_section.dart';
@@ -1227,6 +1228,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(WelcomeScreen), findsNothing);
       expect(find.text('Show the welcome tour'), findsOneWidget);
+    });
+
+    testWidgets('played again and left by the system back, it stays closed', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge(
+        settings: const Settings(
+          preferences: kPreferences,
+          activeNetwork: Network.mainnet,
+          backends: {},
+          appPrefs: {'onboarding.seen': '1'},
+        ),
+      );
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      final home = find.byType(HomeScreen);
+      expect(home, findsOneWidget);
+      Navigator.of(tester.element(home)).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const SettingsScreen(section: SettingsSection.about),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show the welcome tour'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+
+      // Off the tour, then off the settings.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Show the welcome tour'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(WelcomeScreen), findsNothing);
+      expect(find.byType(HomeScreen), findsOneWidget);
     });
   });
 
