@@ -127,7 +127,7 @@ void main() {
       await tester.pumpWidget(screen(bridge, const BackupExportScreen()));
       await tester.pumpAndSettle();
 
-      await typePasswords(tester, 'correct horse', 'correct hors');
+      await typePasswords(tester, 'correct horse', 'correct house');
       await tester.tap(find.text('Create backup'));
       await tester.pumpAndSettle();
 
