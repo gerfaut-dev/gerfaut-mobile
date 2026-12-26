@@ -2055,6 +2055,7 @@ void main() {
     lock
       ..syncFromSettings(null)
       ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
+    lockOnEveryTrip(containerOf(tester));
 
     await tester.tap(find.text('Import a file'));
     await tester.pumpAndSettle();

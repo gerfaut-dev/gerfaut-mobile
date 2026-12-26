@@ -2047,6 +2047,7 @@ void main() {
     addTearDown(container.dispose);
     final lock = container.read(lockProvider.notifier)
       ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
+    lockOnEveryTrip(container);
     await lock.unlock('1234');
     expect(container.read(lockProvider).locked, isFalse);
 
