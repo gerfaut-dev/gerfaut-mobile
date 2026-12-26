@@ -175,6 +175,15 @@ void main() {
       app.read(notifyDetailsProvider.notifier).set(false);
       await app.read(syncAnnouncerProvider).timelocks();
       expect(bridge.timelockAsks.single.details, isFalse);
+      expect(bridge.timelockAsks.single.masked, isFalse);
+    });
+
+    test('tells the core when the amounts are hidden', () async {
+      final bridge = _vault();
+      final app = await _app(bridge, FakeNotifications());
+      app.read(maskedProvider.notifier).toggle();
+      await app.read(syncAnnouncerProvider).timelocks();
+      expect(bridge.timelockAsks.single.masked, isTrue);
     });
 
     // What cannot be posted is not asked for: the core would hold it as
