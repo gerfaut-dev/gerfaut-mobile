@@ -145,6 +145,9 @@ if [ "$write_verification" -eq 1 ]; then
     run_phase fetch -v "$(hostpath "$out"):/out"
 else
     run_phase fetch
+    # Again: the image and the downloads take long enough for a file to
+    # land there, and SHA256SUMS lists every APK the build finds.
+    require_empty "$out"
 fi
 run_phase build --network none -v "$(hostpath "$out"):/out"
 echo

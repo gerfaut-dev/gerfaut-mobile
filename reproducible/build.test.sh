@@ -97,7 +97,7 @@ def keeps_what_lands_during_the_downloads(b):
     late = b.work / "out/late"
     run = b.build("--out", "out", LANDS_DURING_FETCH=str(late))
     assert late.read_text() == "mine\n", "a file was removed"
-    assert run.returncode == 0 and (b.work / "out/artefact").exists(), run
+    assert run.returncode == 1 and "not empty" in run.stderr, run
 
 
 def fills_an_empty_folder(b):
