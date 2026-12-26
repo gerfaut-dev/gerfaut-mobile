@@ -45,6 +45,22 @@ void useTallSurface(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
+/// Presses Next address until the last one the screen offers. A frame for
+/// the press and one for the list it reads: the page settles once, at the
+/// end, not two hundred times.
+Future<void> skipToTheLast(WidgetTester tester) async {
+  for (var i = 0; i < maxReceivePeek; i++) {
+    tester
+        .widget<SecondaryButton>(
+          find.widgetWithText(SecondaryButton, 'Next address'),
+        )
+        .onPressed!();
+    await tester.pump();
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
+
 /// A wallet the chain was read for: what these tests say of an unused
 /// address is said of one of those.
 WalletMeta syncedMeta({
@@ -461,10 +477,7 @@ void main() {
       await tester.pumpWidget(receiveApp(bridge));
       await tester.pumpAndSettle();
 
-      for (var i = 0; i < maxReceivePeek; i++) {
-        await tester.tap(find.text('Next address'));
-        await tester.pumpAndSettle();
-      }
+      await skipToTheLast(tester);
       expect(find.text('UNUSED ADDRESS · INDEX 200'), findsOneWidget);
       expect(bridge.receiveLookaheads.every((n) => n <= 200), isTrue);
       final next = tester.widget<SecondaryButton>(
@@ -1695,10 +1708,7 @@ void main() {
       );
       await tester.pumpWidget(receiveApp(bridge));
       await tester.pumpAndSettle();
-      for (var i = 0; i < maxReceivePeek; i++) {
-        await tester.tap(find.text('Next address'));
-        await tester.pumpAndSettle();
-      }
+      await skipToTheLast(tester);
       expect(find.text('UNUSED ADDRESS · INDEX 200'), findsOneWidget);
       expect(newAddress, findsNothing);
     });
