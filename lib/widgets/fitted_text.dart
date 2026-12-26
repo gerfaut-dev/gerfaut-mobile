@@ -160,7 +160,12 @@ class GroupedAddress extends StatelessWidget {
       margin: glyph / 2,
       centered: centered,
       child: selectable
-          ? SelectableText.rich(text, style: style)
+          // A selectable text is a field to a screen reader: without a node
+          // of its own, it would take the text of the card for its name.
+          ? Semantics(
+              container: true,
+              child: SelectableText.rich(text, style: style),
+            )
           : Text.rich(text, style: style),
     );
   }
