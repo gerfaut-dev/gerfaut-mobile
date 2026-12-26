@@ -1783,6 +1783,7 @@ void main() {
       final lock = container.read(lockProvider.notifier)
         ..syncFromSettings(null)
         ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
+      lockOnEveryTrip(container);
 
       await tester.tap(find.text('Open Gerfaut’s app info'));
       await tester.pumpAndSettle();
