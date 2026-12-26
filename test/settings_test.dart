@@ -1630,25 +1630,23 @@ void main() {
         settingsApp(bridge, section: SettingsSection.network),
       );
       await tester.pumpAndSettle();
-
-      expect(
-        tester
-            .widget<GerfautSelect<String?>>(find.byType(GerfautSelect<String?>))
-            .value,
-        'blockstream.info',
+      GerfautSelect<String?> select() => tester.widget<GerfautSelect<String?>>(
+        find.byType(GerfautSelect<String?>),
       );
+      List<String> offered() => [
+        for (final group in select().groups)
+          for (final item in group.items) item.title,
+      ];
+
+      expect(select().value, 'blockstream.info');
+      expect(offered(), contains('electrum.diynodes.com:50022'));
 
       await tester.tap(find.text('Signet'));
       await tester.pumpAndSettle();
 
-      expect(
-        tester
-            .widget<GerfautSelect<String?>>(find.byType(GerfautSelect<String?>))
-            .value,
-        'mempool.emzy.de',
-      );
+      expect(select().value, 'mempool.emzy.de');
       // Signet has no electrum.diynodes.com: the list follows the network.
-      expect(find.text('electrum.diynodes.com:50022'), findsNothing);
+      expect(offered(), isNot(contains('electrum.diynodes.com:50022')));
     });
 
     testWidgets('a network without a public server says so', (tester) async {
@@ -3694,7 +3692,7 @@ void main() {
       // Typing drops the refusal: it no longer describes the field.
       await tester.enterText(find.byType(TextField).first, 'other.local');
       await tester.pumpAndSettle();
-      expect(find.text(reason), findsNothing);
+      expect(find.text(sentence(reason)), findsNothing);
     });
 
     testWidgets('a private key is refused in the words of this screen', (
