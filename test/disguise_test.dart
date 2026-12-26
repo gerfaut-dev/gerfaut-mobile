@@ -597,15 +597,33 @@ void main() {
           backends: const {},
           appPrefs: const {},
         ),
+      )..syncedIds.add('w1');
+      // A payment is there to be found, and told: only the disguise
+      // keeps it quiet.
+      bridge.onSyncAll = (_) => SyncAllReport(
+        reports: [
+          SyncReport(
+            walletId: 'w1',
+            newTxCount: 1,
+            newTxs: [NewTx(txid: 'a', netSats: 1000, confirmed: true)],
+            balance: makeBalance(1000),
+            tipHeight: 1,
+            tookMs: 1,
+            backend: 'x',
+          ),
+        ],
+        failures: const [],
       );
-      final ran = await runBackgroundCheck(
+      Future<bool> check({required bool disguised}) => runBackgroundCheck(
         bridge: bridge,
         service: service,
         bootstrap: () async {},
-        isDisguised: () async => true,
+        isDisguised: () async => disguised,
       );
-      expect(ran, isTrue);
+      expect(await check(disguised: true), isTrue);
       expect(service.posted, isEmpty);
+      expect(await check(disguised: false), isTrue);
+      expect(service.posted, isNotEmpty);
     });
   });
 }
