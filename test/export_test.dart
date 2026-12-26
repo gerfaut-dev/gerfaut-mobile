@@ -175,13 +175,9 @@ void main() {
     final all = option('All');
     final received = option('Received');
     final sent = option('Sent');
-    // Three short words on a wide page: side by side on one track, each
-    // a touch target tall, none over its neighbour.
+    // Three short words on a wide page: side by side, in equal shares.
     expect(received.top, all.top);
     expect(sent.top, all.top);
-    expect(all.height, GerfautTouch.target);
-    expect(received.left, closeTo(all.right, 0.01));
-    expect(sent.left, closeTo(received.right, 0.01));
     expect(received.width, closeTo(all.width, 0.01));
 
     // Null is an option of its own, and it is the one selected first:

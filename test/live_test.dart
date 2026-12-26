@@ -1539,7 +1539,7 @@ void main() {
         batteryExempt: true,
       );
       await _open(tester, _settings(bridge, platform: platform));
-      expect(find.textContaining('for the next sync'), findsNothing);
+      expect(find.textContaining('at the next sync'), findsNothing);
     });
   });
 

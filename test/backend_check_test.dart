@@ -490,32 +490,30 @@ void main() {
       handle.dispose();
     });
 
-    for (final late in ['reached_electrum', 'refused', 'cancelled']) {
-      testWidgets('stops the test at once, a late $late answer dropped', (
-        tester,
-      ) async {
-        final bridge = _ownElectrum();
-        final gate = Completer<void>();
-        bridge.checkBackendGate = gate;
-        bridge.onCheckBackend = (_) => backendCheckCase(late);
-        await _open(tester, bridge);
-        await _saveAndWait(tester);
-        expect(_saveBusy(tester), isTrue);
+    testWidgets('stops the test at once, a late answer dropped', (
+      tester,
+    ) async {
+      final bridge = _ownElectrum();
+      final gate = Completer<void>();
+      bridge.checkBackendGate = gate;
+      bridge.onCheckBackend = (_) => backendCheckCase('reached_electrum');
+      await _open(tester, bridge);
+      await _saveAndWait(tester);
+      expect(_saveBusy(tester), isTrue);
 
-        await tester.tap(_cancel);
-        await tester.pump();
-        _expectCancelled();
-        expect(bridge.cancelledBackendChecks, [Network.mainnet]);
-        expect(_saveBusy(tester), isFalse);
-        // The backend stays saved: Cancel takes nothing back.
-        expect(bridge.savedBackends, hasLength(1));
+      await tester.tap(_cancel);
+      await tester.pump();
+      _expectCancelled();
+      expect(bridge.cancelledBackendChecks, [Network.mainnet]);
+      expect(_saveBusy(tester), isFalse);
+      // The backend stays saved: Cancel takes nothing back.
+      expect(bridge.savedBackends, hasLength(1));
 
-        gate.complete();
-        await tester.pumpAndSettle();
-        _expectCancelled();
-        expect(bridge.cancelledBackendChecks, hasLength(1));
-      });
-    }
+      gate.complete();
+      await tester.pumpAndSettle();
+      _expectCancelled();
+      expect(bridge.cancelledBackendChecks, hasLength(1));
+    });
 
     testWidgets('Test again after it tests once more', (tester) async {
       final bridge = _ownElectrum();

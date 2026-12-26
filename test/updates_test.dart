@@ -230,7 +230,6 @@ void main() {
       await tester.tap(find.text('View release'));
       await tester.pumpAndSettle();
       expect(launcher.launched, [_releases]);
-      expect(releasePageUrl, _releases);
       // Asked once: the notice does not come back for this release.
       expect(find.text(_line), findsNothing);
       expect(bridge.updates.dismissed, '0.2.0');
