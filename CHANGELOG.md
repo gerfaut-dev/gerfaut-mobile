@@ -78,6 +78,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When two wallets hold the same coin and only one of them has seen it spent in a block, the total no longer counts it.
 - A transaction replaced by one that pays a higher fee no longer counts in the total beside its replacement, when only one of your wallets has seen the replacement. A payment from one of your wallets to another counts for both as soon as one of them has seen it.
 - While Live has no server to follow your wallets on, such as when Tor is not ready, the background check syncs them, as it does with Live off.
+- An Electrum server saved with an IPv6 address no longer comes back in Settings › Network with its address cut in two, and an IPv6 address typed without brackets can be saved.
+- In the preview of a transaction, a long wallet name now ends with "…" inside its label instead of running off the screen.
+- Once you leave the welcome tour opened from Settings › About, it no longer opens again when you go back to the home screen.
+- In Settings › Network, what a save or a scan said about the server of one network no longer shows under the server of another. When a save is refused after you switched networks, a message names the network it was for.
 
 ### Security
 
