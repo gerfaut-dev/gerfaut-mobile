@@ -2171,6 +2171,40 @@ void main() {
     expect(errors['w2'], 'Sync failed via mempool.space: timed out.');
   });
 
+  /// The watch keeps a notification under the app's name, which would
+  /// tell what the calculator hides.
+  test('coming back disguised stops Live and starts it no more', () async {
+    final bridge = _bridge();
+    final platform = FakeLivePlatform(running: true, wanted: true);
+    final container = ProviderContainer(
+      retry: noRetry,
+      overrides: [
+        bridgeProvider.overrideWithValue(bridge),
+        livePlatformProvider.overrideWithValue(platform),
+        disguiseServiceProvider.overrideWithValue(
+          FakeDisguise(disguised: true),
+        ),
+        notificationServiceProvider.overrideWithValue(FakeNotifications()),
+        backgroundSchedulerProvider.overrideWithValue((seconds) async {}),
+      ],
+    );
+    addTearDown(container.dispose);
+    holdPreferences(container, const PreferencesChange(notifyNewTx: true));
+    container.read(backgroundCheckProvider.notifier).hydrate('live');
+    container.read(disguiseProvider);
+    await pumpEventQueue();
+    expect(container.read(disguiseProvider).disguised, isTrue);
+
+    await container.read(liveProvider.notifier).resume();
+
+    expect(platform.running, isFalse);
+    expect(platform.calls, isNot(contains('start')));
+    expect(
+      container.read(backgroundCheckProvider),
+      BackgroundCheck.quarterHour,
+    );
+  });
+
   group('notices the system no longer lets through', () {
     ProviderContainer withNotices(
       FakeBridge bridge,
