@@ -1275,6 +1275,92 @@ void main() {
     expect(find.text('Backend · Mainnet'), findsOneWidget);
   });
 
+  group('what a save said of one network', () {
+    Future<void> openOnElectrum(WidgetTester tester, FakeBridge bridge) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    FakeBridge onElectrum() => FakeBridge(
+      settings: const Settings(
+        preferences: kPreferences,
+        activeNetwork: Network.mainnet,
+        backends: {
+          Network.mainnet: CustomElectrum(url: 'ssl://node.example.org:50002'),
+        },
+        appPrefs: {},
+      ),
+    );
+
+    testWidgets('a refusal does not follow to another', (tester) async {
+      final bridge = onElectrum()
+        ..onSetBackend = (_, _) {
+          throw const BridgeException('server', 'not a host name');
+        };
+      await openOnElectrum(tester, bridge);
+      await tester.tap(find.text('Save backend'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not a host name.'), findsOneWidget);
+
+      await tester.tap(find.text('Signet'));
+      await tester.pumpAndSettle();
+      expect(find.text('Backend · Signet'), findsOneWidget);
+      expect(find.text('Not a host name.'), findsNothing);
+    });
+
+    testWidgets('a refusal that comes once on another names its own', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final bridge = onElectrum()
+        ..inspectGate = gate
+        ..onSetBackend = (_, _) {
+          throw const BridgeException('server', 'not a host name');
+        };
+      await openOnElectrum(tester, bridge);
+      await tester.tap(find.text('Save backend'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Signet'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Backend · Signet'), findsOneWidget);
+
+      gate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Not a host name.'), findsNothing);
+      expect(
+        find.text('Mainnet backend not saved. Not a host name.'),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
+    testWidgets('a server in the clear is not said of another', (tester) async {
+      final gate = Completer<void>();
+      final bridge = onElectrum()
+        ..inspectGate = gate
+        ..onInspectCertificate = (_) => const NotTlsCertificate();
+      await openOnElectrum(tester, bridge);
+      await tester.tap(find.text('Save backend'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Signet'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      gate.complete();
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(bridge.savedBackends[Network.mainnet], isNotNull);
+      expect(find.text('Backend · Signet'), findsOneWidget);
+      expect(find.textContaining('in the clear'), findsNothing);
+    });
+  });
+
   testWidgets('the network and backend cards read as one choice of many', (
     tester,
   ) async {

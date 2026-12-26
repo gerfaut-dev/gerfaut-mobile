@@ -183,9 +183,12 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
   void _seedBackendForm(Settings settings) {
     if (_seededFor == settings.activeNetwork) return;
     _seededFor = settings.activeNetwork;
-    // Another network, another backend: what the last save said about a
-    // certificate no longer applies.
+    // Another network, another backend: nothing the last save or the last
+    // scan said is about this one.
     _certificateNote = null;
+    _saveError = null;
+    _scanError = null;
+    _scannedOnion = false;
     final config = settings.backendFor(settings.activeNetwork);
     _backendKind = switch (config) {
       PublicEsplora() => _BackendKind.publicEsplora,
@@ -431,6 +434,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     _clearTest();
     setState(() {
       _scanError = null;
+      _saveError = null;
       _certificateNote = null;
       _scannedOnion = backend.onion;
       // Another server is not the user's node until they say so: left
@@ -503,7 +507,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     try {
       String? accepted;
       if (endpoint != null) {
-        final settled = await _settleCertificate(endpoint);
+        final settled = await _settleCertificate(network, endpoint);
         if (!settled.proceed) return;
         accepted = settled.fingerprint;
       }
@@ -521,7 +525,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
       container.invalidate(settingsProvider);
       // Saved, it is a stored server: its switch is no longer the form's
       // to set, as when the page reopens on it.
-      if (mounted && config is CustomElectrum) {
+      if (_showing(network) && config is CustomElectrum) {
         setState(_stopFollowingPort);
       }
       toast.show('Setting saved');
@@ -540,18 +544,26 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     } on BridgeException catch (error) {
       // Nothing was saved. A note about a certificate the check could
       // not look at says nothing next to an address that was refused.
-      if (mounted) {
+      final refusal = error.kind == 'private_material'
+          ? privateKeyNotAServer
+          : sentence(error.message);
+      if (_showing(network)) {
         setState(() {
           _certificateNote = null;
-          _saveError = error.kind == 'private_material'
-              ? privateKeyNotAServer
-              : sentence(error.message);
+          _saveError = refusal;
         });
+      } else if (mounted) {
+        toast.show('${network.label} backend not saved. $refusal');
       }
     } finally {
       if (mounted) setState(() => _saving = _BackendSave.idle);
     }
   }
+
+  /// Whether the form is still the one of [network]: a save under way
+  /// goes on when another network is picked, and what it finds is not
+  /// about the form that took its place.
+  bool _showing(Network network) => mounted && _seededFor == network;
 
   /// Whether the page was left while the server was checked. If the
   /// question is still on screen, its answer is waited for: a check
@@ -655,6 +667,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
   /// Stops only when they backed out or left: nothing is saved, and
   /// nothing is trusted.
   Future<({bool proceed, String? fingerprint})> _settleCertificate(
+    Network network,
     String url,
   ) async {
     const go = (proceed: true, fingerprint: null);
@@ -676,7 +689,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
       case TorCertificate():
         return go;
       case NotTlsCertificate():
-        _certificateNote = _inTheClearNote;
+        if (_showing(network)) _certificateNote = _inTheClearNote;
         return go;
       case UnreachableCertificate():
         // The test that follows the save says why it was not reached.
