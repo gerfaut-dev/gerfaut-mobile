@@ -93,6 +93,9 @@ class MonoField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      // A node of its own: in a card, it would take the text around it for
+      // its name.
+      container: true,
       label: label,
       child: _SettingField(
         controller: controller,
@@ -150,6 +153,9 @@ class CountField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      // A node of its own: in a card, it would take the text around it for
+      // its name.
+      container: true,
       label: label,
       child: _SettingField(
         controller: controller,

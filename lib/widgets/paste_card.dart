@@ -93,7 +93,9 @@ class _PasteCardState extends State<PasteCard> {
               child: FieldLabel(widget.label, tokens: tokens),
             ),
           ),
+          // Apart from the text around it, which would join its name.
           Semantics(
+            container: true,
             label: widget.label,
             child: TextField(
               controller: widget.controller,

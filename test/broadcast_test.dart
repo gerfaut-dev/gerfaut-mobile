@@ -1098,6 +1098,14 @@ void main() {
     // wallet's own keeps its short form.
     expect(find.text(payee), findsOneWidget);
     expect(find.text(change), findsNothing);
+
+    // Heard whole too, and alone: neither the amounts nor the change of
+    // the card come with it.
+    final handle = tester.ensureSemantics();
+    final heard = tester.getSemantics(find.text(payee));
+    expect(heard.value, payee);
+    expect(heard.label, isEmpty);
+    handle.dispose();
   });
 
   group('a send the screen did not wait for', () {
