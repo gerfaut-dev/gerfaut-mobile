@@ -32,7 +32,7 @@ import 'fakes.dart';
 import 'menu.dart';
 
 Widget app(
-  FakeBridge bridge, {
+  GerfautBridge bridge, {
   Future<void> Function()? bootstrap,
   Future<void> Function()? startOver,
   FakeDisguise? disguise,
@@ -489,21 +489,14 @@ void main() {
   });
 
   testWidgets('nothing asks the core before the vault is open', (tester) async {
-    final bridge = _ClosedUntilOpen();
+    final core = _NotOpenYet();
     await tester.pumpWidget(
-      app(
-        bridge,
-        bootstrap: () async {
-          await Future<void>.delayed(const Duration(milliseconds: 20));
-          bridge.open = true;
-        },
-      ),
+      app(core, bootstrap: () => Completer<void>().future),
     );
     await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('Opening the vault\u2026'), findsOneWidget);
-
-    await tester.pumpAndSettle();
-    expect(find.text('No wallets yet'), findsOneWidget);
+    expect(core.asked, isEmpty);
   });
 
   testWidgets('every wallet card carries the same generic icon', (
@@ -1553,8 +1546,6 @@ void main() {
   });
 }
 
-/// A bridge that refuses every call until the vault is open, the way the
-/// real one does before the Rust bridge has been initialized.
 /// A vault whose wallet list can be held back: while [gate] is set and
 /// pending, a re-read of the list waits on it, so the screen gets to
 /// build with the loading state in between.
@@ -1604,21 +1595,14 @@ class _ListFails extends FakeBridge {
   }
 }
 
-class _ClosedUntilOpen extends FakeBridge {
-  _ClosedUntilOpen()
-    : super(
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {},
-          appPrefs: {'onboarding.seen': '1'},
-        ),
-      );
-
-  bool open = false;
+/// A bridge that refuses every call, the way the real one does before
+/// the vault is open, and keeps the name of each.
+class _NotOpenYet implements GerfautBridge {
+  final asked = <Symbol>[];
 
   @override
-  Future<Settings> getSettings() => open
-      ? super.getSettings()
-      : Future.error(StateError('the core was called too early'));
+  dynamic noSuchMethod(Invocation invocation) {
+    asked.add(invocation.memberName);
+    throw StateError('the core was called too early');
+  }
 }
