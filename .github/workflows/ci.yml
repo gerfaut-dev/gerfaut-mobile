@@ -30,6 +30,15 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Gradle takes from its cache what it already compiled, such as the
+# plugins and Flutter's own build code, as long as nothing they are made
+# from has changed. And it asks up to eight times, over two minutes, for
+# a file Maven Central will not send: on its own it gives up after three
+# seconds, and Maven Central at times answers "too many requests" to the
+# address a runner shares with others.
+env:
+  GRADLE_OPTS: -Dorg.gradle.caching=true -Dorg.gradle.internal.repository.max.tentatives=8
+
 jobs:
   # Whether the jobs that compile have anything to check. On a pull
   # request whose files are all documentation, listed below, they are
@@ -126,11 +135,6 @@ jobs:
     timeout-minutes: 30
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    env:
-      # Gradle takes from its cache what it already compiled, such as the
-      # plugins and Flutter's own build code, as long as nothing they are
-      # made from has changed.
-      GRADLE_OPTS: -Dorg.gradle.caching=true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -190,6 +194,10 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     env:
       SYSTEM_IMAGE: system-images;android-36;google_apis;x86_64
+      # No debug information in the Rust core: the tests never read it, a
+      # panic names its file and line without it, and it more than doubles
+      # what the cache below has to carry.
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -230,6 +238,22 @@ jobs:
       - uses: ./gerfaut-mobile/.github/actions/flutter
       - run: flutter pub get
         working-directory: gerfaut-mobile
+
+      - name: Cache what Gradle downloads and compiles
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-integration-${{ runner.os }}-${{ hashFiles('gerfaut-mobile/reproducible/Dockerfile', 'gerfaut-mobile/pubspec.lock', 'gerfaut-mobile/android/**/*.gradle.kts', 'gerfaut-mobile/android/gradle.properties', 'gerfaut-mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-integration-${{ runner.os }}-
+
+      # Where cargokit builds the core for the APK. The action puts the
+      # version of every toolchain in its key, `stable`, which cargokit
+      # uses, included.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: gerfaut-mobile/rust -> ../build/rust_lib_gerfaut/build
 
       - name: Wait for the emulator
         timeout-minutes: 12

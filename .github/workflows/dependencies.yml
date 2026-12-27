@@ -127,6 +127,9 @@ jobs:
         working-directory: android
         env:
           GRADLE_LOCKS_DIR: ${{ runner.temp }}/gradle-locks
+          # Up to eight tries, over two minutes, for a file Maven Central
+          # will not send, as in ci.yml.
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=8
         run: |
           ./gradlew --quiet --init-script ../.github/gradle-locks.gradle :app:dependencies --configuration releaseRuntimeClasspath --write-locks > "$RUNNER_TEMP/gradle-report.txt"
           if grep -n 'FAILED' "$RUNNER_TEMP/gradle-report.txt"; then exit 1; fi
