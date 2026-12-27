@@ -112,7 +112,7 @@ function Assert-ReleaseCertificate([string]$Apk) {
     }
 }
 
-if ($Tag -notmatch '^v\d+\.\d+\.\d+$') { throw "not a release tag: $Tag" }
+if ($Tag -notmatch '^v\d+\.\d+\.\d+(-rc\.[1-9]\d*)?$') { throw "not a release tag: $Tag" }
 foreach ($tool in "gh", "git", "minisign") {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
         throw "$tool not found - install it first"
