@@ -25,7 +25,8 @@
 #
 # A whole build in the first phase costs a compilation, and spares a
 # list of what to fetch that would have to follow every change of
-# Flutter, Gradle and cargokit.
+# Flutter, Gradle and cargokit. Its Rust is compiled without optimising,
+# since nothing of it is kept.
 #
 # Run it through reproducible/build.sh rather than by hand.
 set -euo pipefail
@@ -79,6 +80,16 @@ export LC_ALL=C.UTF-8
 US=$'\x1f'
 export CARGO_INCREMENTAL=0
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${WORK}=/gerfaut${US}--remap-path-prefix=${CARGO_HOME}=/cargo${US}--remap-path-prefix=${RUSTUP_HOME}=/rustup"
+
+# The fetch phase compiles the Rust core only to go through every step of
+# a build: cargokit writes it under $WORK, which goes with the container,
+# and only /cache reaches the build phase. So no time is spent optimising
+# it. The build phase never sees these two and compiles it again with the
+# release profile as it stands.
+if [ "$PHASE" = fetch ]; then
+    export CARGO_PROFILE_RELEASE_OPT_LEVEL=0
+    export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=256
+fi
 
 # Gradle: no daemon, so a build never inherits state from the one before
 # it, and no SDK auto-download, so a component missing from the image
