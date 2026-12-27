@@ -5,7 +5,8 @@
 // the site (gerfaut-wallet.com/releases/android.json) on its own (at
 // most once a day, never within a day of the first session, and a day
 // Tor is needed and not running does not count), which release is
-// worth announcing (never a pre-release) and which one the user closed.
+// worth announcing (a release candidate only to who asked for them) and
+// which one the user closed. The request is the same either way.
 // The request takes the route the syncs take: with a server reached
 // through Tor it goes through Tor, and with Tor out of reach it does not
 // go at all. The check of a session never starts the built-in Tor for
@@ -15,7 +16,7 @@
 // never while it is locked or disguised, and shows what comes back.
 // The About card can still ask on demand, and that one starts Tor.
 //
-// The page the notice opens is a constant of this file: nothing the
+// The pages a version opens are constants of this file: nothing the
 // network says can choose where the browser goes.
 
 import 'package:flutter/foundation.dart';
@@ -37,6 +38,14 @@ const String appVersion = '0.1.1';
 /// store.
 const String releasePageUrl = 'https://gerfaut-wallet.com/download#android';
 
+/// Where the same buttons go for a release candidate, since the download
+/// page only has releases: the site sends it on to the candidate being
+/// tested. An installed app keeps this address.
+const String candidatePageUrl = 'https://gerfaut-wallet.com/candidate/android';
+
+/// What is said beside a version that is a release candidate.
+const String candidateLine = 'Release candidate, for testing.';
+
 /// Where "Report a problem" goes: the site sends it on to the issues of
 /// this repository. An installed app keeps this address.
 const String issuesPageUrl = 'https://gerfaut-wallet.com/issues/android';
@@ -51,6 +60,13 @@ bool isBetaVersion(String version) => version.startsWith('0.');
 /// in place of asking the core, and named as it is written.
 const String _debugLatest = String.fromEnvironment('GERFAUT_DEBUG_LATEST');
 
+/// A version offered, and whether it is a release candidate.
+typedef Offer = ({String version, bool isCandidate});
+
+/// The page [isCandidate] says a version is downloaded from.
+Uri downloadPage({required bool isCandidate}) =>
+    Uri.parse(isCandidate ? candidatePageUrl : releasePageUrl);
+
 class UpdateState {
   const UpdateState({this.status = const UpdateStatus(), this.notice});
 
@@ -61,7 +77,7 @@ class UpdateState {
   /// say. Taken from the core as the wallets came on screen: the card
   /// speaks of a release known before the session, never of one found
   /// during it, so nothing moves under a finger.
-  final String? notice;
+  final Offer? notice;
 
   /// The automatic check is on.
   bool get automatic => status.automatic;
@@ -96,12 +112,15 @@ class UpdateController extends Notifier<UpdateState> {
       return;
     }
     if (kDebugMode && _debugLatest.isNotEmpty) {
-      state = UpdateState(status: state.status, notice: _debugLatest);
+      state = UpdateState(
+        status: state.status,
+        notice: (version: _debugLatest, isCandidate: false),
+      );
       return;
     }
     try {
       final known = await _bridge.updateStatus(appVersion);
-      state = UpdateState(status: known, notice: known.announce);
+      state = UpdateState(status: known, notice: _announced(known));
       _follow(await _bridge.updateSession(appVersion));
     } catch (_) {
       // A core that did not answer: nothing more to say.
@@ -113,9 +132,14 @@ class UpdateController extends Notifier<UpdateState> {
   void _follow(UpdateStatus status) {
     state = UpdateState(
       status: status,
-      notice: state.notice == null ? null : status.announce,
+      notice: state.notice == null ? null : _announced(status),
     );
   }
+
+  Offer? _announced(UpdateStatus status) => switch (status.announce) {
+    null => null,
+    final version => (version: version, isCandidate: status.isCandidate),
+  };
 
   /// The button in About: asks now, due or not, and gives back what the
   /// core says. A check that fails throws its [BridgeException], once
@@ -132,25 +156,39 @@ class UpdateController extends Notifier<UpdateState> {
   }
 
   void setAutomatic(bool on) {
-    final status = state.status;
     state = UpdateState(
-      status: UpdateStatus(
-        automatic: on,
-        announce: status.announce,
-        available: status.available,
-        torUnavailable: status.torUnavailable,
-      ),
+      status: state.status.withSettings(automatic: on),
       notice: state.notice,
     );
     _bridge.setUpdateAutomatic(on).catchError((_) {}).whenComplete(load);
   }
 
+  /// Offers release candidates too, or releases only. The site is asked
+  /// nothing: the core answers from its last check, and a notice on a
+  /// candidate nobody wants any more goes with the setting.
+  Future<void> setCandidates(bool on) async {
+    state = UpdateState(
+      status: state.status.withSettings(candidates: on),
+      notice: state.notice,
+    );
+    try {
+      await _bridge.setUpdateCandidates(on);
+    } catch (_) {
+      // Not kept: what the core says next puts the switch back.
+    }
+    try {
+      _follow(await _bridge.updateStatus(appVersion));
+    } catch (_) {
+      // Nothing read, nothing changed.
+    }
+  }
+
   /// Closes the notice for the release it names, for good.
   void dismiss() {
-    final version = state.notice;
-    if (version == null) return;
+    final notice = state.notice;
+    if (notice == null) return;
     state = UpdateState(status: state.status);
-    _bridge.dismissUpdate(version).catchError((_) {}).whenComplete(load);
+    _bridge.dismissUpdate(notice.version).catchError((_) {}).whenComplete(load);
   }
 }
 

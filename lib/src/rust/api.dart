@@ -619,3 +619,8 @@ Future<String> dismissUpdate({required String version}) =>
 /// Turns the daily check on or off.
 Future<String> setUpdateAutomatic({required bool automatic}) =>
     RustLib.instance.api.crateApiSetUpdateAutomatic(automatic: automatic);
+
+/// Offers release candidates too, or releases only. Asks the site
+/// nothing: what the last check read says which one to offer.
+Future<String> setUpdateCandidates({required bool candidates}) =>
+    RustLib.instance.api.crateApiSetUpdateCandidates(candidates: candidates);

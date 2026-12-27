@@ -1175,6 +1175,13 @@ pub async fn set_update_automatic(automatic: bool) -> String {
     reply_ok(manager.set_update_automatic(automatic).await)
 }
 
+/// Offers release candidates too, or releases only. Asks the site
+/// nothing: what the last check read says which one to offer.
+pub async fn set_update_candidates(candidates: bool) -> String {
+    let manager = try_json!(manager());
+    reply_ok(manager.set_update_candidates(candidates).await)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

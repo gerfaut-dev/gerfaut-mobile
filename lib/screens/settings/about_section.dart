@@ -36,7 +36,9 @@ class AboutSection extends ConsumerStatefulWidget {
 
 class _AboutSectionState extends ConsumerState<AboutSection> {
   bool _checkingUpdate = false;
-  UpdateStatus? _updateResult;
+
+  /// A check pressed here was answered: what the core says of it shows.
+  bool _checked = false;
   bool _updateFailed = false;
 
   @override
@@ -50,12 +52,12 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
     setState(() {
       _checkingUpdate = true;
       _updateFailed = false;
-      _updateResult = null;
+      _checked = false;
     });
     try {
-      final result = await ref.read(updateProvider.notifier).checkNow();
+      await ref.read(updateProvider.notifier).checkNow();
       if (!mounted) return;
-      setState(() => _updateResult = result);
+      setState(() => _checked = true);
     } on BridgeException catch (error) {
       if (!mounted) return;
       // With a server reached through Tor the request only ever leaves
@@ -72,13 +74,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    final result = _updateResult;
-    // The core names the release, and the page it opens is ours to
-    // choose, not the answer's.
-    final newer = result?.available;
-    final updates = ref.watch(updateProvider);
-    final automatic = updates.automatic;
-    final torDown = updates.status.torUnavailable;
+    final status = ref.watch(updateProvider).status;
     final beta = isBetaVersion(appVersion);
     // A Wrap for every pair of buttons: at a large text size the two
     // stack instead of running past the card.
@@ -137,7 +133,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         version,
-        _updates(tokens, result, newer, automatic, torDown),
+        _updates(tokens, status),
         Wrap(
           spacing: GerfautSpacing.sm,
           runSpacing: GerfautSpacing.sm,
@@ -163,16 +159,13 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
     );
   }
 
-  /// The release check: the automatic switch, then on the foot the
-  /// button and what it found. Only where Gerfaut asks the site for its
+  /// The release check: the two switches, then on the foot the button
+  /// and what it found. Only where Gerfaut asks the site for its
   /// releases.
-  Widget _updates(
-    GerfautTokens tokens,
-    UpdateStatus? result,
-    String? newer,
-    bool automatic,
-    bool torDown,
-  ) {
+  Widget _updates(GerfautTokens tokens, UpdateStatus status) {
+    // The core names the version, and the page it opens is ours to
+    // choose, not the answer's.
+    final newer = status.available;
     final found = [
       if (_updateFailed)
         Padding(
@@ -182,7 +175,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
         ),
-      if (torDown)
+      if (status.torUnavailable)
         Padding(
           padding: const EdgeInsets.only(bottom: GerfautSpacing.sm),
           child: Text(
@@ -193,13 +186,14 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
           ),
         ),
       // Worded as on the desktop; the version is the one the site names.
-      if (result != null)
+      if (_checked || newer != null)
         Padding(
           padding: const EdgeInsets.only(bottom: GerfautSpacing.sm),
           child: Text(
             newer == null
                 ? 'You are up to date.'
-                : 'Gerfaut $newer is available.',
+                : 'Gerfaut $newer is available.'
+                      '${status.isCandidate ? ' $candidateLine' : ''}',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
         ),
@@ -211,7 +205,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
             PrimaryButton(
               label: 'Get $newer',
               onPressed: () => launchUrl(
-                Uri.parse(releasePageUrl),
+                downloadPage(isCandidate: status.isCandidate),
                 mode: LaunchMode.externalApplication,
               ),
             ),
@@ -251,8 +245,18 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
               'With a server reached through Tor it goes through Tor or not '
               'at all, and '
               'never while the app is disguised.',
-          value: automatic,
+          value: status.automatic,
           onChanged: (on) => ref.read(updateProvider.notifier).setAutomatic(on),
+        ),
+        const SizedBox(height: GerfautSpacing.md),
+        SettingSwitch(
+          title: 'Include release candidates',
+          hint:
+              'Also offers test versions, published before a release. '
+              'They can have bugs.',
+          value: status.candidates,
+          onChanged: (on) =>
+              ref.read(updateProvider.notifier).setCandidates(on),
         ),
       ],
     );

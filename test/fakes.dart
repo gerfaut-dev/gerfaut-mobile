@@ -1981,7 +1981,7 @@ class FakeBridge implements GerfautBridge {
     }
     if (updates.offline) throw coreFailure('sync', 'offline');
     // The answer is on screen: the core counts it as seen.
-    updates.dismissed = updates.available;
+    updates.dismissed = updates.status.available;
     return updates.status;
   }
 
@@ -1993,6 +1993,11 @@ class FakeBridge implements GerfautBridge {
   @override
   Future<void> setUpdateAutomatic(bool automatic) async {
     updates.automatic = automatic;
+  }
+
+  @override
+  Future<void> setUpdateCandidates(bool candidates) async {
+    updates.candidates = candidates;
   }
 
   /// Preview hook; throw a [BridgeException] to simulate input the core
@@ -2444,8 +2449,14 @@ class FakeUpdates {
 
   bool automatic = true;
 
+  /// Release candidates are offered too.
+  bool candidates = false;
+
   /// The newer release known.
   String? available;
+
+  /// The release candidate known, newer than that release.
+  String? candidate;
 
   /// The release the notice was closed on.
   String? dismissed;
@@ -2458,12 +2469,18 @@ class FakeUpdates {
   /// How many times the site was asked.
   int checks = 0;
 
-  UpdateStatus get status => UpdateStatus(
-    automatic: automatic,
-    announce: available != null && available != dismissed ? available : null,
-    available: available,
-    torUnavailable: torUnavailable,
-  );
+  UpdateStatus get status {
+    final isCandidate = candidates && candidate != null;
+    final offered = isCandidate ? candidate : available;
+    return UpdateStatus(
+      automatic: automatic,
+      candidates: candidates,
+      announce: offered != dismissed ? offered : null,
+      available: offered,
+      isCandidate: isCandidate,
+      torUnavailable: torUnavailable,
+    );
+  }
 
   /// One request to the site, as the core would make it; false when Tor
   /// kept it from going.
