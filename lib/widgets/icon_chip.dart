@@ -9,7 +9,6 @@ class IconChip extends StatelessWidget {
     required IconData this.icon,
     required this.ink,
     required this.fill,
-    this.semanticLabel,
   }) : glyph = null;
 
   /// The chip around a glyph that is a widget rather than a font
@@ -21,8 +20,7 @@ class IconChip extends StatelessWidget {
     required Widget this.glyph,
     required this.ink,
     required this.fill,
-  }) : icon = null,
-       semanticLabel = null;
+  }) : icon = null;
 
   /// The side of the square.
   static const double side = 32;
@@ -42,9 +40,6 @@ class IconChip extends StatelessWidget {
   /// The colour of the square under it.
   final Color fill;
 
-  /// What the glyph says out loud, when no text beside it says it.
-  final String? semanticLabel;
-
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -61,12 +56,7 @@ class IconChip extends StatelessWidget {
             child: glyph,
           ),
         ),
-        null => Icon(
-          icon,
-          size: glyphSize,
-          color: ink,
-          semanticLabel: semanticLabel,
-        ),
+        null => Icon(icon, size: glyphSize, color: ink),
       },
     );
   }

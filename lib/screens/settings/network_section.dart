@@ -1242,7 +1242,14 @@ class _BackendTestStatusState extends State<_BackendTestStatus> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FirstLine(style: tokens.bodySmall, child: const _Spinner()),
+                FirstLine(
+                  style: tokens.bodySmall,
+                  child: TurningIcon(
+                    turning: true,
+                    size: 16,
+                    color: tokens.textMuted,
+                  ),
+                ),
                 const SizedBox(width: GerfautSpacing.sm),
                 Expanded(
                   child: Text(
@@ -1359,17 +1366,6 @@ class _BackendTestStatusState extends State<_BackendTestStatus> {
         color: around.color,
       ),
     );
-  }
-}
-
-/// The loader of a busy line, beside words that say what is under way.
-class _Spinner extends StatelessWidget {
-  const _Spinner();
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    return TurningIcon(turning: true, size: 16, color: tokens.textMuted);
   }
 }
 

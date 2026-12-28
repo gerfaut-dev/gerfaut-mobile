@@ -78,16 +78,12 @@ class ConfirmationPiePainter extends CustomPainter {
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = _stroke * scale
-        ..isAntiAlias = true,
+        ..strokeWidth = _stroke * scale,
     );
 
     final sweep = confirmationSweepDegrees(filled) * math.pi / 180;
     if (sweep <= 0) return;
-    final fill = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
+    final fill = Paint()..color = color;
     if (sweep >= 2 * math.pi) {
       // A full turn is a disc: drawn as one, rather than as an arc
       // whose two ends meet on the same edge.

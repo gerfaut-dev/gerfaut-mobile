@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
-import 'package:gerfaut/theme/page_transition.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/app_bar.dart';
 import 'package:gerfaut/widgets/choice_group.dart';
@@ -85,7 +84,7 @@ void main() {
       final rest = _left(tester, 'Second');
       expect(
         start - rest,
-        closeTo(GerfautPageTransitionsBuilder.travel, 1),
+        closeTo(GerfautMotion.travel, 1),
         reason: 'the page starts its travel to the side of where it rests',
       );
 

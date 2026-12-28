@@ -302,7 +302,7 @@ class _RenderGroupLines extends RenderShiftedBox {
 /// The longest middle truncation of [value] that fits [room], both ends
 /// kept: it drops a whole character from the longer end until it does.
 /// Under an unbounded width the asked-for truncation stands. It stops
-/// at [floor] characters kept in all: below that there is nothing left
+/// at 8 characters kept in all: below that there is nothing left
 /// worth comparing.
 String fitMiddle(
   String value,
@@ -311,11 +311,10 @@ String fitMiddle(
   TextScaler scaler, {
   required int head,
   required int tail,
-  int floor = 8,
 }) {
   var shown = truncateMiddle(value, head: head, tail: tail);
   if (!room.isFinite) return shown;
-  while (!fitsLine(shown, room, style, scaler) && head + tail > floor) {
+  while (!fitsLine(shown, room, style, scaler) && head + tail > 8) {
     if (head > tail) {
       head--;
     } else {
