@@ -224,47 +224,6 @@ Map<String, dynamic> unsyncedHeightLockedPolicyJson() {
   };
 }
 
-/// A 1-of-3 multisig: one branch, any key alone.
-Map<String, dynamic> oneOfThreePolicyJson() => {
-  'kind': 'multisig',
-  'script': 'witness_script',
-  'descriptor':
-      'wsh(sortedmulti(1,xpubKeyA/0/*,xpubKeyB/0/*,xpubKeyC/0/*))#0badcafe',
-  'policy': 'or(pk(Key A),pk(Key B),pk(Key C))',
-  'keys': [
-    _key('k0', 'Key A', 'a1b2c3d4', 'xpubKeyA…AAAAAA'),
-    _key('k1', 'Key B', 'e5f60718', 'xpubKeyB…BBBBBB'),
-    _key('k2', 'Key C', '19283746', 'xpubKeyC…CCCCCC', originPath: null),
-  ],
-  'branches': [
-    {
-      'id': 'b0',
-      'role': 'primary',
-      'label': 'Primary',
-      'summary': 'Any of 3 keys',
-      'condition': {
-        'kind': 'thresh',
-        'k': 1,
-        'n': 3,
-        'items': [
-          {'kind': 'key', 'key_id': 'k0'},
-          {'kind': 'key', 'key_id': 'k1'},
-          {'kind': 'key', 'key_id': 'k2'},
-        ],
-      },
-      'timelocks': <Map<String, dynamic>>[],
-      'state': {'kind': 'spendable_now'},
-      'spendable_now': true,
-      'tone': 'confirmed',
-    },
-  ],
-  'tip_height': fixtureTip,
-  'computed_at': fixtureNow,
-  'time_basis': 'wall_clock',
-  'coins': 1,
-  'has_timelocks': false,
-};
-
 /// A 2-of-3 multisig: one primary branch, open now.
 Map<String, dynamic> multisigPolicyJson() => {
   'kind': 'multisig',
@@ -305,6 +264,18 @@ Map<String, dynamic> multisigPolicyJson() => {
   'coins': 3,
   'has_timelocks': false,
 };
+
+/// A 1-of-3 multisig: one branch, any key alone.
+Map<String, dynamic> oneOfThreePolicyJson() {
+  final json = multisigPolicyJson()
+    ..['descriptor'] =
+        'wsh(sortedmulti(1,xpubKeyA/0/*,xpubKeyB/0/*,xpubKeyC/0/*))#0badcafe'
+    ..['policy'] = 'or(pk(Key A),pk(Key B),pk(Key C))';
+  final branch = (json['branches'] as List).single as Map<String, dynamic>;
+  branch['summary'] = 'Any of 3 keys';
+  (branch['condition'] as Map<String, dynamic>)['k'] = 1;
+  return json;
+}
 
 /// A single key, nothing else.
 Map<String, dynamic> singleKeyPolicyJson() => {

@@ -83,6 +83,21 @@ Future<void> dragDown(
 
 void main() {
   group('the wallet cards', () {
+    /// Holds the first card, Cold storage, and drops it in the place of
+    /// the next, Spending. Hands back where a name sits, top to bottom.
+    Future<double Function(String name)> dragFirstCard(
+      WidgetTester tester,
+    ) async {
+      double top(String name) => tester.getTopLeft(find.text(name)).dy;
+      await dragDown(
+        tester,
+        tester.getCenter(find.text('Cold storage')),
+        (top('Spending') - top('Cold storage')) * 0.75,
+        hold: kLongPressTimeout + kPressTimeout,
+      );
+      return top;
+    }
+
     testWidgets('wear the icon their owner picked', (tester) async {
       await tester.pumpWidget(
         app(
@@ -156,14 +171,7 @@ void main() {
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
-      double top(String name) => tester.getTopLeft(find.text(name)).dy;
-      final pitch = top('Spending') - top('Cold storage');
-      await dragDown(
-        tester,
-        tester.getCenter(find.text('Cold storage')),
-        pitch * 0.75,
-        hold: kLongPressTimeout + kPressTimeout,
-      );
+      final top = await dragFirstCard(tester);
       expect(top('Spending'), lessThan(top('Cold storage')));
 
       // In the settings, the rows go back the other way round.
@@ -205,14 +213,7 @@ void main() {
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
-      double top(String name) => tester.getTopLeft(find.text(name)).dy;
-      final pitch = top('Spending') - top('Cold storage');
-      await dragDown(
-        tester,
-        tester.getCenter(find.text('Cold storage')),
-        pitch * 0.75,
-        hold: kLongPressTimeout + kPressTimeout,
-      );
+      final top = await dragFirstCard(tester);
 
       // Not a toast: a note above the cards, amber, with the vault's own
       // words, and the cards back in the order the vault kept.
@@ -260,14 +261,7 @@ void main() {
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
-      double top(String name) => tester.getTopLeft(find.text(name)).dy;
-      final pitch = top('Spending') - top('Cold storage');
-      await dragDown(
-        tester,
-        tester.getCenter(find.text('Cold storage')),
-        pitch * 0.75,
-        hold: kLongPressTimeout + kPressTimeout,
-      );
+      final top = await dragFirstCard(tester);
       expect(find.text('the vault could not be written'), findsOneWidget);
 
       await tester.tap(find.text('Dismiss'));
@@ -292,14 +286,7 @@ void main() {
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
-      double top(String name) => tester.getTopLeft(find.text(name)).dy;
-      final pitch = top('Spending') - top('Cold storage');
-      await dragDown(
-        tester,
-        tester.getCenter(find.text('Cold storage')),
-        pitch * 0.75,
-        hold: kLongPressTimeout + kPressTimeout,
-      );
+      final top = await dragFirstCard(tester);
       expect(find.text('The new order could not be saved.'), findsOneWidget);
 
       // A settings change — the gap limit, the network, a saved
@@ -340,14 +327,7 @@ void main() {
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
-      double top(String name) => tester.getTopLeft(find.text(name)).dy;
-      final pitch = top('Spending') - top('Cold storage');
-      await dragDown(
-        tester,
-        tester.getCenter(find.text('Cold storage')),
-        pitch * 0.75,
-        hold: kLongPressTimeout + kPressTimeout,
-      );
+      await dragFirstCard(tester);
       expect(find.text('Try again'), findsOneWidget);
 
       // A wallet added meanwhile — the list is read again on the next
@@ -451,16 +431,6 @@ void main() {
     expect(find.byType(GerfautMark), findsWidgets);
     expect(find.text('Gerfaut'), findsNothing);
     expect(find.bySemanticsLabel('Gerfaut'), findsWidgets);
-  });
-
-  testWidgets('a faked bootstrap resolves into the home screen', (
-    tester,
-  ) async {
-    await tester.pumpWidget(app(returning(), bootstrap: () async {}));
-    await tester.pumpAndSettle();
-
-    expect(find.text('No wallets yet'), findsOneWidget);
-    expect(find.text('Add a wallet'), findsOneWidget);
   });
 
   testWidgets('a wallet list that cannot be read is asked for again', (
@@ -585,58 +555,6 @@ void main() {
       return bridge;
     }
 
-    testWidgets('each card says how much of it Live follows', (tester) async {
-      useTallSurface(tester);
-      final handle = tester.ensureSemantics();
-      final bridge = liveBridge(
-        const LiveWatchStatus(
-          state: WatchState.connected,
-          leftOutScripts: 1240,
-          leftOutWallets: 2,
-          wallets: [
-            WalletCoverage(
-              walletId: 'w1',
-              coverage: Coverage.live,
-              watchedScripts: 36,
-            ),
-            WalletCoverage(
-              walletId: 'w2',
-              coverage: Coverage.partial,
-              watchedScripts: 200,
-              leftOutScripts: 1040,
-            ),
-            WalletCoverage(
-              walletId: 'w3',
-              coverage: Coverage.syncOnly,
-              leftOutScripts: 200,
-            ),
-          ],
-          leftOut: LiveLeftOut(
-            reason: LeftOutReason.liveLimit,
-            limits: WatchLimits(perWallet: 200, total: 2000),
-            remedy: OwnNodeRemedy(WatchLimits(perWallet: 20000, total: 20000)),
-          ),
-        ),
-      );
-      await tester.pumpWidget(liveApp(bridge));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Live'), findsOneWidget);
-      expect(find.text('Partly live'), findsOneWidget);
-      expect(find.text('At next sync'), findsOneWidget);
-      // Read with its card, after the name and the balance.
-      expect(
-        find.bySemanticsLabel(
-          RegExp(
-            '^Spending\n.*\nPartly live\\. 1\u00A0040 addresses wait for the '
-            r'next sync\.$',
-          ),
-        ),
-        findsOneWidget,
-      );
-      handle.dispose();
-    });
-
     const short = LiveWatchStatus(
       state: WatchState.connected,
       leftOutScripts: 1240,
@@ -661,6 +579,28 @@ void main() {
         remedy: OwnNodeRemedy(WatchLimits(perWallet: 20000, total: 20000)),
       ),
     );
+
+    testWidgets('each card says how much of it Live follows', (tester) async {
+      useTallSurface(tester);
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(liveApp(liveBridge(short)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Live'), findsOneWidget);
+      expect(find.text('Partly live'), findsOneWidget);
+      expect(find.text('At next sync'), findsOneWidget);
+      // Read with its card, after the name and the balance.
+      expect(
+        find.bySemanticsLabel(
+          RegExp(
+            '^Spending\n.*\nPartly live\\. 1\u00A0040 addresses wait for the '
+            r'next sync\.$',
+          ),
+        ),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
 
     testWidgets('the page of a wallet says how many of its addresses wait', (
       tester,

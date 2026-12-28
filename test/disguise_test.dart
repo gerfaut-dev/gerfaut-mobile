@@ -549,20 +549,6 @@ void main() {
       bridge.recordNews(synced);
       await container.read(syncAnnouncerProvider).announce([synced]);
 
-      // A wallet seen for the first time this run hands over its whole
-      // history, which the announcer holds back; a second sync speaks.
-      await container.read(syncAnnouncerProvider).announce([
-        SyncReport(
-          walletId: 'w1',
-          newTxCount: 1,
-          newTxs: [NewTx(txid: 'b', netSats: 2000, confirmed: true)],
-          balance: makeBalance(0),
-          tipHeight: 1,
-          tookMs: 1,
-          backend: 'x',
-        ),
-      ]);
-
       expect(service.posted, isNotEmpty);
     });
 

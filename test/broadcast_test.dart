@@ -68,6 +68,15 @@ Future<void> preview(WidgetTester tester, [String text = 'cHNidP8B']) async {
   await tester.pumpAndSettle();
 }
 
+/// Sends the transaction previewed, the confirmation accepted.
+Future<void> send(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
+  await tester.pumpAndSettle();
+  // The dialog's own Broadcast button is the last one on screen.
+  await tester.tap(find.text('Broadcast').last);
+  await tester.pumpAndSettle();
+}
+
 /// The provider container behind the running screen.
 ProviderContainer containerOf(WidgetTester tester) {
   return ProviderScope.containerOf(
@@ -1394,11 +1403,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(bridge.broadcastHexes, isEmpty);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
-    await tester.pumpAndSettle();
-    // The dialog's own Broadcast button is the last one on screen.
-    await tester.tap(find.text('Broadcast').last);
-    await tester.pumpAndSettle();
+    await send(tester);
 
     expect(bridge.broadcastHexes, ['0200000001deadbeef']);
     // A pill, and only what the user is waiting for.
@@ -1479,10 +1484,7 @@ void main() {
     await tester.pumpAndSettle();
     await preview(tester);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Broadcast').last);
-    await tester.pumpAndSettle();
+    await send(tester);
 
     // The same sentence as the desktop, period and all.
     expect(find.text('The network refused this transaction.'), findsOneWidget);
@@ -1583,10 +1585,7 @@ void main() {
       await tester.pumpWidget(broadcastApp(bridge));
       await tester.pumpAndSettle();
       await preview(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Broadcast').last);
-      await tester.pumpAndSettle();
+      await send(tester);
 
       expect(find.text(message), findsOneWidget);
       expect(find.text(error.message), findsOneWidget);
@@ -1658,10 +1657,7 @@ void main() {
     await tester.pumpWidget(broadcastApp(bridge));
     await tester.pumpAndSettle();
     await preview(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Broadcast').last);
-    await tester.pumpAndSettle();
+    await send(tester);
 
     // The same words as the desktop: what it means, and that sending
     // it again costs nothing.
@@ -1731,10 +1727,7 @@ void main() {
       await tester.pumpWidget(broadcastApp(bridge));
       await tester.pumpAndSettle();
       await preview(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Broadcast').last);
-      await tester.pumpAndSettle();
+      await send(tester);
 
       bridge.onStatus = (_, _) => throw coreFailure(
         'backend_unavailable',
@@ -1772,10 +1765,7 @@ void main() {
     await tester.pumpWidget(broadcastApp(bridge));
     await tester.pumpAndSettle();
     await preview(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Broadcast').last);
-    await tester.pumpAndSettle();
+    await send(tester);
     expect(find.text('Waiting to be mined'), findsOneWidget);
 
     bridge.onStatus = (_, _) => throw coreFailure(
@@ -1826,10 +1816,7 @@ void main() {
     await tester.pumpWidget(broadcastApp(bridge));
     await tester.pumpAndSettle();
     await preview(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Broadcast').last);
-    await tester.pumpAndSettle();
+    await send(tester);
 
     expect(find.text('Could not check'), findsOneWidget);
     expect(find.byIcon(LucideIcons.triangleAlert), findsOneWidget);
@@ -1859,10 +1846,7 @@ void main() {
     await tester.pumpWidget(broadcastApp(bridge));
     await tester.pumpAndSettle();
     await preview(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Broadcast').last);
-    await tester.pumpAndSettle();
+    await send(tester);
 
     // Two lines, the same two the desktop prints. On one line the
     // grouped height swallowed the count: "block 4 611 010 · 3
@@ -1896,10 +1880,7 @@ void main() {
     await tester.pumpWidget(broadcastApp(bridge));
     await tester.pumpAndSettle();
     await preview(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Broadcast').last);
-    await tester.pumpAndSettle();
+    await send(tester);
 
     // Once the screen is left, what was sent is a past broadcast.
     await tester.tap(find.text('Broadcast another'));
@@ -1980,10 +1961,7 @@ void main() {
         await tester.pumpWidget(broadcastApp(bridge, brightness: brightness));
         await tester.pumpAndSettle();
         await preview(tester);
-        await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Broadcast').last);
-        await tester.pumpAndSettle();
+        await send(tester);
 
         // The app's own primary component, not a quieter cousin.
         expect(

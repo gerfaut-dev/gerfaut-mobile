@@ -38,6 +38,30 @@ Widget receiveApp(
   );
 }
 
+/// The same page pushed from a button, for a test that leaves it and
+/// comes back.
+Widget behindButton(FakeBridge bridge) {
+  return ProviderScope(
+    retry: noRetry,
+    overrides: [bridgeProvider.overrideWithValue(bridge)],
+    child: MaterialApp(
+      theme: themeFrom(GerfautTokens.light, Brightness.light),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ReceiveScreen(walletId: 'w1'),
+              ),
+            ),
+            child: const Text('Open receive'),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Presses Next address until the last one the screen offers. A frame for
 /// the press and one for the list it reads: the page settles once, at the
 /// end, not two hundred times.
@@ -158,12 +182,10 @@ void main() {
       expect(find.text(notSynced), findsNothing);
     });
 
-    testWidgets('skipping peeks the next index and returns to the first', (
-      tester,
-    ) async {
-      useTallSurface(tester);
+    /// A synced wallet whose next unused address is the fifth.
+    FakeBridge nextAtFour() {
       final meta = syncedMeta();
-      final bridge = FakeBridge(
+      return FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
         addresses: {
@@ -172,6 +194,13 @@ void main() {
           ],
         },
       );
+    }
+
+    testWidgets('skipping peeks the next index and returns to the first', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = nextAtFour();
       await tester.pumpWidget(receiveApp(bridge));
       await tester.pumpAndSettle();
 
@@ -203,16 +232,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = syncedMeta();
-      final bridge = FakeBridge(
-        wallets: [meta],
-        snapshots: {'w1': makeSnapshot(meta: meta)},
-        addresses: {
-          'w1': const [
-            AddressEntry(index: 4, address: 'tb1qfirst', used: false),
-          ],
-        },
-      );
+      final bridge = nextAtFour();
       await tester.pumpWidget(receiveApp(bridge));
       await tester.pumpAndSettle();
       expect(find.text('NEXT UNUSED ADDRESS · INDEX 4'), findsOneWidget);
@@ -236,37 +256,8 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = syncedMeta();
-      final bridge = FakeBridge(
-        wallets: [meta],
-        snapshots: {'w1': makeSnapshot(meta: meta)},
-        addresses: {
-          'w1': const [
-            AddressEntry(index: 4, address: 'tb1qfirst', used: false),
-          ],
-        },
-      );
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: noRetry,
-          overrides: [bridgeProvider.overrideWithValue(bridge)],
-          child: MaterialApp(
-            theme: themeFrom(GerfautTokens.light, Brightness.light),
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const ReceiveScreen(walletId: 'w1'),
-                    ),
-                  ),
-                  child: const Text('Open receive'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
+      final bridge = nextAtFour();
+      await tester.pumpWidget(behindButton(bridge));
       await tester.tap(find.text('Open receive'));
       await tester.pumpAndSettle();
       expect(find.text('NEXT UNUSED ADDRESS · INDEX 4'), findsOneWidget);
@@ -1482,6 +1473,26 @@ void main() {
   });
 
   group('New address', () {
+    /// A wallet whose every address within reach was shown already.
+    FakeBridge allRevealed() {
+      final meta = syncedMeta(gapLimit: 500);
+      return FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+        addresses: {
+          'w1': [
+            for (var i = 0; i <= maxReceivePeek; i++)
+              AddressEntry(
+                index: i,
+                address: 'tb1qgiven$i',
+                used: false,
+                revealed: true,
+              ),
+          ],
+        },
+      );
+    }
+
     /// A wallet whose next unused address, index 4, and the one after
     /// it were handed out before: the first never shown is index 6.
     FakeBridge revealedBridge() {
@@ -1612,27 +1623,7 @@ void main() {
         'before, carries the note', (tester) async {
       useTallSurface(tester);
       final bridge = bridgeWith(const AddressList(external: [], internal: []));
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: noRetry,
-          overrides: [bridgeProvider.overrideWithValue(bridge)],
-          child: MaterialApp(
-            theme: themeFrom(GerfautTokens.light, Brightness.light),
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const ReceiveScreen(walletId: 'w1'),
-                    ),
-                  ),
-                  child: const Text('Open receive'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
+      await tester.pumpWidget(behindButton(bridge));
       await tester.tap(find.text('Open receive'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Next address'));
@@ -1674,22 +1665,7 @@ void main() {
 
     testWidgets('hides where the screen can go no further', (tester) async {
       useTallSurface(tester);
-      final meta = syncedMeta(gapLimit: 500);
-      final bridge = FakeBridge(
-        wallets: [meta],
-        snapshots: {'w1': makeSnapshot(meta: meta)},
-        addresses: {
-          'w1': [
-            for (var i = 0; i <= maxReceivePeek; i++)
-              AddressEntry(
-                index: i,
-                address: 'tb1qgiven$i',
-                used: false,
-                revealed: true,
-              ),
-          ],
-        },
-      );
+      final bridge = allRevealed();
       await tester.pumpWidget(receiveApp(bridge));
       await tester.pumpAndSettle();
       await skipToTheLast(tester);
@@ -1750,22 +1726,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = syncedMeta(gapLimit: 500);
-      final bridge = FakeBridge(
-        wallets: [meta],
-        snapshots: {'w1': makeSnapshot(meta: meta)},
-        addresses: {
-          'w1': [
-            for (var i = 0; i <= maxReceivePeek; i++)
-              AddressEntry(
-                index: i,
-                address: 'tb1qgiven$i',
-                used: false,
-                revealed: true,
-              ),
-          ],
-        },
-      );
+      final bridge = allRevealed();
       await tester.pumpWidget(receiveApp(bridge));
       await tester.pumpAndSettle();
 
@@ -1816,22 +1777,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = syncedMeta(gapLimit: 500);
-      final bridge = FakeBridge(
-        wallets: [meta],
-        snapshots: {'w1': makeSnapshot(meta: meta)},
-        addresses: {
-          'w1': [
-            for (var i = 0; i <= maxReceivePeek; i++)
-              AddressEntry(
-                index: i,
-                address: 'tb1qgiven$i',
-                used: false,
-                revealed: true,
-              ),
-          ],
-        },
-      );
+      final bridge = allRevealed();
       await tester.pumpWidget(receiveApp(bridge));
       await tester.pumpAndSettle();
       await tester.tap(newAddress);

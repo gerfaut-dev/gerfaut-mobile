@@ -178,16 +178,7 @@ void main() {
 
   testWidgets('the explorer link warns before opening', (tester) async {
     final bridge = FakeBridge(txDetails: {'w1:${'f' * 64}': makeTxDetail()});
-    await tester.pumpWidget(
-      app(
-        bridge,
-        home: TxDetailScreen(
-          walletId: 'w1',
-          txid: 'f' * 64,
-          network: Network.mainnet,
-        ),
-      ),
-    );
+    await tester.pumpWidget(txDetailApp(bridge));
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(find.text('View on mempool.space'), 200);
@@ -251,16 +242,7 @@ void main() {
     final launcher = FakeUrlLauncher();
     UrlLauncherPlatform.instance = launcher;
     final bridge = FakeBridge(txDetails: {'w1:${'f' * 64}': makeTxDetail()});
-    await tester.pumpWidget(
-      app(
-        bridge,
-        home: TxDetailScreen(
-          walletId: 'w1',
-          txid: 'f' * 64,
-          network: Network.mainnet,
-        ),
-      ),
-    );
+    await tester.pumpWidget(txDetailApp(bridge));
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(find.text('View on mempool.space'), 200);
@@ -288,16 +270,7 @@ void main() {
     tester,
   ) async {
     final bridge = FakeBridge(txDetails: {'w1:${'f' * 64}': makeTxDetail()});
-    await tester.pumpWidget(
-      app(
-        bridge,
-        home: TxDetailScreen(
-          walletId: 'w1',
-          txid: 'f' * 64,
-          network: Network.mainnet,
-        ),
-      ),
-    );
+    await tester.pumpWidget(txDetailApp(bridge));
     await tester.pumpAndSettle();
 
     expect(find.text(formatAmountSigned(5000, AmountUnit.btc)), findsOneWidget);
