@@ -818,8 +818,8 @@ class WalletSyncs {
       (isSyncing(wallet.id) || (refreshing && failureOf(wallet.id) == null));
 
   /// The failure the wallet shows: its last sync's, still shown while a
-  /// new one runs. Null when the last one did not fail. Said alone, so
-  /// as a sentence.
+  /// new one runs: silence would look like health. Null when the last
+  /// one did not fail. Said alone, so as a sentence.
   String? failureOf(String walletId) => switch (of(walletId)) {
     WalletSyncFailed(:final message) => sentence(message),
     WalletSyncing(:final previousFailure) =>
@@ -1149,7 +1149,7 @@ class SyncController extends Notifier<WalletSyncs> {
   }
 
   /// Syncs one wallet. Rethrows the core error after cleanup so the
-  /// caller can show it; the failure also lands in [syncErrorsProvider].
+  /// caller can show it; the failure also lands in [syncProvider].
   Future<SyncReport?> syncWallet(String id) => _run(
     id,
     (bridge) => bridge.syncWallet(id),
@@ -1263,12 +1263,3 @@ class HistoryController extends Notifier<Set<String>> {
 final historyProvider = NotifierProvider<HistoryController, Set<String>>(
   HistoryController.new,
 );
-
-/// Last sync failure per wallet id, cleared on the next success, and
-/// still there while a new sync runs. A failed sync is stated with its
-/// reason: silence would look like health. Read from [syncProvider],
-/// which alone writes it.
-final syncErrorsProvider = Provider<Map<String, String>>((ref) {
-  final syncs = ref.watch(syncProvider);
-  return {for (final id in syncs.wallets.keys) id: ?syncs.failureOf(id)};
-});

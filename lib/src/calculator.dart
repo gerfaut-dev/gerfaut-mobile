@@ -64,8 +64,6 @@ class Calculator {
     return _history;
   }
 
-  bool get hasError => _error;
-
   /// The typed digits when the entry is a bare number — digits only, no
   /// sign, no decimal point, no operator before it — and null otherwise.
   /// This is what the screen tries as a PIN.

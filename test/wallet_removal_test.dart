@@ -184,7 +184,7 @@ void main() {
     );
     expect((await container.read(snapshotProvider('w2').future)).meta.id, 'w2');
     expect(container.read(syncProvider).wallets.keys, ['w2']);
-    expect(container.read(syncErrorsProvider), isEmpty);
+    expect(syncErrors(container), isEmpty);
     // The broadcasts the vault dropped with it are not listed from the
     // list read before.
     expect(

@@ -42,6 +42,13 @@ const kPreferences = Preferences(
   explorerAck: false,
 );
 
+/// What the last sync of each wallet failed on, by id: the wallets with
+/// nothing to say are left out.
+Map<String, String> syncErrors(ProviderContainer container) {
+  final syncs = container.read(syncProvider);
+  return {for (final id in syncs.wallets.keys) id: ?syncs.failureOf(id)};
+}
+
 const _everySource = [PriceSource.mempoolSpace, PriceSource.coingecko];
 
 CurrencyEntry _currency(String id, String name, {bool everySource = true}) {
@@ -629,7 +636,14 @@ ParsedInput makeParsedInput({
     scriptOptions: scriptOptions,
     previewAddress: previewAddress,
     derivation:
-        derivation ?? (derivationEditable ? DerivationChoice.standard : null),
+        derivation ??
+        (derivationEditable
+            ? const DerivationChoice(
+                receive: '0/*',
+                change: '1/*',
+                origin: null,
+              )
+            : null),
     derivationEditable: derivationEditable,
   );
 }
@@ -797,7 +811,6 @@ class FakeBridge implements GerfautBridge {
   /// Throw a [BridgeException] to simulate a failed round.
   int Function(String id)? onLoadMoreHistory;
 
-  @override
   Future<ParsedInput> parseInput(String input, {ScriptKind? script}) async {
     parseScripts.add(script);
     final parseWith = onParseWith;
@@ -853,7 +866,6 @@ class FakeBridge implements GerfautBridge {
   @override
   Future<void> closeQrScan(int scan) async => scansClosed.add(scan);
 
-  @override
   Future<QrProgress> assembleQr(List<String> frames) async {
     assembleCalls.add(List.of(frames));
     final assemble = onAssembleQr;

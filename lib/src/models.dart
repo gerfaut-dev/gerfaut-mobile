@@ -223,13 +223,6 @@ class DerivationChoice {
     required this.origin,
   });
 
-  /// The paths the core applies when nothing else is asked.
-  static const DerivationChoice standard = DerivationChoice(
-    receive: '0/*',
-    change: '1/*',
-    origin: null,
-  );
-
   factory DerivationChoice.fromJson(Map<String, dynamic> json) {
     return DerivationChoice(
       receive: json['receive'] as String,

@@ -212,7 +212,7 @@ void main() {
       bridge.syncGate!.complete();
       await expectLater(ours, throwsA(isA<BridgeException>()));
       expect(container.read(syncProvider).of('w1'), isA<WalletSyncIdle>());
-      expect(container.read(syncErrorsProvider), isEmpty);
+      expect(syncErrors(container), isEmpty);
     });
 
     test(
@@ -246,7 +246,7 @@ void main() {
         );
         await pumpEventQueue();
         // In the words a sync of every wallet would say it with.
-        expect(container.read(syncErrorsProvider), {'w1': falseProofMessage});
+        expect(syncErrors(container), {'w1': falseProofMessage});
       },
     );
 
@@ -290,9 +290,7 @@ void main() {
         final container = _container(bridge);
         final sync = container.read(syncProvider.notifier);
         await expectLater(sync.syncWallet('w1'), throwsA(anything));
-        expect(container.read(syncErrorsProvider), {
-          'w1': 'Connection refused.',
-        });
+        expect(syncErrors(container), {'w1': 'Connection refused.'});
 
         bridge
           ..onSyncWallet = null
@@ -300,13 +298,11 @@ void main() {
         final again = sync.syncWallet('w1');
         await pumpEventQueue();
         expect(container.read(syncProvider).isSyncing('w1'), isTrue);
-        expect(container.read(syncErrorsProvider), {
-          'w1': 'Connection refused.',
-        });
+        expect(syncErrors(container), {'w1': 'Connection refused.'});
 
         bridge.syncGate!.complete();
         await again;
-        expect(container.read(syncErrorsProvider), isEmpty);
+        expect(syncErrors(container), isEmpty);
       },
     );
 

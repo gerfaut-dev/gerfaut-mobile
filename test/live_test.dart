@@ -1820,13 +1820,13 @@ void main() {
     });
 
     test('only the four makers get a card, sister brands included', () {
-      expect(PhoneMaker.of('Xiaomi'), PhoneMaker.xiaomi);
-      expect(PhoneMaker.of('POCO'), PhoneMaker.xiaomi);
-      expect(PhoneMaker.of('HONOR'), PhoneMaker.huawei);
-      expect(PhoneMaker.of('samsung'), PhoneMaker.samsung);
-      expect(PhoneMaker.of('realme'), PhoneMaker.onePlus);
-      expect(PhoneMaker.of('Google'), isNull);
-      expect(PhoneMaker.of(''), isNull);
+      expect(PhoneBrand.of('Xiaomi')?.maker, PhoneMaker.xiaomi);
+      expect(PhoneBrand.of('POCO')?.maker, PhoneMaker.xiaomi);
+      expect(PhoneBrand.of('HONOR')?.maker, PhoneMaker.huawei);
+      expect(PhoneBrand.of('samsung')?.maker, PhoneMaker.samsung);
+      expect(PhoneBrand.of('realme')?.maker, PhoneMaker.onePlus);
+      expect(PhoneBrand.of('Google')?.maker, isNull);
+      expect(PhoneBrand.of('')?.maker, isNull);
       expect(PhoneBrand.of('HONOR')!.label, 'Honor');
       expect(PhoneBrand.of('HONOR')!.heading, 'On an Honor phone');
       expect(PhoneBrand.of('OnePlus')!.heading, 'On a OnePlus phone');
@@ -2167,7 +2167,7 @@ void main() {
         ),
       );
     await pumpEventQueue();
-    final errors = container.read(syncErrorsProvider);
+    final errors = syncErrors(container);
     expect(errors['w1'], falseProofMessage);
     expect(errors['w2'], 'Sync failed via mempool.space: timed out.');
   });

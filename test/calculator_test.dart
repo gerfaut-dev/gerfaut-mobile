@@ -142,7 +142,6 @@ void main() {
       final calc = Calculator();
       type(calc, '5/0=');
       expect(calc.display, 'Error');
-      expect(calc.hasError, isTrue);
       type(calc, '7');
       expect(calc.display, '7');
     });
