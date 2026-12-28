@@ -398,6 +398,10 @@ abstract class GerfautBridge {
   /// Turns the daily check on or off.
   Future<void> setUpdateAutomatic(bool automatic);
 
+  /// Offers release candidates too, or releases only. Asks the site
+  /// nothing.
+  Future<void> setUpdateCandidates(bool candidates);
+
   /// Decodes a transaction somebody else signed (PSBT as base64, hex or
   /// a binary file passed as hex; raw transaction as hex; a UR or BBQr
   /// envelope) and previews what it does on [network]. Nothing is
@@ -904,6 +908,11 @@ class RustBridge implements GerfautBridge {
   @override
   Future<void> setUpdateAutomatic(bool automatic) async {
     _ok(await rust.setUpdateAutomatic(automatic: automatic));
+  }
+
+  @override
+  Future<void> setUpdateCandidates(bool candidates) async {
+    _ok(await rust.setUpdateCandidates(candidates: candidates));
   }
 
   @override

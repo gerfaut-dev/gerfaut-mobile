@@ -137,7 +137,9 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/release-notes.md
+          sparse-checkout: |
+            .github/release-notes.md
+            pubspec.yaml
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -148,9 +150,14 @@ jobs:
 
       # The three APKs of this tag and their SHA256SUMS, or nothing: the
       # hashes the build wrote are checked again before anything leaves.
+      # The files are named after the tag, the app after pubspec.yaml: an
+      # app that took itself for the version before would announce this
+      # one to whoever just installed it.
       - name: Check the files
         run: |
           set -euo pipefail
+          version="$(sed -n 's/^version: *\([^+ ]*\)+[0-9]*$/\1/p' pubspec.yaml)"
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::the tag $GITHUB_REF_NAME does not name version $version of pubspec.yaml"; exit 1; }
           expected="$(printf "gerfaut-$GITHUB_REF_NAME-android-%s-unsigned.apk\n" arm64-v8a armeabi-v7a x86_64)"
           listed="$(awk '{ print $2 }' unsigned/SHA256SUMS | LC_ALL=C sort)"
           [ "$listed" = "$expected" ] || { echo "::error::not the APKs of $GITHUB_REF_NAME: $listed"; exit 1; }
@@ -165,17 +172,32 @@ jobs:
       # published release is never touched, `gh release create` fails on
       # it. Every 0.x release is a beta and says so in its title;
       # GitHub's pre-release box stays unticked, since it would hide the
-      # release from /releases/latest, which the site and the apps'
-      # update check read.
+      # release from /releases/latest, which the site reads. A tag ending
+      # in -rc.N is a release candidate: it has the box ticked, for that
+      # very reason, and says what it is in its title and at the top of
+      # its notes.
       - name: Draft the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE: |
+            This is a release candidate: a test version, published before the
+            release. It can have bugs. The current release is on the
+            [download page](https://gerfaut-wallet.com/download#android).
+
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release tag: $GITHUB_REF_NAME"; exit 1; }
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]] || { echo "::error::not a release tag: $GITHUB_REF_NAME"; exit 1; }
           version="${GITHUB_REF_NAME#v}"
           title="Gerfaut $version"
-          [ "${version%%.*}" != 0 ] || title="$title (beta)"
+          notes="$(cat .github/release-notes.md)"
+          box=()
+          if [[ "$version" == *-rc.* ]]; then
+            title="$title (release candidate)"
+            notes="$CANDIDATE"$'\n'"$notes"
+            box=(--prerelease)
+          elif [ "${version%%.*}" = 0 ]; then
+            title="$title (beta)"
+          fi
           ls -l unsigned
           if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
             # A file left there, signed or not, would sit beside these
@@ -186,8 +208,8 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber unsigned/*-unsigned.apk
           else
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag \
+              --draft --verify-tag "${box[@]}" \
               --title "$title" \
-              --notes-file .github/release-notes.md \
+              --notes "$notes" \
               unsigned/*-unsigned.apk
           fi

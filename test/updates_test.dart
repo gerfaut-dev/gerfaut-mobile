@@ -76,6 +76,14 @@ Future<void> _launch(
 }
 
 const String _line = 'Gerfaut 0.2.0 is available';
+const String _candidate = 'https://gerfaut-wallet.com/candidate/android';
+const String _candidateLine = 'Release candidate, for testing.';
+
+/// The switch of the setting named [title].
+Finder _switchOf(String title) => find.descendant(
+  of: find.widgetWithText(SettingSwitch, title),
+  matching: find.byType(GerfautSwitch),
+);
 
 void main() {
   test('the version shown is the one pubspec.yaml stamps on the build', () {
@@ -228,6 +236,41 @@ void main() {
       expect(bridge.updates.dismissed, '0.2.0');
     });
 
+    testWidgets('a release candidate is named as one, and has its own page', (
+      tester,
+    ) async {
+      final launcher = FakeUrlLauncher();
+      UrlLauncherPlatform.instance = launcher;
+      final bridge = _bridge()
+        ..updates.candidates = true
+        ..updates.candidate = '0.2.0-rc.1';
+      await _launch(tester, bridge);
+      expect(find.text('Gerfaut 0.2.0-rc.1 is available'), findsOneWidget);
+      expect(find.text(_candidateLine), findsOneWidget);
+
+      await tester.tap(find.text('View release'));
+      await tester.pumpAndSettle();
+      expect(launcher.launched, [_candidate]);
+      expect(bridge.updates.dismissed, '0.2.0-rc.1');
+    });
+
+    testWidgets('a candidate on screen goes with the setting', (tester) async {
+      final bridge = _bridge()
+        ..updates.candidates = true
+        ..updates.candidate = '0.2.0-rc.1';
+      await _launch(tester, bridge);
+      expect(find.text(_candidateLine), findsOneWidget);
+
+      final app = tester.element(find.byType(UpdateNotice));
+      await ProviderScope.containerOf(app)
+          .read(updateProvider.notifier)
+          .setCandidates(false);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('is available'), findsNothing);
+      expect(find.text(_candidateLine), findsNothing);
+      expect(bridge.updates.checks, 0);
+    });
+
     testWidgets('both are full targets and a screen reader hears it all', (
       tester,
     ) async {
@@ -378,14 +421,14 @@ void main() {
         findsOne,
       );
       expect(
-        tester.widget<GerfautSwitch>(find.byType(GerfautSwitch)).value,
+        tester.widget<GerfautSwitch>(_switchOf('Check automatically')).value,
         isTrue,
       );
 
-      await tester.tap(find.byType(GerfautSwitch));
+      await tester.tap(_switchOf('Check automatically'));
       await tester.pumpAndSettle();
       expect(
-        tester.widget<GerfautSwitch>(find.byType(GerfautSwitch)).value,
+        tester.widget<GerfautSwitch>(_switchOf('Check automatically')).value,
         isFalse,
       );
       expect(bridge.updates.automatic, isFalse);
@@ -395,7 +438,7 @@ void main() {
       final bridge = _bridge()..updates.automatic = false;
       await open(tester, bridge);
       expect(
-        tester.widget<GerfautSwitch>(find.byType(GerfautSwitch)).value,
+        tester.widget<GerfautSwitch>(_switchOf('Check automatically')).value,
         isFalse,
       );
     });
@@ -413,6 +456,65 @@ void main() {
       expect(bridge.updates.checks, 1);
       expect(find.text('Gerfaut 0.2.0 is available.'), findsOneWidget);
       expect(find.text('You are up to date.'), findsNothing);
+      await tester.tap(find.text('Get 0.2.0'));
+      await tester.pumpAndSettle();
+      expect(launcher.launched, [_releases]);
+    });
+
+    testWidgets('release candidates are off until asked for, and asking '
+        'sends nothing', (tester) async {
+      final launcher = FakeUrlLauncher();
+      UrlLauncherPlatform.instance = launcher;
+      final bridge = _bridge()..updates.candidate = '0.2.0-rc.1';
+      await open(tester, bridge);
+      const title = 'Include release candidates';
+      expect(
+        find.text(
+          'Also offers test versions, published before a release. '
+          'They can have bugs.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.widget<GerfautSwitch>(_switchOf(title)).value, isFalse);
+      expect(find.textContaining('0.2.0-rc.1'), findsNothing);
+
+      await tester.tap(_switchOf(title));
+      await tester.pumpAndSettle();
+      expect(tester.widget<GerfautSwitch>(_switchOf(title)).value, isTrue);
+      expect(bridge.updates.candidates, isTrue);
+      // The other setting is left as it was, and the site asked nothing.
+      expect(bridge.updates.automatic, isTrue);
+      expect(bridge.updates.checks, 0);
+      expect(bridge.updates.sessions, 0);
+      expect(
+        find.text('Gerfaut 0.2.0-rc.1 is available. $_candidateLine'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Get 0.2.0-rc.1'));
+      await tester.pumpAndSettle();
+      expect(launcher.launched, [_candidate]);
+
+      await tester.tap(_switchOf(title));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('0.2.0-rc.1'), findsNothing);
+    });
+
+    testWidgets('turned off after a check, the release takes its place', (
+      tester,
+    ) async {
+      final launcher = FakeUrlLauncher();
+      UrlLauncherPlatform.instance = launcher;
+      final bridge = _bridge()
+        ..updates.candidates = true
+        ..updates.candidate = '0.3.0-rc.1';
+      await open(tester, bridge);
+      await tester.tap(find.text('Check for updates'));
+      await tester.pumpAndSettle();
+      expect(find.text('Get 0.3.0-rc.1'), findsOneWidget);
+
+      await tester.tap(_switchOf('Include release candidates'));
+      await tester.pumpAndSettle();
+      expect(find.text('Gerfaut 0.2.0 is available.'), findsOneWidget);
       await tester.tap(find.text('Get 0.2.0'));
       await tester.pumpAndSettle();
       expect(launcher.launched, [_releases]);

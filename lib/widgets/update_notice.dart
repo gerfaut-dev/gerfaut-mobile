@@ -24,15 +24,15 @@ class UpdateNotice extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final version = ref.watch(updateProvider).notice;
+    final offer = ref.watch(updateProvider).notice;
     final disguise = ref.watch(disguiseProvider);
-    final shown = version != null && disguise.loaded && !disguise.disguised;
+    final shown = offer != null && disguise.loaded && !disguise.disguised;
     // It opens its place at the head of the screen, and closes it with
     // its words still on it rather than blanking first.
-    return OpeningPlace(child: shown ? _notice(context, ref, version) : null);
+    return OpeningPlace(child: shown ? _notice(context, ref, offer) : null);
   }
 
-  Widget _notice(BuildContext context, WidgetRef ref, String version) {
+  Widget _notice(BuildContext context, WidgetRef ref, Offer offer) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final updates = ref.read(updateProvider.notifier);
     final style = tokens.bodySmall.copyWith(
@@ -81,7 +81,22 @@ class UpdateNotice extends ConsumerWidget {
                   ),
                   const SizedBox(width: GerfautSpacing.sm),
                   Expanded(
-                    child: Text('Gerfaut $version is available', style: style),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Gerfaut ${offer.version} is available',
+                          style: style,
+                        ),
+                        if (offer.isCandidate)
+                          Text(
+                            candidateLine,
+                            style: tokens.bodySmall.copyWith(
+                              color: tokens.textMuted,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -108,7 +123,7 @@ class UpdateNotice extends ConsumerWidget {
                       onPressed: () {
                         updates.dismiss();
                         launchUrl(
-                          Uri.parse(releasePageUrl),
+                          downloadPage(isCandidate: offer.isCandidate),
                           mode: LaunchMode.externalApplication,
                         );
                       },

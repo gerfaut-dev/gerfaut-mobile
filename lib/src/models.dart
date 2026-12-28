@@ -3284,22 +3284,40 @@ class PriceMissing extends PriceReading {
 class UpdateStatus {
   const UpdateStatus({
     this.automatic = true,
+    this.candidates = false,
     this.announce,
     this.available,
+    this.isCandidate = false,
     this.torUnavailable = false,
   });
 
   factory UpdateStatus.fromJson(Map<String, dynamic> json) {
     return UpdateStatus(
       automatic: json['automatic'] as bool,
+      candidates: json['candidates'] as bool,
       announce: json['announce'] as String?,
       available: json['available'] as String?,
+      isCandidate: json['is_candidate'] as bool,
       torUnavailable: json['tor_unavailable'] as bool,
     );
   }
 
+  /// The same, with a setting as the user just left it.
+  UpdateStatus withSettings({bool? automatic, bool? candidates}) =>
+      UpdateStatus(
+        automatic: automatic ?? this.automatic,
+        candidates: candidates ?? this.candidates,
+        announce: announce,
+        available: available,
+        isCandidate: isCandidate,
+        torUnavailable: torUnavailable,
+      );
+
   /// The daily check is on.
   final bool automatic;
+
+  /// Release candidates are offered too.
+  final bool candidates;
 
   /// The release the home card announces; null when it has nothing to
   /// say.
@@ -3307,6 +3325,9 @@ class UpdateStatus {
 
   /// The newer release known, closed or not: what About offers.
   final String? available;
+
+  /// The version offered is a release candidate.
+  final bool isCandidate;
 
   /// The last check that was to go out did not: Tor is needed and could
   /// not be had.
