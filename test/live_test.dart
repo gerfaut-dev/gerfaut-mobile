@@ -211,9 +211,7 @@ class _HydratedSettingsState extends ConsumerState<_HydratedSettings> {
 }
 
 Future<void> _open(WidgetTester tester, Widget app) async {
-  tester.view.physicalSize = const Size(800, 3600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  useTallSurface(tester);
   await tester.pumpWidget(app);
   await tester.pumpAndSettle();
 }

@@ -760,9 +760,7 @@ void main() {
     testWidgets('turning the notice on persists it and asks the system', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(800, 3600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useTallSurface(tester);
       final service = FakeNotifications();
       final bridge = FakeBridge(wallets: [makeMeta()]);
       await tester.pumpWidget(settingsApp(bridge, service));
@@ -800,9 +798,7 @@ void main() {
     testWidgets('a refused system permission is stated, not hidden', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(800, 3600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useTallSurface(tester);
       final service = FakeNotifications(granted: false);
       await tester.pumpWidget(
         settingsApp(FakeBridge(wallets: [makeMeta()]), service),
@@ -821,9 +817,7 @@ void main() {
     testWidgets('the details switch is on, and waits for the notice', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(800, 3600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useTallSurface(tester);
       final handle = tester.ensureSemantics();
       final bridge = FakeBridge(wallets: [makeMeta()]);
       await tester.pumpWidget(settingsApp(bridge, FakeNotifications()));

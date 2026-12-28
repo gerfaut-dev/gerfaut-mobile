@@ -35,15 +35,7 @@ WalletMeta _old({String id = 'w1', Network network = Network.mainnet}) =>
 /// fail: no such sync makes a figure fresh, and only the spacing of the
 /// tries is left. The network of each is kept in [asked].
 FakeBridge _failing(List<WalletMeta> wallets, {List<Network?>? asked}) {
-  return FakeBridge(
-      wallets: wallets,
-      settings: const Settings(
-        preferences: kPreferences,
-        activeNetwork: Network.mainnet,
-        backends: {},
-        appPrefs: {'onboarding.seen': '1'},
-      ),
-    )
+  return FakeBridge(wallets: wallets, settings: kSeenSettings)
     ..onSyncAll = (network) {
       asked?.add(network);
       return SyncAllReport(

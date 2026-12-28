@@ -76,13 +76,6 @@ Future<ProviderContainer> _showRate(
   return container;
 }
 
-/// A surface tall enough to build every settings section at once.
-void useTallSurface(WidgetTester tester) {
-  tester.view.physicalSize = const Size(800, 3600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-}
-
 /// Two made-up SHA-256 fingerprints, in the shape the core stores them:
 /// thirty-two uppercase hex pairs joined by colons.
 const String _fingerprint =
@@ -104,14 +97,7 @@ void main() {
     tester,
   ) async {
     // A vault opened before: the welcome tour is behind this user.
-    final bridge = FakeBridge(
-      settings: const Settings(
-        preferences: kPreferences,
-        activeNetwork: Network.mainnet,
-        backends: {},
-        appPrefs: {'onboarding.seen': '1'},
-      ),
-    );
+    final bridge = FakeBridge(settings: kSeenSettings);
     await tester.pumpWidget(
       ProviderScope(
         retry: noRetry,

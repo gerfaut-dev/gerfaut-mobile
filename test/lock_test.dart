@@ -35,15 +35,7 @@ FakeBridge locked({
   String secret = '1234',
   List<WalletMeta> wallets = const [],
 }) {
-  return FakeBridge(
-      wallets: wallets,
-      settings: const Settings(
-        preferences: kPreferences,
-        activeNetwork: Network.mainnet,
-        backends: {},
-        appPrefs: {'onboarding.seen': '1'},
-      ),
-    )
+  return FakeBridge(wallets: wallets, settings: kSeenSettings)
     ..lock = lock
     ..lockSecret = secret;
 }
@@ -172,12 +164,6 @@ Widget settingsApp(
       home: SettingsScreen(section: section),
     ),
   );
-}
-
-void useTallSurface(WidgetTester tester) {
-  tester.view.physicalSize = const Size(800, 3600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
 }
 
 void main() {
@@ -1103,14 +1089,7 @@ void main() {
     });
 
     testWidgets('it is not shown again once seen', (tester) async {
-      final bridge = FakeBridge(
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {},
-          appPrefs: {'onboarding.seen': '1'},
-        ),
-      );
+      final bridge = FakeBridge(settings: kSeenSettings);
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
@@ -1193,14 +1172,7 @@ void main() {
 
     testWidgets('the settings can play it again', (tester) async {
       useTallSurface(tester);
-      final bridge = FakeBridge(
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {},
-          appPrefs: {'onboarding.seen': '1'},
-        ),
-      );
+      final bridge = FakeBridge(settings: kSeenSettings);
       await tester.pumpWidget(
         settingsApp(bridge, section: SettingsSection.about),
       );
@@ -1234,14 +1206,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final bridge = FakeBridge(
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {},
-          appPrefs: {'onboarding.seen': '1'},
-        ),
-      );
+      final bridge = FakeBridge(settings: kSeenSettings);
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       final home = find.byType(HomeScreen);

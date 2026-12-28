@@ -42,12 +42,27 @@ const kPreferences = Preferences(
   explorerAck: false,
 );
 
+/// A tall test surface, so that the whole page builds at once.
+void useTallSurface(WidgetTester tester, {double height = 3600}) {
+  tester.view.physicalSize = Size(800, height);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 /// What the last sync of each wallet failed on, by id: the wallets with
 /// nothing to say are left out.
 Map<String, String> syncErrors(ProviderContainer container) {
   final syncs = container.read(syncProvider);
   return {for (final id in syncs.wallets.keys) id: ?syncs.failureOf(id)};
 }
+
+/// The settings of a vault already opened once: past the welcome.
+const kSeenSettings = Settings(
+  preferences: kPreferences,
+  activeNetwork: Network.mainnet,
+  backends: {},
+  appPrefs: {'onboarding.seen': '1'},
+);
 
 const _everySource = [PriceSource.mempoolSpace, PriceSource.coingecko];
 

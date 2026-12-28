@@ -51,9 +51,7 @@ FakeBridge _ownElectrum() =>
     _pointedAt(const CustomElectrum(url: 'ssl://node.local:50002'));
 
 Future<void> _open(WidgetTester tester, FakeBridge bridge) async {
-  tester.view.physicalSize = const Size(800, 3600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  useTallSurface(tester);
   await tester.pumpWidget(_app(bridge, section: SettingsSection.network));
   await tester.pumpAndSettle();
 }
@@ -640,9 +638,7 @@ void main() {
     final bridge = _ownElectrum();
     final gate = Completer<void>();
     bridge.checkBackendGate = gate;
-    tester.view.physicalSize = const Size(800, 3600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useTallSurface(tester);
     await tester.pumpWidget(_app(bridge));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Network'));

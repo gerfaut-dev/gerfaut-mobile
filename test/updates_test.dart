@@ -383,9 +383,7 @@ void main() {
 
   group('the About card', () {
     Future<void> open(WidgetTester tester, FakeBridge bridge) async {
-      tester.view.physicalSize = const Size(800, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useTallSurface(tester, height: 2400);
       await tester.pumpWidget(
         ProviderScope(
           retry: noRetry,

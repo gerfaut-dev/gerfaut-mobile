@@ -25,15 +25,8 @@ Widget _app(FakeBridge bridge) => ProviderScope(
   child: const GerfautApp(),
 );
 
-FakeBridge _home(List<WalletMeta> wallets) => FakeBridge(
-  wallets: wallets,
-  settings: const Settings(
-    preferences: kPreferences,
-    activeNetwork: Network.mainnet,
-    backends: {},
-    appPrefs: {'onboarding.seen': '1'},
-  ),
-);
+FakeBridge _home(List<WalletMeta> wallets) =>
+    FakeBridge(wallets: wallets, settings: kSeenSettings);
 
 const _stamp = SyncStamp(
   at: 1755000000,

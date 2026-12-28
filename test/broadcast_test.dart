@@ -59,13 +59,6 @@ Widget broadcastApp(
   );
 }
 
-/// A surface tall enough to build the whole preview at once.
-void useTallSurface(WidgetTester tester) {
-  tester.view.physicalSize = const Size(800, 3600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-}
-
 /// Pastes [text] and opens the preview.
 Future<void> preview(WidgetTester tester, [String text = 'cHNidP8B']) async {
   await tester.enterText(find.byType(TextField), text);
@@ -1937,31 +1930,23 @@ void main() {
   });
 
   testWidgets('recent broadcasts come back after a restart', (tester) async {
-    final bridge =
-        FakeBridge(
-            settings: Settings(
-              preferences: kPreferences,
-              activeNetwork: Network.mainnet,
-              backends: const {},
-              appPrefs: const {'onboarding.seen': '1'},
-            ),
-          )
-          ..keptBroadcasts.addAll([
-            RecentBroadcast(
-              txid: fakeTxid,
-              network: Network.mainnet,
-              hex: '0200000001deadbeef',
-              backend: 'mempool.space',
-              at: 1755000000,
-            ),
-            RecentBroadcast(
-              txid: 'e' * 64,
-              network: Network.signet,
-              hex: '0200000001cafe',
-              backend: 'mempool.space',
-              at: 1755000000,
-            ),
-          ]);
+    final bridge = FakeBridge(settings: kSeenSettings)
+      ..keptBroadcasts.addAll([
+        RecentBroadcast(
+          txid: fakeTxid,
+          network: Network.mainnet,
+          hex: '0200000001deadbeef',
+          backend: 'mempool.space',
+          at: 1755000000,
+        ),
+        RecentBroadcast(
+          txid: 'e' * 64,
+          network: Network.signet,
+          hex: '0200000001cafe',
+          backend: 'mempool.space',
+          at: 1755000000,
+        ),
+      ]);
     await tester.pumpWidget(
       ProviderScope(
         retry: noRetry,

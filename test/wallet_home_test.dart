@@ -72,9 +72,7 @@ void main() {
     tester,
   ) async {
     // Room for the note above the page.
-    tester.view.physicalSize = const Size(800, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useTallSurface(tester, height: 2400);
     final meta = makeMeta(totalSats: 123456);
     var refusals = 2;
     final bridge =

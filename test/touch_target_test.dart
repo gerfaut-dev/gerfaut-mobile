@@ -67,12 +67,7 @@ FakeBridge _bridge() {
       meta,
       makeMeta(id: 'w2', name: 'Spending', totalSats: 5000),
     ],
-    settings: const Settings(
-      preferences: kPreferences,
-      activeNetwork: Network.mainnet,
-      backends: {},
-      appPrefs: {'onboarding.seen': '1'},
-    ),
+    settings: kSeenSettings,
     snapshots: {
       'w1': makeSnapshot(
         meta: meta,

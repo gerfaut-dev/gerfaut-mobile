@@ -38,13 +38,6 @@ Widget receiveApp(
   );
 }
 
-/// A surface tall enough to build the whole page at once.
-void useTallSurface(WidgetTester tester) {
-  tester.view.physicalSize = const Size(800, 3600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-}
-
 /// Presses Next address until the last one the screen offers. A frame for
 /// the press and one for the list it reads: the page settles once, at the
 /// end, not two hundred times.

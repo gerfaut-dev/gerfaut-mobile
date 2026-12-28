@@ -60,14 +60,7 @@ const AppLock _passwordLock = AppLock(
 );
 
 FakeBridge _locked({AppLock lock = _pinLock, String secret = '1234'}) {
-  return FakeBridge(
-      settings: const Settings(
-        preferences: kPreferences,
-        activeNetwork: Network.mainnet,
-        backends: {},
-        appPrefs: {'onboarding.seen': '1'},
-      ),
-    )
+  return FakeBridge(settings: kSeenSettings)
     ..lock = lock
     ..lockSecret = secret;
 }
@@ -436,15 +429,7 @@ void main() {
       // cleared, a backup restored elsewhere. The launcher still shows
       // the calculator, and nothing would ask for a PIN behind it.
       final disguise = FakeDisguise(disguised: true);
-      final bridge = FakeBridge(
-        wallets: [makeMeta()],
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {},
-          appPrefs: {'onboarding.seen': '1'},
-        ),
-      );
+      final bridge = FakeBridge(wallets: [makeMeta()], settings: kSeenSettings);
       await tester.pumpWidget(
         ProviderScope(
           retry: noRetry,

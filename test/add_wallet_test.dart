@@ -768,9 +768,7 @@ void main() {
     Future<void> openAdvanced(WidgetTester tester, FakeBridge bridge) async {
       // Tall enough to hold the whole confirm step with the disclosure
       // open: the preview address and any refusal must both be built.
-      tester.view.physicalSize = const Size(800, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useTallSurface(tester, height: 2400);
       await tester.pumpWidget(screen(bridge));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'tpubD6NzV...');

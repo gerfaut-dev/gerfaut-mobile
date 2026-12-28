@@ -69,12 +69,7 @@ FakeBridge _bridge({List<WalletMeta>? wallets}) {
             lastSync: _stamp(_syncedAt),
           ),
         ],
-    settings: const Settings(
-      preferences: kPreferences,
-      activeNetwork: Network.mainnet,
-      backends: {},
-      appPrefs: {'onboarding.seen': '1'},
-    ),
+    settings: kSeenSettings,
   );
 }
 

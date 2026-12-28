@@ -38,15 +38,8 @@ const String _text =
     'Recent errors: 1\n'
     'Error 1: chain/backend_unavailable, under an hour ago';
 
-FakeBridge _bridge() => FakeBridge(
-  wallets: [makeMeta()],
-  settings: Settings(
-    preferences: kPreferences,
-    activeNetwork: Network.mainnet,
-    backends: const {},
-    appPrefs: const {'onboarding.seen': '1'},
-  ),
-);
+FakeBridge _bridge() =>
+    FakeBridge(wallets: [makeMeta()], settings: kSeenSettings);
 
 /// A lock that is down: the lock screen stands in front of everything.
 class _Locked extends LockController {

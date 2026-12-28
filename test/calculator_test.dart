@@ -24,15 +24,7 @@ FakeBridge locked({
   String secret = '1234',
   List<WalletMeta> wallets = const [],
 }) {
-  return FakeBridge(
-      wallets: wallets,
-      settings: const Settings(
-        preferences: kPreferences,
-        activeNetwork: Network.mainnet,
-        backends: {},
-        appPrefs: {'onboarding.seen': '1'},
-      ),
-    )
+  return FakeBridge(wallets: wallets, settings: kSeenSettings)
     ..lock = lock
     ..lockSecret = secret;
 }

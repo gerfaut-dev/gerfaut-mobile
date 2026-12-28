@@ -83,9 +83,7 @@ void main() {
   testWidgets('removing a wallet leaves nothing of it that the app holds', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(800, 3600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useTallSurface(tester);
 
     final cold = makeMeta(id: 'w1', name: 'Cold storage');
     final spending = makeMeta(id: 'w2', name: 'Spending');
@@ -95,12 +93,7 @@ void main() {
         'w1': makeSnapshot(meta: cold),
         'w2': makeSnapshot(meta: spending),
       },
-      settings: const Settings(
-        preferences: kPreferences,
-        activeNetwork: Network.mainnet,
-        backends: {},
-        appPrefs: {'onboarding.seen': '1'},
-      ),
+      settings: kSeenSettings,
     )..keptBroadcasts.add(_sent);
     final screen = _Screen();
     final cache = _Cache();

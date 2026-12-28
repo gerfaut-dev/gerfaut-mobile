@@ -38,12 +38,7 @@ FakeBridge _returning() {
   return FakeBridge(
     wallets: [meta],
     snapshots: {meta.id: makeSnapshot(meta: meta)},
-    settings: const Settings(
-      preferences: kPreferences,
-      activeNetwork: Network.mainnet,
-      backends: {},
-      appPrefs: {'onboarding.seen': '1'},
-    ),
+    settings: kSeenSettings,
   );
 }
 

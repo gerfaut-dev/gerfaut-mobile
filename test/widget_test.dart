@@ -52,15 +52,7 @@ Widget app(
 /// A vault that has been opened before: the welcome tour is behind it,
 /// so the app lands on the wallets like it does every other day.
 FakeBridge returning({List<WalletMeta> wallets = const []}) {
-  return FakeBridge(
-    wallets: wallets,
-    settings: const Settings(
-      preferences: kPreferences,
-      activeNetwork: Network.mainnet,
-      backends: {},
-      appPrefs: {'onboarding.seen': '1'},
-    ),
-  );
+  return FakeBridge(wallets: wallets, settings: kSeenSettings);
 }
 
 /// What [finder] finds on the wallets' own rows alone: the total above
@@ -594,9 +586,7 @@ void main() {
     }
 
     testWidgets('each card says how much of it Live follows', (tester) async {
-      tester.view.physicalSize = const Size(800, 3600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useTallSurface(tester);
       final handle = tester.ensureSemantics();
       final bridge = liveBridge(
         const LiveWatchStatus(
@@ -675,9 +665,7 @@ void main() {
     testWidgets('the page of a wallet says how many of its addresses wait', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(800, 3600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useTallSurface(tester);
       await tester.pumpWidget(liveApp(liveBridge(short)));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Spending'));
@@ -693,9 +681,7 @@ void main() {
     testWidgets('a wallet Live hears whole says only so on its page', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(800, 3600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useTallSurface(tester);
       await tester.pumpWidget(liveApp(liveBridge(short)));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Savings'));
@@ -708,9 +694,7 @@ void main() {
     testWidgets('the wallet list in the settings carries the badges', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(800, 3600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useTallSurface(tester);
       await tester.pumpWidget(
         ProviderScope(
           retry: noRetry,
@@ -749,9 +733,7 @@ void main() {
     testWidgets('with room for every address, no card says anything', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(800, 3600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useTallSurface(tester);
       final bridge = liveBridge(
         const LiveWatchStatus(
           state: WatchState.connected,
@@ -1550,15 +1532,7 @@ void main() {
 /// pending, a re-read of the list waits on it, so the screen gets to
 /// build with the loading state in between.
 class _GatedVault extends FakeBridge {
-  _GatedVault({required super.wallets})
-    : super(
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {},
-          appPrefs: {'onboarding.seen': '1'},
-        ),
-      );
+  _GatedVault({required super.wallets}) : super(settings: kSeenSettings);
 
   Completer<void>? gate;
 
@@ -1574,15 +1548,7 @@ class _GatedVault extends FakeBridge {
 }
 
 class _ListFails extends FakeBridge {
-  _ListFails()
-    : super(
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {},
-          appPrefs: {'onboarding.seen': '1'},
-        ),
-      );
+  _ListFails() : super(settings: kSeenSettings);
 
   bool failing = true;
 

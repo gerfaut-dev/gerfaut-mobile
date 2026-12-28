@@ -21,12 +21,7 @@ FakeBridge _returning({List<WalletMeta>? wallets}) {
   return FakeBridge(
     wallets: shown,
     snapshots: {for (final meta in shown) meta.id: makeSnapshot(meta: meta)},
-    settings: const Settings(
-      preferences: kPreferences,
-      activeNetwork: Network.mainnet,
-      backends: {},
-      appPrefs: {'onboarding.seen': '1'},
-    ),
+    settings: kSeenSettings,
   );
 }
 
