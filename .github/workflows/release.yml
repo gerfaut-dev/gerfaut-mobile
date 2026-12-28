@@ -76,15 +76,21 @@ jobs:
           path: gerfaut-core
           persist-credentials: false
 
-      # The pinned image is 13 GB and the build writes several more. What
-      # goes is everything the container carries its own copy of, the
+      # The pinned image is 13 GB and the build writes several more: 60 GB
+      # is ample. Runners usually have more than that free, and deleting
+      # takes over a minute, so it only happens on one that does not. What
+      # goes then is everything the container carries its own copy of, the
       # runner's Android SDK included: nothing on the host signs anymore.
       - name: Free runner disk space
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
-                      /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
-                      /usr/local/lib/node_modules
           df -h /
+          free=$(df --output=avail --block-size=1G / | tail -n 1)
+          if [ "$free" -lt 60 ]; then
+            sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+                        /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+                        /usr/local/lib/node_modules
+            df -h /
+          fi
 
       - name: Build the unsigned APKs
         run: |
