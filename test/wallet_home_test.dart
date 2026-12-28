@@ -25,6 +25,16 @@ import 'fakes.dart';
 import 'menu.dart';
 import 'policy_fixtures.dart';
 
+/// The home of the wallet `w1`, on its own.
+Widget homeOf(FakeBridge bridge) => ProviderScope(
+  retry: noRetry,
+  overrides: [bridgeProvider.overrideWithValue(bridge)],
+  child: MaterialApp(
+    theme: themeFrom(GerfautTokens.light, Brightness.light),
+    home: const WalletHomeScreen(walletId: 'w1'),
+  ),
+);
+
 void main() {
   _utxoTests();
 
@@ -36,16 +46,7 @@ void main() {
       wallets: [meta],
       snapshots: {'w1': makeSnapshot(meta: meta, totalSats: 123456)},
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     expect(find.text('Cold storage'), findsOneWidget);
@@ -84,16 +85,7 @@ void main() {
             if (refusals-- > 0) throw coreFailure('vault', 'disk full');
             return coreChange(stored, change);
           };
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
     const said = 'Balances are hidden in the app only.';
     expect(find.text(said), findsNothing);
@@ -139,16 +131,7 @@ void main() {
     );
     bridge.onSyncWallet = (_) =>
         throw const BridgeException('sync', 'mempool.space: timed out');
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Sync'));
@@ -190,16 +173,7 @@ void main() {
       );
       bridge.onSyncWallet = (_) =>
           throw const BridgeException('sync', 'mempool.space: timed out');
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: noRetry,
-          overrides: [bridgeProvider.overrideWithValue(bridge)],
-          child: MaterialApp(
-            theme: themeFrom(GerfautTokens.light, Brightness.light),
-            home: const WalletHomeScreen(walletId: 'w1'),
-          ),
-        ),
-      );
+      await tester.pumpWidget(homeOf(bridge));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Sync'));
       await tester.pumpAndSettle();
@@ -229,16 +203,7 @@ void main() {
       wallets: [meta],
       snapshots: {'w1': makeSnapshot(meta: meta, totalSats: 123456)},
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
     const words = 'Synced 45 min ago · mempool.space';
 
@@ -277,16 +242,7 @@ void main() {
       'sync failed via electrum.example.org: the server sent a false proof '
           'of a confirmation',
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Sync'));
@@ -302,16 +258,7 @@ void main() {
       wallets: [meta],
       snapshots: {'w1': makeSnapshot(meta: meta)},
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     // Two glyphs in the bar, and the name keeps everything the other
@@ -369,16 +316,7 @@ void main() {
     );
     final gate = Completer<void>();
     bridge.snapshotGate = gate;
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pump();
 
     // Nothing to rename while the name is unknown: the entry is not
@@ -436,16 +374,7 @@ void main() {
         ),
       },
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     // The direction is already an arrow, a sign and a colour: the word
@@ -499,14 +428,7 @@ void main() {
           ),
         },
       );
-      return ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      );
+      return homeOf(bridge);
     }
 
     int at(int year, int month, int day) =>
@@ -621,16 +543,7 @@ void main() {
           ],
         },
       );
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: noRetry,
-          overrides: [bridgeProvider.overrideWithValue(bridge)],
-          child: MaterialApp(
-            theme: themeFrom(GerfautTokens.light, Brightness.light),
-            home: const WalletHomeScreen(walletId: 'w1'),
-          ),
-        ),
-      );
+      await tester.pumpWidget(homeOf(bridge));
       await tester.pumpAndSettle();
       if (tab == 'UTXOs') {
         await tester.tap(find.text('UTXOs'));
@@ -695,16 +608,7 @@ void main() {
         ),
       },
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
@@ -728,16 +632,7 @@ void main() {
       wallets: [meta],
       snapshots: {'w1': makeSnapshot(meta: meta)},
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     // No pencil next to the title: the ink under the finger and the
@@ -781,16 +676,7 @@ void main() {
       wallets: [meta],
       snapshots: {'w1': makeSnapshot(meta: meta)},
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Cold storage'));
@@ -827,16 +713,7 @@ void main() {
     );
     final gate = Completer<void>();
     bridge.renameGate = gate;
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Cold storage'));
@@ -881,16 +758,7 @@ void main() {
       wallets: [meta],
       snapshots: {'w1': makeSnapshot(meta: meta)},
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     Finder field() => find.descendant(
@@ -932,16 +800,7 @@ void main() {
     );
     final gate = Completer<void>();
     bridge.syncGate = gate;
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     RotationTransition spinner() => tester.widget<RotationTransition>(
@@ -1008,16 +867,7 @@ void main() {
         ],
       },
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
 
     final barBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
@@ -1138,16 +988,7 @@ void main() {
     );
     final gate = Completer<void>();
     bridge.syncGate = gate;
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Sync'));
     await tester.pump();
@@ -1191,16 +1032,7 @@ void main() {
     );
     final gate = Completer<void>();
     bridge.syncGate = gate;
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const WalletHomeScreen(walletId: 'w1'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(homeOf(bridge));
     await tester.pumpAndSettle();
     // Not syncing: the zero is explained.
     expect(find.text('Not synced yet.'), findsOneWidget);
@@ -1234,14 +1066,6 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  Widget homeOf(FakeBridge bridge) => ProviderScope(
-    retry: noRetry,
-    overrides: [bridgeProvider.overrideWithValue(bridge)],
-    child: MaterialApp(
-      theme: themeFrom(GerfautTokens.light, Brightness.light),
-      home: const WalletHomeScreen(walletId: 'w1'),
-    ),
-  );
   const synced = SyncStamp(
     at: 1755000000,
     tipHeight: 100,
@@ -1405,7 +1229,6 @@ void main() {
   });
 }
 
-/// The bridge of [FakeBridge], whose UTXO reads can be held or refused.
 class _RefusingRename extends FakeBridge {
   _RefusingRename({required super.wallets, required super.snapshots});
 
@@ -1420,6 +1243,7 @@ class _RefusingRename extends FakeBridge {
   }
 }
 
+/// The bridge of [FakeBridge], whose UTXO reads can be held or refused.
 class _UtxoBridge extends FakeBridge {
   _UtxoBridge({required super.wallets, required super.snapshots, super.utxos});
 
@@ -1475,16 +1299,7 @@ Future<_UtxoBridge> _openUtxos(
           ],
     },
   )..fails = fails;
-  await tester.pumpWidget(
-    ProviderScope(
-      retry: noRetry,
-      overrides: [bridgeProvider.overrideWithValue(bridge)],
-      child: MaterialApp(
-        theme: themeFrom(GerfautTokens.light, Brightness.light),
-        home: const WalletHomeScreen(walletId: 'w1'),
-      ),
-    ),
-  );
+  await tester.pumpWidget(homeOf(bridge));
   await tester.pumpAndSettle();
   await tester.tap(find.text('UTXOs'));
   await tester.pumpAndSettle();
