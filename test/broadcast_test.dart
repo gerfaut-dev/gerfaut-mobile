@@ -1108,6 +1108,34 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a long wallet name ends inside its pill', (tester) async {
+    tester.view.physicalSize = const Size(320, 3600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const name = 'The savings of the whole family, kept for the years to come';
+    final bridge = FakeBridge()
+      ..onPreview = (_, _) => makePreview(
+        outputs: const [
+          TxOutputPreview(
+            index: 0,
+            valueSats: 9000,
+            address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',
+            wallet: WalletRef(id: 'w1', name: name),
+          ),
+        ],
+      );
+    await tester.pumpWidget(broadcastApp(bridge));
+    await tester.pumpAndSettle();
+    await preview(tester);
+
+    // An overflow fails the test by itself.
+    expect(find.text(name), findsOneWidget);
+    expect(
+      tester.getRect(find.text(name)).right,
+      lessThanOrEqualTo(320 - GerfautSpacing.sm),
+    );
+  });
+
   group('a send the screen did not wait for', () {
     late Completer<BroadcastReport> answer;
     late FakeBridge bridge;

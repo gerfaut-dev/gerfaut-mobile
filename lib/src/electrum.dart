@@ -5,22 +5,46 @@
 /// Parts of an Electrum server URL.
 typedef ElectrumParts = ({String host, String port, bool tls});
 
-/// Splits an Electrum URL into host, port, and TLS flag.
+/// Splits an Electrum URL into host, port, and TLS flag. An IPv6
+/// literal is full of colons, so the port is only ever what follows the
+/// closing bracket, or the single colon of a name or an IPv4. The host
+/// comes back without its brackets; [buildElectrumUrl] puts them back.
+/// Anything that reads as neither leaves the port empty rather than
+/// guessing one.
 ElectrumParts parseElectrumUrl(String url) {
-  final tls = !url.startsWith('tcp://');
-  final rest = url.replaceFirst(RegExp(r'^(ssl|tcp)://'), '');
+  final text = url.trim();
+  final tls = !text.toLowerCase().startsWith('tcp://');
+  final rest = text
+      .replaceFirst(RegExp(r'^(ssl|tcp)://', caseSensitive: false), '')
+      .split(RegExp(r'[/?#]'))
+      .first;
+  String digits(String? value) =>
+      value != null && RegExp(r'^\d+$').hasMatch(value) ? value : '';
+  final bracketed = RegExp(r'^\[([^\]]*)\](?::(.*))?$').firstMatch(rest);
+  if (bracketed != null) {
+    return (host: bracketed[1]!, port: digits(bracketed[2]), tls: tls);
+  }
   final colon = rest.indexOf(':');
-  if (colon < 0) return (host: rest, port: '', tls: tls);
+  // No colon is a bare name; more than one is a bare IPv6, where nothing
+  // says where a port would start: the whole of it is the host.
+  if (colon < 0 || colon != rest.lastIndexOf(':')) {
+    return (host: rest, port: '', tls: tls);
+  }
   return (
     host: rest.substring(0, colon),
-    port: rest.substring(colon + 1),
+    port: digits(rest.substring(colon + 1)),
     tls: tls,
   );
 }
 
-/// Builds the URL the core expects.
+/// Builds the URL the core expects. A bare IPv6 goes in brackets, or its
+/// last group reads as the port; a name typed with its port, a single
+/// colon, stays as it is for the core to refuse.
 String buildElectrumUrl(String host, String port, bool tls) {
-  return '${tls ? 'ssl' : 'tcp'}://${host.trim()}:${port.trim()}';
+  final name = host.trim();
+  final ipv6 = name.indexOf(':') != name.lastIndexOf(':');
+  final literal = ipv6 && !name.startsWith('[') ? '[$name]' : name;
+  return '${tls ? 'ssl' : 'tcp'}://$literal:${port.trim()}';
 }
 
 /// Whether an Esplora address is read over plain HTTP outside Tor: an

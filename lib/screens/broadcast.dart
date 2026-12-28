@@ -764,11 +764,14 @@ class _Pill extends StatelessWidget {
             WordGlyph(icon, size: 12, color: ink),
             const SizedBox(width: GerfautSpacing.xs),
           ],
-          Text(
-            label,
-            style: tokens.label.copyWith(fontSize: 11, color: ink),
-            maxLines: 1,
-            softWrap: false,
+          Flexible(
+            child: Text(
+              label,
+              style: tokens.label.copyWith(fontSize: 11, color: ink),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
