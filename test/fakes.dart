@@ -293,7 +293,6 @@ class FakeDisguise implements Disguise {
   FakeDisguise({this.disguised = false});
 
   bool disguised;
-  bool widgetsEnabled = true;
 
   /// What the package manager answers a swap with, when it refuses.
   PlatformException? refusal;
@@ -320,7 +319,6 @@ class FakeDisguise implements Disguise {
   @override
   Future<void> setWidgetsEnabled(bool enabled) async {
     calls.add('widgets:$enabled');
-    widgetsEnabled = enabled;
   }
 }
 
@@ -382,21 +380,12 @@ class FakeWidgetBoard implements WidgetBoard {
 /// Records what was copied through the sensitive route instead of
 /// reaching the platform.
 class FakeSensitiveClipboard implements SensitiveClipboard {
-  FakeSensitiveClipboard({this.fails = false});
-
-  /// The clipboard refuses, as a platform may.
-  bool fails;
   final List<String> copied = [];
-
-  /// Whether the platform takes the copy off a minute later, as the
-  /// Android activity does.
-  bool timed = true;
 
   @override
   Future<bool> copy(String text) async {
-    if (fails) throw PlatformException(code: 'clipboard');
     copied.add(text);
-    return timed;
+    return true;
   }
 }
 
@@ -1824,10 +1813,6 @@ class FakeBridge implements GerfautBridge {
     return settings.timelockAlerts;
   }
 
-  /// Every wallet given timelock alerts of its own, in order.
-  final List<({String id, WalletTimelockAlerts alerts})> walletTimelockCalls =
-      [];
-
   /// Hook of one wallet's timelock alerts; throw a [BridgeException] to
   /// have the vault refuse them.
   void Function(String id, WalletTimelockAlerts alerts)?
@@ -1838,7 +1823,6 @@ class FakeBridge implements GerfautBridge {
     String id,
     WalletTimelockAlerts alerts,
   ) async {
-    walletTimelockCalls.add((id: id, alerts: alerts));
     onSetWalletTimelockAlerts?.call(id, alerts);
     _updateMeta(id, (meta) => meta.copyWith(timelockAlerts: alerts));
   }
@@ -2214,8 +2198,6 @@ class FakeBridge implements GerfautBridge {
 
   /// Backup hooks. The defaults seal nothing: a bundle with one frame
   /// per wallet, and a preview listing the fake's wallets.
-  FutureOr<BackupBundle> Function(BackupOptions options, String password)?
-  onExportBackup;
   FutureOr<BackupPreview> Function(String source, String password)?
   onPreviewBackup;
   FutureOr<ImportReport> Function(
@@ -2233,8 +2215,6 @@ class FakeBridge implements GerfautBridge {
     String password,
   ) async {
     backupExportCalls.add(options);
-    final export = onExportBackup;
-    if (export != null) return export(options, password);
     final ids = options.walletIds;
     final chosen = ids == null
         ? wallets
@@ -2327,17 +2307,7 @@ class FakeBridge implements GerfautBridge {
   @override
   Future<void> setTorSettings(TorSettings tor) async {
     torSettingsCalls.add(tor);
-    settings = Settings(
-      activeNetwork: settings.activeNetwork,
-      backends: settings.backends,
-      appPrefs: settings.appPrefs,
-      preferences: settings.preferences,
-      gapLimit: settings.gapLimit,
-      electrumCerts: settings.electrumCerts,
-      appLock: settings.appLock,
-      tor: tor,
-      timelockAlerts: settings.timelockAlerts,
-    );
+    _store(tor: tor);
   }
 
   @override
