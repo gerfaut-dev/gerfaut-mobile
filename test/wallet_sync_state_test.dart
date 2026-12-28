@@ -1,19 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/wallet_home.dart';
 import 'package:gerfaut/src/bridge.dart';
-import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/widgets/sync_indicator.dart';
 
 import 'core_fixtures.dart';
 import 'fakes.dart';
+import 'parity_test.dart' show app;
 
 /// A vault opened before, with two wallets: the app lands on them.
 FakeBridge _returning({List<WalletMeta>? wallets}) {
@@ -25,18 +23,7 @@ FakeBridge _returning({List<WalletMeta>? wallets}) {
   );
 }
 
-Widget _app(FakeBridge bridge) {
-  return ProviderScope(
-    retry: noRetry,
-    overrides: [
-      bridgeProvider.overrideWithValue(bridge),
-      disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-    ],
-    child: const GerfautApp(),
-  );
-}
-
-ProviderContainer _container(GerfautBridge bridge) {
+ProviderContainer containerOf(GerfautBridge bridge) {
   final container = ProviderContainer(
     retry: noRetry,
     overrides: [bridgeProvider.overrideWithValue(bridge)],
@@ -48,24 +35,14 @@ ProviderContainer _container(GerfautBridge bridge) {
 WalletSync _told(String walletId, CoreSyncState state) =>
     WalletSync(walletId: walletId, state: state);
 
-/// A sync of every wallet held open until the test lets it end.
-class _HeldSyncAll extends FakeBridge {
-  _HeldSyncAll()
-    : super(
-        wallets: [
-          makeMeta(),
-          makeMeta(id: 'w2', name: 'Spending'),
-        ],
-      );
-
-  final gate = Completer<void>();
-
-  @override
-  Future<SyncAllReport> syncAll([Network? network]) async {
-    await gate.future;
-    return super.syncAll(network);
-  }
-}
+/// Two wallets whose sync of every wallet is held open until the test
+/// lets it end.
+FakeBridge heldSyncAll() => FakeBridge(
+  wallets: [
+    makeMeta(),
+    makeMeta(id: 'w2', name: 'Spending'),
+  ],
+)..syncAllGate = Completer<void>();
 
 void main() {
   group('where the sync of each wallet stands', () {
@@ -76,7 +53,7 @@ void main() {
           makeMeta(id: 'w2', name: 'Spending'),
         ],
       );
-      final container = _container(bridge);
+      final container = containerOf(bridge);
       container.read(syncProvider.notifier).listen();
       await pumpEventQueue();
 
@@ -109,7 +86,7 @@ void main() {
       final bridge = FakeBridge(
         wallets: [makeMeta(id: 'w1', name: 'Savings')],
       );
-      final container = _container(bridge);
+      final container = containerOf(bridge);
       container.read(syncProvider.notifier).listen();
       await pumpEventQueue();
 
@@ -126,7 +103,7 @@ void main() {
       tester,
     ) async {
       final bridge = _returning();
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cold storage'));
       await tester.pumpAndSettle();
@@ -163,7 +140,7 @@ void main() {
       expect(failed.state, isA<CoreSyncFailed>());
       final bridge = _returning(wallets: [makeMeta(id: failed.walletId)])
         ..syncStates = [failed];
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       expect(bridge.syncChangesListened, greaterThan(0));
       // Above the list as on the card, before the wallet is opened.
@@ -185,7 +162,7 @@ void main() {
         ..syncGate = Completer<void>()
         ..onSyncWallet = (_) =>
             throw const BridgeException('sync', 'connection refused');
-      final container = _container(bridge);
+      final container = containerOf(bridge);
       final sync = container.read(syncProvider.notifier);
       sync.listen();
       await pumpEventQueue();
@@ -215,7 +192,7 @@ void main() {
       () async {
         final bridge = FakeBridge(wallets: [makeMeta()])
           ..syncGate = Completer<void>();
-        final container = _container(bridge);
+        final container = containerOf(bridge);
         final sync = container.read(syncProvider.notifier);
         sync.listen();
         await pumpEventQueue();
@@ -248,8 +225,8 @@ void main() {
     test(
       'a sync of every wallet lights the whole app, and no wallet id',
       () async {
-        final bridge = _HeldSyncAll();
-        final container = _container(bridge);
+        final bridge = heldSyncAll();
+        final container = containerOf(bridge);
 
         final all = container
             .read(syncProvider.notifier)
@@ -266,7 +243,7 @@ void main() {
           isNull,
         );
 
-        bridge.gate.complete();
+        bridge.syncAllGate!.complete();
         await all;
         expect(
           container.read(syncProvider).syncingAnyOf(const ['w1']),
@@ -282,7 +259,7 @@ void main() {
         final bridge = FakeBridge(wallets: [makeMeta()])
           ..onSyncWallet = (_) =>
               throw const BridgeException('sync', 'connection refused');
-        final container = _container(bridge);
+        final container = containerOf(bridge);
         final sync = container.read(syncProvider.notifier);
         await expectLater(sync.syncWallet('w1'), throwsA(anything));
         expect(syncErrors(container), {'w1': 'Connection refused.'});
@@ -304,7 +281,7 @@ void main() {
     test('a wallet only the core said syncs is not left syncing when '
         'its changes stop', () async {
       final bridge = FakeBridge(wallets: [makeMeta()]);
-      final container = _container(bridge);
+      final container = containerOf(bridge);
       final sync = container.read(syncProvider.notifier)..listen();
       await pumpEventQueue();
       bridge.syncChangesController.add(
@@ -322,13 +299,13 @@ void main() {
     });
 
     test('a rescan asked during a sync of every wallet still runs', () async {
-      final bridge = _HeldSyncAll();
-      final container = _container(bridge);
+      final bridge = heldSyncAll();
+      final container = containerOf(bridge);
       final sync = container.read(syncProvider.notifier);
       final all = sync.syncAll(Network.mainnet);
       await pumpEventQueue();
       expect(await sync.rescanWallet('w1'), isNotNull);
-      bridge.gate.complete();
+      bridge.syncAllGate!.complete();
       await all;
     });
   });

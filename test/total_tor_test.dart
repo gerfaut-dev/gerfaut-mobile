@@ -5,25 +5,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/home.dart';
 import 'package:gerfaut/screens/settings.dart';
-import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/widgets/amounts.dart';
 import 'package:gerfaut/widgets/graduation.dart';
 
 import 'fakes.dart';
-
-Widget _app(FakeBridge bridge) => ProviderScope(
-  retry: noRetry,
-  overrides: [
-    bridgeProvider.overrideWithValue(bridge),
-    disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-  ],
-  child: const GerfautApp(),
-);
+import 'parity_test.dart' show app;
 
 FakeBridge _home(List<WalletMeta> wallets) =>
     FakeBridge(wallets: wallets, settings: kSeenSettings);
@@ -42,7 +32,7 @@ void main() {
   group('the total of every wallet', () {
     testWidgets('is not there without a wallet', (tester) async {
       final bridge = _home([]);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       expect(find.text('No wallets yet'), findsOneWidget);
@@ -52,7 +42,7 @@ void main() {
 
     testWidgets('with one wallet, is its figure', (tester) async {
       final bridge = _home([makeMeta(totalSats: 50000000, lastSync: _stamp)]);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       expect(_inTotal(find.text('ALL WALLETS')), findsOneWidget);
@@ -95,7 +85,7 @@ void main() {
               wallets: 3,
               unsynced: 0,
             );
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       expect(
@@ -115,7 +105,7 @@ void main() {
         makeMeta(id: 'w1', name: 'A', totalSats: 5000, lastSync: _stamp),
         makeMeta(id: 'w2', name: 'B', totalSats: 7000, lastSync: _stamp),
       ]);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       final ruler = _inTotal(find.byType(ShareRuler));
@@ -150,7 +140,7 @@ void main() {
         makeMeta(id: 'w3', name: 'Savings', totalSats: 5000, lastSync: _stamp),
         makeMeta(id: 'w4', name: 'Vault', totalSats: 7000, lastSync: _stamp),
       ]);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       final ruler = find.byType(ShareRuler);
@@ -182,7 +172,7 @@ void main() {
           lastSync: _stamp,
         ),
       ]);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       final names = find.descendant(
@@ -196,13 +186,13 @@ void main() {
       'has no ruler with one wallet, a blank one with nothing known',
       (tester) async {
         final one = _home([makeMeta(totalSats: 5000, lastSync: _stamp)]);
-        await tester.pumpWidget(_app(one));
+        await tester.pumpWidget(app(one));
         await tester.pumpAndSettle();
         expect(find.byType(ShareRuler), findsNothing);
 
         await tester.pumpWidget(const SizedBox());
         final none = _home([makeMeta(id: 'w1'), makeMeta(id: 'w2', name: 'B')]);
-        await tester.pumpWidget(_app(none));
+        await tester.pumpWidget(app(none));
         await tester.pumpAndSettle();
         expect(
           tester.widget<ShareRuler>(find.byType(ShareRuler)).shares,
@@ -227,7 +217,7 @@ void main() {
               wallets: 2,
               unsynced: 0,
             );
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       expect(
         tester.widget<ShareRuler>(find.byType(ShareRuler)).shares,
@@ -240,7 +230,7 @@ void main() {
         makeMeta(id: 'w1', name: 'Savings', totalSats: 5000, lastSync: _stamp),
         makeMeta(id: 'w2', name: 'New'),
       ]);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       expect(
@@ -253,7 +243,7 @@ void main() {
     testWidgets('is a dash while no wallet has synced', (tester) async {
       final semantics = tester.ensureSemantics();
       final bridge = _home([makeMeta(id: 'w1'), makeMeta(id: 'w2', name: 'B')]);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       // The zero of the vault is no answer.
@@ -278,7 +268,7 @@ void main() {
           wallets: 1,
           unsynced: 0,
         );
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       expect(
@@ -290,7 +280,7 @@ void main() {
 
     testWidgets('is hidden with the balances', (tester) async {
       final bridge = _home([makeMeta(totalSats: 123456, lastSync: _stamp)]);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       final container = ProviderScope.containerOf(
         tester.element(find.byType(Scaffold).first),
@@ -343,7 +333,7 @@ void main() {
 
     testWidgets('is not there once everything is settled', (tester) async {
       final bridge = _home([makeMeta(totalSats: 5000, lastSync: _stamp)]);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       expect(shown(tester), isEmpty);
       expect(_inTotal(find.text('pending')), findsNothing);
@@ -357,7 +347,7 @@ void main() {
     ]) {
       testWidgets('is said, $name, the total unchanged', (tester) async {
         final bridge = pending(incoming: incoming, outgoing: outgoing);
-        await tester.pumpWidget(_app(bridge));
+        await tester.pumpWidget(app(bridge));
         await tester.pumpAndSettle();
         expect(shown(tester), lines);
         expect(
@@ -372,7 +362,7 @@ void main() {
     ) async {
       final semantics = tester.ensureSemantics();
       final bridge = pending(incoming: 250000, outgoing: 41150);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       expect(find.text('+0.00250000 BTC'), findsOneWidget);
       expect(find.text('-0.00041150 BTC'), findsOneWidget);
@@ -409,7 +399,7 @@ void main() {
         makeMeta(id: 'w1', totalSats: 123456, lastSync: _stamp),
         makeMeta(id: 'w2', name: 'Vault', totalSats: 7000, lastSync: _stamp),
       ]);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       final container = ProviderScope.containerOf(
         tester.element(find.byType(Scaffold).first),
@@ -468,7 +458,7 @@ void main() {
               unsynced: 0,
               pending: PendingTotal(incomingSats: 5000000, outgoingSats: 41150),
             );
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       final figure = tester.getRect(
@@ -499,7 +489,7 @@ void main() {
       testWidgets('says "$label" for ${activity.runtimeType}', (tester) async {
         final semantics = tester.ensureSemantics();
         final bridge = _home([])..torActivityAnswer = activity;
-        await tester.pumpWidget(_app(bridge));
+        await tester.pumpWidget(app(bridge));
         await tester.pumpAndSettle();
 
         expect(find.text(label), findsOneWidget);
@@ -514,7 +504,7 @@ void main() {
 
     testWidgets('follows the transport as it moves', (tester) async {
       final bridge = _home([])..torActivityAnswer = const TorStandby();
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       expect(find.text('Tor not started'), findsOneWidget);
 
@@ -544,7 +534,7 @@ void main() {
         ..torActivityAnswer = const TorFailed(
           'no Tor proxy answers at 127.0.0.1:9050',
         );
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       final node = tester.getSemantics(
@@ -560,7 +550,7 @@ void main() {
 
     testWidgets('shows nothing before the first answer', (tester) async {
       final bridge = _home([])..torActivityAnswer = const TorOn(TorVia.system);
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       // The vault is open and the bar is drawn; the core has not said
       // yet what carries the connections.
       await tester.pump();
@@ -572,7 +562,7 @@ void main() {
 
     testWidgets('opens the network settings', (tester) async {
       final bridge = _home([])..torActivityAnswer = const TorOff();
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Tor off'));
@@ -585,7 +575,7 @@ void main() {
 
     testWidgets('takes a full touch target', (tester) async {
       final bridge = _home([])..torActivityAnswer = const TorOff();
-      await tester.pumpWidget(_app(bridge));
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       final size = tester.getSize(find.byKey(const ValueKey('tor-TorOff')));
       expect(size.height, greaterThanOrEqualTo(48));

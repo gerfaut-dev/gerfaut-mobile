@@ -16,26 +16,13 @@ import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/window.dart';
 
 import 'fakes.dart';
-
-const AppLock pinLock = AppLock(kind: LockKind.pin, biometric: false);
-
-FakeBridge locked({
-  AppLock lock = pinLock,
-  String secret = '1234',
-  List<WalletMeta> wallets = const [],
-}) {
-  return FakeBridge(wallets: wallets, settings: kSeenSettings)
-    ..lock = lock
-    ..lockSecret = secret;
-}
+import 'lock_test.dart' show locked;
 
 /// Types a run of keys into a calculator, one character at a time:
 /// digits, '.', the operator glyphs, and the words c and =.
 void type(Calculator calc, String keys) {
   for (final ch in keys.split('')) {
     switch (ch) {
-      case ' ':
-        break;
       case '.':
         calc.decimal();
       case '+':

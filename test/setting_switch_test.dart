@@ -2,16 +2,9 @@ import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gerfaut/app.dart';
-import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/setting_switch.dart';
 
-Widget host(Widget child) {
-  return MaterialApp(
-    theme: themeFrom(GerfautTokens.light, Brightness.light),
-    home: Scaffold(body: child),
-  );
-}
+import 'field_semantics_test.dart' show host;
 
 void main() {
   testWidgets('a settings switch is read with its name and its line', (

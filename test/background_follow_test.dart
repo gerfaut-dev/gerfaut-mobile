@@ -3,16 +3,13 @@
 // on the wallet's page when the user comes back, without a pull.
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/wallet_home.dart';
-import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
-import 'package:gerfaut/src/state.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'fakes.dart';
+import 'parity_test.dart' show app;
 
 /// Synced a moment ago: no sync of the open app falls due during a test,
 /// so whatever the page shows anew came from the vault alone.
@@ -60,16 +57,7 @@ WalletSync _told(CoreSyncState state) =>
 /// The app on the wallet's page, as left before the user went away.
 Future<FakeBridge> _onWalletPage(WidgetTester tester) async {
   final bridge = _returning();
-  await tester.pumpWidget(
-    ProviderScope(
-      retry: noRetry,
-      overrides: [
-        bridgeProvider.overrideWithValue(bridge),
-        disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-      ],
-      child: const GerfautApp(),
-    ),
-  );
+  await tester.pumpWidget(app(bridge));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Cold storage'));
   await tester.pumpAndSettle();

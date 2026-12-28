@@ -36,6 +36,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'core_fixtures.dart';
 import 'fakes.dart';
 import 'menu.dart';
+import 'parity_test.dart' as parity show app;
 
 /// The palette of a theme, so a test can walk both.
 GerfautTokens tokensOf(Brightness brightness) =>
@@ -1947,16 +1948,7 @@ void main() {
           at: 1755000000,
         ),
       ]);
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(bridge),
-          disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-        ],
-        child: const GerfautApp(),
-      ),
-    );
+    await tester.pumpWidget(parity.app(bridge));
     await tester.pumpAndSettle();
 
     // The home screen opens the broadcast page for the workspace.

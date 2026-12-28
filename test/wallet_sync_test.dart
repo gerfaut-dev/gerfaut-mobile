@@ -1,52 +1,19 @@
 import 'dart:async';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 
 import 'fakes.dart';
-
-/// A sync of every wallet held open until the test lets it end.
-class _HeldSyncAll extends FakeBridge {
-  _HeldSyncAll()
-    : super(
-        wallets: [
-          makeMeta(),
-          makeMeta(id: 'w2', name: 'Spending'),
-        ],
-      );
-
-  final gate = Completer<void>();
-
-  /// Whether the sync ends in a throw once let go.
-  bool fails = false;
-
-  @override
-  Future<SyncAllReport> syncAll([Network? network]) async {
-    await gate.future;
-    if (fails) throw Exception('no server answers');
-    return super.syncAll(network);
-  }
-}
-
-ProviderContainer _container(GerfautBridge bridge) {
-  final container = ProviderContainer(
-    retry: noRetry,
-    overrides: [bridgeProvider.overrideWithValue(bridge)],
-  );
-  addTearDown(container.dispose);
-  return container;
-}
+import 'wallet_sync_state_test.dart' show containerOf, heldSyncAll;
 
 void main() {
   group('the sync of each wallet', () {
     test(
       'a wallet already in a sync of every wallet is not synced twice',
       () async {
-        final bridge = _HeldSyncAll();
-        final container = _container(bridge);
+        final bridge = heldSyncAll();
+        final container = containerOf(bridge);
         final sync = container.read(syncProvider.notifier);
 
         final all = sync.syncAll(Network.mainnet);
@@ -56,15 +23,15 @@ void main() {
         expect(await sync.syncWallet('w1'), isNull);
         expect(bridge.syncWalletCalls, 0);
 
-        bridge.gate.complete();
+        bridge.syncAllGate!.complete();
         await all;
       },
     );
 
     test('a wallet added during a sync of every wallet has a first sync of '
         'its own once that one ends', () async {
-      final bridge = _HeldSyncAll();
-      final container = _container(bridge);
+      final bridge = heldSyncAll();
+      final container = containerOf(bridge);
       final sync = container.read(syncProvider.notifier);
 
       final all = sync.syncAll(Network.mainnet);
@@ -76,7 +43,7 @@ void main() {
       expect(bridge.syncWalletCalls, 0);
       expect(container.read(syncProvider).isSyncing('w3'), isTrue);
 
-      bridge.gate.complete();
+      bridge.syncAllGate!.complete();
       await all;
       expect(await added, isNotNull);
       expect(bridge.syncWalletCalls, 1);
@@ -85,15 +52,16 @@ void main() {
 
     test('a wallet added during a sync of every wallet that fails is still '
         'synced, and the next one added does not wait', () async {
-      final bridge = _HeldSyncAll()..fails = true;
-      final container = _container(bridge);
+      final bridge = heldSyncAll()
+        ..onSyncAll = (_) => throw Exception('no server answers');
+      final container = containerOf(bridge);
       final sync = container.read(syncProvider.notifier);
 
       final all = sync.syncAll(Network.mainnet);
       await pumpEventQueue();
       final added = sync.syncAdded('w3');
 
-      bridge.gate.complete();
+      bridge.syncAllGate!.complete();
       await expectLater(all, throwsException);
       expect(await added, isNotNull);
       expect(bridge.syncWalletCalls, 1);
@@ -104,7 +72,7 @@ void main() {
 
     test('a wallet added with no sync under way is synced at once', () async {
       final bridge = FakeBridge()..syncGate = Completer<void>();
-      final container = _container(bridge);
+      final container = containerOf(bridge);
 
       final added = container.read(syncProvider.notifier).syncAdded('w3');
       await pumpEventQueue();
@@ -117,8 +85,8 @@ void main() {
 
     test('wallets restored during a sync of every wallet are synced by '
         'another one once it ends', () async {
-      final bridge = _HeldSyncAll();
-      final container = _container(bridge);
+      final bridge = heldSyncAll();
+      final container = containerOf(bridge);
       final sync = container.read(syncProvider.notifier);
 
       final all = sync.syncAll(Network.mainnet);
@@ -127,7 +95,7 @@ void main() {
       final restored = sync.syncRestored(Network.mainnet);
       await pumpEventQueue();
 
-      bridge.gate.complete();
+      bridge.syncAllGate!.complete();
       await all;
       expect(await restored, isNotNull);
       expect(bridge.syncAllCalls, 2);

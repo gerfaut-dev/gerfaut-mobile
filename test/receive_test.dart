@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/receive.dart';
 import 'package:gerfaut/src/bridge.dart';
-import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
@@ -21,6 +20,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'fakes.dart';
+import 'parity_test.dart' show app;
 
 Widget receiveApp(
   FakeBridge bridge, {
@@ -1133,16 +1133,7 @@ void main() {
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
       )..appPrefs['receive.unused_only'] = '1';
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: noRetry,
-          overrides: [
-            bridgeProvider.overrideWithValue(bridge),
-            disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-          ],
-          child: const GerfautApp(),
-        ),
-      );
+      await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       final container = ProviderScope.containerOf(
         tester.element(find.byType(GerfautApp)),

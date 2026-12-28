@@ -1,17 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gerfaut/app.dart';
 import 'package:gerfaut/src/models.dart';
-import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/stroke_glyph.dart';
 import 'package:gerfaut/widgets/wallet_icon.dart';
 
-Widget framed(Widget child) {
-  return MaterialApp(
-    theme: themeFrom(GerfautTokens.light, Brightness.light),
-    home: Scaffold(body: Center(child: child)),
-  );
-}
+import 'onion_icon_test.dart' show framed;
 
 /// Points along the stroke itself, not the control points of its
 /// curves: what a bounds check has to hold to.

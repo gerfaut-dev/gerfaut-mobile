@@ -30,6 +30,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'core_fixtures.dart';
 import 'fakes.dart';
 import 'menu.dart';
+import 'parity_test.dart' as parity show app;
 
 /// The settings opened on [section], or on the root list of sections.
 Widget settingsApp(FakeBridge bridge, {SettingsSection? section}) {
@@ -98,16 +99,7 @@ void main() {
   ) async {
     // A vault opened before: the welcome tour is behind this user.
     final bridge = FakeBridge(settings: kSeenSettings);
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(bridge),
-          disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-        ],
-        child: const GerfautApp(),
-      ),
-    );
+    await tester.pumpWidget(parity.app(bridge));
     await tester.pumpAndSettle();
 
     // Light is the default.
@@ -417,16 +409,7 @@ void main() {
         ),
       ],
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(bridge),
-          disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-        ],
-        child: const GerfautApp(),
-      ),
-    );
+    await tester.pumpWidget(parity.app(bridge));
     await tester.pumpAndSettle();
 
     await pickFromMenu(tester, 'Settings');
