@@ -47,51 +47,41 @@ class _Locked extends LockController {
   LockState build() => const LockState(locked: true, loaded: true);
 }
 
+/// Opens the page of the About card, on a tall surface.
+Future<void> openAbout(
+  WidgetTester tester,
+  FakeBridge bridge, {
+  Size size = const Size(800, 2400),
+  double textScale = 1,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  await tester.pumpWidget(
+    ProviderScope(
+      retry: noRetry,
+      overrides: [
+        bridgeProvider.overrideWithValue(bridge),
+        disguiseServiceProvider.overrideWithValue(FakeDisguise()),
+      ],
+      child: MaterialApp(
+        theme: themeFrom(GerfautTokens.light, Brightness.light),
+        home: const SettingsScreen(section: SettingsSection.about),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   final copied = <String>[];
 
   setUp(() {
     copied.clear();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-          if (call.method == 'Clipboard.setData') {
-            copied.add((call.arguments as Map)['text'] as String);
-          }
-          return null;
-        });
+    captureClipboard(copied.add);
   });
-
-  tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, null);
-  });
-
-  Future<void> openAbout(
-    WidgetTester tester,
-    FakeBridge bridge, {
-    Size size = const Size(800, 2400),
-    double textScale = 1,
-  }) async {
-    tester.view.physicalSize = size;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    tester.platformDispatcher.textScaleFactorTestValue = textScale;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(bridge),
-          disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-        ],
-        child: MaterialApp(
-          theme: themeFrom(GerfautTokens.light, Brightness.light),
-          home: const SettingsScreen(section: SettingsSection.about),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
 
   Future<void> openDiagnostics(WidgetTester tester) async {
     await tester.dragUntilVisible(

@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/calculator.dart';
 import 'package:gerfaut/screens/lock_screen.dart';
-import 'package:gerfaut/screens/settings.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/lock.dart';
 import 'package:gerfaut/src/models.dart';
@@ -21,6 +20,7 @@ import 'package:gerfaut/widgets/update_notice.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:gerfaut/widgets/setting_switch.dart';
 
+import 'diagnostics_test.dart' show openAbout;
 import 'fakes.dart';
 
 const String _releases = 'https://gerfaut-wallet.com/download#android';
@@ -382,29 +382,11 @@ void main() {
   });
 
   group('the About card', () {
-    Future<void> open(WidgetTester tester, FakeBridge bridge) async {
-      useTallSurface(tester, height: 2400);
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: noRetry,
-          overrides: [
-            bridgeProvider.overrideWithValue(bridge),
-            disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-          ],
-          child: MaterialApp(
-            theme: themeFrom(GerfautTokens.light, Brightness.light),
-            home: const SettingsScreen(section: SettingsSection.about),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
     testWidgets('says what the automatic check does, and turns it off', (
       tester,
     ) async {
       final bridge = _bridge();
-      await open(tester, bridge);
+      await openAbout(tester, bridge);
       expect(find.text('Check automatically'), findsOneWidget);
       // Two sentences, the most a setting's line may take.
       expect(
@@ -433,7 +415,7 @@ void main() {
 
     testWidgets('reads the setting from the core', (tester) async {
       final bridge = _bridge()..updates.automatic = false;
-      await open(tester, bridge);
+      await openAbout(tester, bridge);
       expect(
         tester.widget<GerfautSwitch>(_switchOf('Check automatically')).value,
         isFalse,
@@ -446,7 +428,7 @@ void main() {
       final launcher = FakeUrlLauncher();
       UrlLauncherPlatform.instance = launcher;
       final bridge = _bridge();
-      await open(tester, bridge);
+      await openAbout(tester, bridge);
 
       await tester.tap(find.text('Check for updates'));
       await tester.pumpAndSettle();
@@ -463,7 +445,7 @@ void main() {
       final launcher = FakeUrlLauncher();
       UrlLauncherPlatform.instance = launcher;
       final bridge = _bridge()..updates.candidate = '0.2.0-rc.1';
-      await open(tester, bridge);
+      await openAbout(tester, bridge);
       const title = 'Include release candidates';
       expect(
         find.text(
@@ -504,7 +486,7 @@ void main() {
       final bridge = _bridge()
         ..updates.candidates = true
         ..updates.candidate = '0.3.0-rc.1';
-      await open(tester, bridge);
+      await openAbout(tester, bridge);
       await tester.tap(find.text('Check for updates'));
       await tester.pumpAndSettle();
       expect(find.text('Get 0.3.0-rc.1'), findsOneWidget);
@@ -521,7 +503,7 @@ void main() {
         'problem', (tester) async {
       final launcher = FakeUrlLauncher();
       UrlLauncherPlatform.instance = launcher;
-      await open(tester, _bridge());
+      await openAbout(tester, _bridge());
 
       final beta = isBetaVersion(appVersion);
       final pill = find.widgetWithText(StatusPill, 'Beta');
@@ -555,7 +537,7 @@ void main() {
     testWidgets('opens the privacy policy on the site', (tester) async {
       final launcher = FakeUrlLauncher();
       UrlLauncherPlatform.instance = launcher;
-      await open(tester, _bridge());
+      await openAbout(tester, _bridge());
 
       await tester.tap(find.text('Privacy policy'));
       await tester.pumpAndSettle();
@@ -566,7 +548,7 @@ void main() {
       tester,
     ) async {
       final bridge = _bridge()..updates.torDown = true;
-      await open(tester, bridge);
+      await openAbout(tester, bridge);
       await tester.tap(find.text('Check for updates'));
       await tester.pumpAndSettle();
       expect(bridge.updates.checks, 0);
@@ -585,7 +567,7 @@ void main() {
 
     testWidgets('says so when the daily check found Tor down', (tester) async {
       final bridge = _bridge()..updates.torUnavailable = true;
-      await open(tester, bridge);
+      await openAbout(tester, bridge);
       expect(find.textContaining('Tor could not be reached'), findsOne);
     });
 
@@ -593,7 +575,7 @@ void main() {
       tester,
     ) async {
       final bridge = _bridge(finds: null);
-      await open(tester, bridge);
+      await openAbout(tester, bridge);
       await tester.tap(find.text('Check for updates'));
       await tester.pumpAndSettle();
       expect(find.text('You are up to date.'), findsOneWidget);

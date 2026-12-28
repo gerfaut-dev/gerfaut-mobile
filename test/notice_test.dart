@@ -1,13 +1,14 @@
 import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/notice.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import 'fakes.dart';
 
 /// A panel narrow enough that anything of length wraps.
 Widget host(
@@ -328,21 +329,7 @@ void main() {
       tester,
     ) async {
       String? copied;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'Clipboard.setData') {
-            copied = (call.arguments as Map)['text'] as String?;
-          }
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
+      captureClipboard((text) => copied = text);
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         host(

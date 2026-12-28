@@ -49,6 +49,21 @@ void useTallSurface(WidgetTester tester, {double height = 3600}) {
   addTearDown(tester.view.reset);
 }
 
+/// Hands [keep] every text the app copies, until the test ends.
+void captureClipboard(void Function(String text) keep) {
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      keep((call.arguments as Map)['text'] as String);
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+}
+
 /// What the last sync of each wallet failed on, by id: the wallets with
 /// nothing to say are left out.
 Map<String, String> syncErrors(ProviderContainer container) {
