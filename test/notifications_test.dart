@@ -40,7 +40,6 @@ class FakeNotifications implements NotificationService {
   FakeNotifications({this.granted = true});
 
   bool granted;
-  int inits = 0;
   int permissionAsks = 0;
   final List<({int id, String title, String body})> posted = [];
 
@@ -64,7 +63,7 @@ class FakeNotifications implements NotificationService {
   Future<bool> deliverable() async => deliverableNow;
 
   @override
-  Future<void> init() async => inits++;
+  Future<void> init() async {}
 
   @override
   Future<bool> requestPermission() async {

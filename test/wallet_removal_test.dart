@@ -16,39 +16,7 @@ import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 
 import 'fakes.dart';
-
-/// The notifications up on the screen, each with the wallet it was
-/// posted for.
-class _Screen implements NotificationService {
-  final List<({int id, String body, String? walletId})> up = [];
-
-  @override
-  Future<void> show(
-    int id,
-    String title,
-    String body, {
-    String? walletId,
-  }) async => up.add((id: id, body: body, walletId: walletId));
-
-  @override
-  Future<void> cancelForWallet(String walletId) async =>
-      up.removeWhere((notice) => notice.walletId == walletId);
-
-  @override
-  Future<void> cancelAll() async => up.clear();
-
-  @override
-  Future<void> cancelAmounts() async {}
-
-  @override
-  Future<bool> deliverable() async => true;
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  Future<bool> requestPermission() async => true;
-}
+import 'notifications_test.dart' show FakeNotifications;
 
 /// A vault that, like the core, drops the transactions sent that touch a
 /// wallet when it removes the wallet.
@@ -95,7 +63,7 @@ void main() {
       },
       settings: kSeenSettings,
     )..keptBroadcasts.add(_sent);
-    final screen = _Screen();
+    final screen = FakeNotifications();
     final cache = _Cache();
     final board = FakeWidgetBoard(installed: {HomeWidgets.balance});
     await tester.pumpWidget(
@@ -156,7 +124,7 @@ void main() {
         .syncedElsewhere('w1', failure: 'unreachable');
     container.read(syncProvider.notifier).syncedElsewhere('w2');
     expect(board.data[WidgetKeys.balanceRowName(1)], 'Cold storage');
-    expect(screen.up.map((n) => n.walletId), unorderedEquals(['w1', 'w2']));
+    expect(screen.postedFor, unorderedEquals(['w1', 'w2']));
 
     await tester.tap(find.text('Remove').first);
     await tester.pumpAndSettle();
@@ -166,7 +134,7 @@ void main() {
 
     // The notifications of that wallet are off the screen, the other
     // wallet's still up.
-    expect(screen.up.map((n) => n.walletId), ['w2']);
+    expect(screen.postedFor, ['w2']);
     // Its copies in the cache are gone.
     expect(cache.cleared, 1);
     // Nothing of it is kept in memory; the other wallet is left alone.

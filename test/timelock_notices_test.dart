@@ -28,25 +28,22 @@ TxNotice _due(String walletId, {String fixture = 'timelock'}) =>
       'wallet_id': walletId,
     });
 
-FakeBridge _vault({
-  bool timelocks = true,
-  bool transactions = false,
-  Map<String, String> prefs = const {'notify.background': '900'},
-}) => FakeBridge(
-  wallets: [
-    makeMeta(),
-    makeMeta(id: 'w2', name: 'Spending'),
-  ],
-  settings: Settings(
-    preferences: kPreferences.copyWith(
-      notifyTimelocks: timelocks,
-      notifyNewTx: transactions,
-    ),
-    activeNetwork: Network.mainnet,
-    backends: const {},
-    appPrefs: {...prefs},
-  ),
-)..timelocksDue = [_due('w1')];
+FakeBridge _vault({bool timelocks = true, bool transactions = false}) =>
+    FakeBridge(
+      wallets: [
+        makeMeta(),
+        makeMeta(id: 'w2', name: 'Spending'),
+      ],
+      settings: Settings(
+        preferences: kPreferences.copyWith(
+          notifyTimelocks: timelocks,
+          notifyNewTx: transactions,
+        ),
+        activeNetwork: Network.mainnet,
+        backends: const {},
+        appPrefs: {'notify.background': '900'},
+      ),
+    )..timelocksDue = [_due('w1')];
 
 /// A platform that has not said yet which face the app wears.
 class _SilentDisguise extends FakeDisguise {

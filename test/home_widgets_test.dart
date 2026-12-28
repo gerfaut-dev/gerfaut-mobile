@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/settings/widgets_section.dart';
@@ -1219,25 +1220,32 @@ void main() {
   });
 
   group('the widgets settings', () {
+    Widget section(
+      FakeBridge bridge,
+      FakeWidgetBoard board, [
+      List<Override> more = const [],
+    ]) {
+      return ProviderScope(
+        retry: noRetry,
+        overrides: [
+          bridgeProvider.overrideWithValue(bridge),
+          widgetBoardProvider.overrideWithValue(board),
+          widgetSchedulerProvider.overrideWithValue((wanted) async {}),
+          ...more,
+        ],
+        child: MaterialApp(
+          theme: themeFrom(GerfautTokens.light, Brightness.light),
+          home: const Scaffold(body: WidgetsSection()),
+        ),
+      );
+    }
+
     testWidgets('the switch writes the preference and republishes', (
       tester,
     ) async {
       final bridge = _bridge();
       final board = FakeWidgetBoard(installed: {HomeWidgets.balance});
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: noRetry,
-          overrides: [
-            bridgeProvider.overrideWithValue(bridge),
-            widgetBoardProvider.overrideWithValue(board),
-            widgetSchedulerProvider.overrideWithValue((wanted) async {}),
-          ],
-          child: MaterialApp(
-            theme: themeFrom(GerfautTokens.light, Brightness.light),
-            home: const Scaffold(body: WidgetsSection()),
-          ),
-        ),
-      );
+      await tester.pumpWidget(section(bridge, board));
       final container = ProviderScope.containerOf(
         tester.element(find.byType(WidgetsSection)),
       );
@@ -1273,20 +1281,7 @@ void main() {
         ..lockSecret = '1234';
       bridge.appPrefs['widgets.balances'] = '1';
       final board = FakeWidgetBoard(installed: {HomeWidgets.balance});
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: noRetry,
-          overrides: [
-            bridgeProvider.overrideWithValue(bridge),
-            widgetBoardProvider.overrideWithValue(board),
-            widgetSchedulerProvider.overrideWithValue((wanted) async {}),
-          ],
-          child: MaterialApp(
-            theme: themeFrom(GerfautTokens.light, Brightness.light),
-            home: const Scaffold(body: WidgetsSection()),
-          ),
-        ),
-      );
+      await tester.pumpWidget(section(bridge, board));
       final container = ProviderScope.containerOf(
         tester.element(find.byType(WidgetsSection)),
       );
@@ -1314,21 +1309,11 @@ void main() {
 
     testWidgets('disguised, the card says the widgets are off', (tester) async {
       await tester.pumpWidget(
-        ProviderScope(
-          retry: noRetry,
-          overrides: [
-            bridgeProvider.overrideWithValue(_bridge()),
-            widgetBoardProvider.overrideWithValue(FakeWidgetBoard()),
-            widgetSchedulerProvider.overrideWithValue((wanted) async {}),
-            disguiseServiceProvider.overrideWithValue(
-              FakeDisguise(disguised: true),
-            ),
-          ],
-          child: MaterialApp(
-            theme: themeFrom(GerfautTokens.light, Brightness.light),
-            home: const Scaffold(body: WidgetsSection()),
+        section(_bridge(), FakeWidgetBoard(), [
+          disguiseServiceProvider.overrideWithValue(
+            FakeDisguise(disguised: true),
           ),
-        ),
+        ]),
       );
       await tester.pumpAndSettle();
 

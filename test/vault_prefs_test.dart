@@ -19,18 +19,7 @@ import 'package:gerfaut/src/state.dart';
 
 import 'core_fixtures.dart';
 import 'fakes.dart';
-
-/// Grants the permission and records nothing else.
-class _Granting implements NotificationService {
-  @override
-  Future<bool> requestPermission() async => true;
-
-  @override
-  Future<bool> deliverable() async => true;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+import 'notifications_test.dart' show FakeNotifications;
 
 /// A vault whose writes of this app's preferences wait for the test,
 /// or are refused while [refusing].
@@ -65,7 +54,7 @@ void main() {
       retry: noRetry,
       overrides: [
         bridgeProvider.overrideWithValue(bridge),
-        notificationServiceProvider.overrideWithValue(_Granting()),
+        notificationServiceProvider.overrideWithValue(FakeNotifications()),
         backgroundSchedulerProvider.overrideWithValue((seconds) async {
           scheduled.add(seconds);
         }),

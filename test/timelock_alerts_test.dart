@@ -377,9 +377,7 @@ void main() {
       final bridge = _vault(
         preferences: kPreferences.copyWith(notifyTimelocks: true),
       );
-      final container = await _open(tester, bridge, _page, disguised: true);
-      container.read(disguiseProvider);
-      await tester.pumpAndSettle();
+      await _open(tester, bridge, _page, disguised: true);
       expect(
         tester.widget<GerfautSwitch>(_switch('Notify me')).onChanged,
         isNull,
