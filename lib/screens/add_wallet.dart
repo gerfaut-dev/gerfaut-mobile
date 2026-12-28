@@ -180,7 +180,6 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
   /// descriptors and the preview address must come from one place. The
   /// derivation goes along, or picking a script would undo it.
   void _chooseScript(ScriptKind chosen) {
-    // ignore: unawaited_futures
     _parse(
       _rawController.text.trim(),
       script: chosen,
@@ -200,7 +199,6 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
       _parsing++;
       return;
     }
-    // ignore: unawaited_futures
     _parse(
       _rawController.text.trim(),
       script: _asked.script,
@@ -212,7 +210,6 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
   /// Rebuilds the wallet on the typed paths. What comes back is the
   /// core's answer: the card, the first address and the warnings.
   void _applyDerivation(ScriptKind script) {
-    // ignore: unawaited_futures
     _parse(
       _rawController.text.trim(),
       script: script,

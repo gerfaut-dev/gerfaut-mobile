@@ -1104,7 +1104,6 @@ class WalletSnapshot {
   final bool truncated;
 }
 
-/// Outcome of syncing one wallet.
 /// A transaction a sync brought in for the first time.
 class NewTx {
   const NewTx({
@@ -1700,6 +1699,7 @@ class LiveStopped extends LiveEvent {
   const LiveStopped();
 }
 
+/// Outcome of syncing one wallet.
 class SyncReport {
   const SyncReport({
     required this.walletId,

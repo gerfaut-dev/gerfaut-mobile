@@ -310,8 +310,7 @@ class _Hero extends ConsumerWidget {
           const SizedBox(height: GerfautSpacing.sm + GerfautSpacing.xs),
           Align(
             alignment: Alignment.centerLeft,
-            // Still behind the privacy warning: what moved up is the
-            // button, never the question it asks first.
+            // Still behind the privacy warning.
             child: PrimaryButton(
               label: 'View on mempool.space',
               icon: LucideIcons.externalLink,

@@ -348,8 +348,6 @@ class _SetLockSheetState extends State<_SetLockSheet> {
     super.dispose();
   }
 
-  /// What is wrong with the pair, in the core's own terms so the screen
-  /// never promises something the core would refuse.
   /// The core's own rules, checked before the sheet closes: a refusal
   /// after it would take the typing with it. Lengths are counted in
   /// characters, as the core counts them, not in UTF-16 units.

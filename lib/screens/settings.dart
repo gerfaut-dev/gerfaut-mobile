@@ -201,7 +201,7 @@ class SettingsScreen extends ConsumerWidget {
 }
 
 /// One section's page: its title in the bar, its cards below, nothing
-/// else. The cards are the same ones the single long page held.
+/// else.
 class SettingsSectionScreen extends ConsumerWidget {
   const SettingsSectionScreen({
     super.key,

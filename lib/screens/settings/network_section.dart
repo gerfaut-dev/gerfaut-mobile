@@ -1057,8 +1057,6 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
               // this line only says a .onion will take that route. Its
               // test checks Tor, not the server — Save backend does that —
               // so pointing at it from here read as a test of the server.
-              // Naming a port and asking for Orbot outlived the built-in
-              // client.
               Text(
                 'An address ending in .onion goes through Tor; the Tor '
                 'card below says which one.',
@@ -1679,9 +1677,7 @@ class _BackendOption extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // The dot rides the first line of a label that wraps, by
-                  // measurement — the 2px nudge it replaces was right at one
-                  // font size and wrong at every other.
+                  // The dot rides the first line of a label that wraps.
                   FirstLine(
                     style: tokens.bodySmall,
                     child: Container(
