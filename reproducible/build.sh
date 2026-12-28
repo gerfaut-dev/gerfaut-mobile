@@ -30,7 +30,7 @@ usage() {
 Options:
   --core DIR      gerfaut-core checkout (default: ../gerfaut-core)
   --image NAME    tag to build and run (default: gerfaut-mobile-rb:latest)
-  --out DIR       output directory (default: reproducible/out)
+  --out DIR       output directory, new or empty (default: reproducible/out)
   --ref REF       commit to build (default: HEAD)
   --version TAG   version used in the artifact names (default: from pubspec.yaml)
   --skip-image    reuse the image already built
@@ -86,6 +86,22 @@ epoch="$(git -C "$repo" log -1 --format=%ct "$ref")"
 [ -z "$(git -C "$repo" status --porcelain)" ] || \
     echo "warning: uncommitted changes are not part of the build ($ref is)" >&2
 
+# Whatever a directory already holds is not this script's to remove, so a
+# build only goes into an empty one.
+require_empty() {
+    local held
+    held="$(ls -A -- "$1")"
+    [ -z "$held" ] || {
+        echo "the output directory is not empty: $1" >&2
+        echo "empty it yourself, or name another one with --out" >&2
+        exit 1
+    }
+}
+# Absolute, because the engine takes a bare name after -v for a volume.
+mkdir -p -- "$out"
+out="$(CDPATH='' cd -- "$out" && pwd)"
+require_empty "$out"
+
 if [ "$build_image" -eq 1 ]; then
     echo "==> building $image"
     docker build -t "$image" "$(hostpath "$here")"
@@ -123,14 +139,15 @@ run_phase() {
         "$image"
 }
 
-rm -rf "$out"
-mkdir -p "$out"
 # The output folder reaches the phase with the network only to take the
 # Gradle hashes it writes.
 if [ "$write_verification" -eq 1 ]; then
     run_phase fetch -v "$(hostpath "$out"):/out"
 else
     run_phase fetch
+    # Again: the image and the downloads take long enough for a file to
+    # land there, and SHA256SUMS lists every APK the build finds.
+    require_empty "$out"
 fi
 run_phase build --network none -v "$(hostpath "$out"):/out"
 echo
