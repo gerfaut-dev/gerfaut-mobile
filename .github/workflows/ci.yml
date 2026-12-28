@@ -186,7 +186,7 @@ jobs:
   # the real app, its Rust core built and loaded through the bridge, a
   # vault created and its key kept by the Keystore (app_test.dart), then
   # every main screen drawn at a phone's size and at a foldable's inner
-  # display (screens_test.dart). Neither reaches the network.
+  # display (screens.dart). Neither reaches the network.
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -262,10 +262,9 @@ jobs:
           cat "$RUNNER_TEMP/emulator.log"
           exit "$(cat "$RUNNER_TEMP/emulator.status")"
 
-      # Both files in one run: two runs in a row would let the second read
-      # the first one's address of the app in the device log. app_test.dart
-      # expects the app's first launch, which screens_test.dart leaves
-      # intact: it draws made-up wallets and writes no vault.
+      # One file, app_test.dart, which runs the screens after the app's
+      # first launch: a second file would be built and installed as a
+      # second app.
       # It builds the debug APK, the Rust core with it; a test tool that
       # never reaches the app would wait for ever, hence its own limit.
       - name: Test on the emulator
