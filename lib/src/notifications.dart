@@ -306,12 +306,20 @@ int postedId(TxNotice notice) {
   });
 }
 
+Future<bool> _neverDisguised() async => false;
+
 /// Posts [notices] in order, each in the place of the one before it
 /// ([postedId]) and marked with its wallet.
-Future<void> postNotices(
+///
+/// The disguise may go on while one is on its way, and sweep the shade
+/// before it lands: [isDisguised] is asked again after each. Disguised,
+/// everything is taken off, the rest is not posted, and the answer is
+/// false.
+Future<bool> postNotices(
   NotificationService service,
-  List<TxNotice> notices,
-) async {
+  List<TxNotice> notices, {
+  Future<bool> Function() isDisguised = _neverDisguised,
+}) async {
   for (final notice in notices) {
     await service.show(
       postedId(notice),
@@ -319,18 +327,27 @@ Future<void> postNotices(
       notice.body,
       walletId: notice.payment?.walletId ?? notice.walletId,
     );
+    if (await isDisguised()) {
+      await service.cancelAll();
+      return false;
+    }
   }
+  return true;
 }
 
 /// Posts the timelocks the core has to say now, and tells it once a path
-/// that opened is posted: until then the core says the opening again.
+/// that opened is posted: until then the core says the opening again. One
+/// the disguise took off ([postNotices]) was not posted.
 Future<void> postTimelocks(
   GerfautBridge bridge,
   NotificationService service,
-  NoticeContext context,
-) async {
+  NoticeContext context, {
+  required Future<bool> Function() isDisguised,
+}) async {
   for (final notice in await bridge.timelockNotices(context)) {
-    await postNotices(service, [notice]);
+    if (!await postNotices(service, [notice], isDisguised: isDisguised)) {
+      return;
+    }
     final walletId = notice.walletId;
     if (walletId == null || notice.opened.isEmpty) continue;
     try {
@@ -400,8 +417,13 @@ class NewTxAnnouncer {
   final GerfautBridge bridge;
 
   /// Posts what the core says about [txs], in its order, or, when the
-  /// core cannot say it, [fallbackNotices].
-  Future<void> announce(List<LiveTx> txs, NoticeContext context) async {
+  /// core cannot say it, [fallbackNotices]. [isDisguised] is what
+  /// [postNotices] asks after each.
+  Future<void> announce(
+    List<LiveTx> txs,
+    NoticeContext context, {
+    Future<bool> Function() isDisguised = _neverDisguised,
+  }) async {
     if (txs.isEmpty) return;
     List<TxNotice> notices;
     try {
@@ -409,7 +431,7 @@ class NewTxAnnouncer {
     } catch (_) {
       notices = fallbackNotices(txs);
     }
-    await postNotices(service, notices);
+    await postNotices(service, notices, isDisguised: isDisguised);
   }
 }
 
@@ -429,10 +451,11 @@ Future<void> announceFromVault(
   final settings = await bridge.getSettings();
   final shared = settings.preferences;
   if (!shared.notifyNewTx || await isDisguised()) return;
-  await NewTxAnnouncer(
-    service,
-    bridge,
-  ).announce(claimed, await _contextFromVault(bridge, settings));
+  await NewTxAnnouncer(service, bridge).announce(
+    claimed,
+    await _contextFromVault(bridge, settings),
+    isDisguised: isDisguised,
+  );
   // Hidden while it was being said.
   if (!shared.masked && (await bridge.getSettings()).preferences.masked) {
     await service.cancelAmounts();
@@ -454,7 +477,7 @@ Future<void> announceTimelocksFromVault(
   final context = await _contextFromVault(bridge, settings);
   // Asked last: nothing comes between the answer and the core.
   if (await isDisguised()) return;
-  await postTimelocks(bridge, service, context);
+  await postTimelocks(bridge, service, context, isDisguised: isDisguised);
 }
 
 /// What a notice may say, read from the vault by an isolate that has no
@@ -540,11 +563,22 @@ class SyncAnnouncer {
       // disguise.
       final face = _ref.read(disguiseProvider);
       if (!face.loaded || face.disguised) return;
-      await postTimelocks(_ref.read(bridgeProvider), service, context);
+      await postTimelocks(
+        _ref.read(bridgeProvider),
+        service,
+        context,
+        isDisguised: _disguisedByNow,
+      );
     } catch (_) {
       // A notification that cannot be posted is not a failed sync.
     }
   }
+
+  /// Whether the disguise went on meanwhile. Asked of the platform: while
+  /// the app changes faces, the screens learn of it last, after the shade
+  /// was swept.
+  Future<bool> _disguisedByNow() =>
+      _ref.read(disguiseServiceProvider).isDisguised();
 
   /// What a notice may say, from what the screens hold. The choice of
   /// details is read from the vault in the same pass as the notices
@@ -578,7 +612,9 @@ class SyncAnnouncer {
     if (_ref.read(disguiseProvider).disguised) return;
     try {
       final context = await _context();
-      await _ref.read(newTxAnnouncerProvider).announce(claimed, context);
+      await _ref
+          .read(newTxAnnouncerProvider)
+          .announce(claimed, context, isDisguised: _disguisedByNow);
       // Hidden while it was being said.
       if (!context.masked && _ref.read(maskedProvider)) {
         await _ref.read(notificationServiceProvider).cancelAmounts();

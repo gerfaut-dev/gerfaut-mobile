@@ -497,6 +497,25 @@ void main() {
       expect(notices.amountsCancelled, 1);
     });
 
+    test('disguised while it was being said, it goes', () async {
+      final said = Completer<void>();
+      final notices = FakeNotifications()..posting = said.future;
+      var disguised = false;
+      final announced = announceFromVault(
+        vault(on),
+        notices,
+        claimed,
+        isDisguised: () async => disguised,
+      );
+      await pumpEventQueue();
+      // The disguise goes on, and sweeps what is posted by then.
+      disguised = true;
+      await notices.cancelAll();
+      said.complete();
+      await announced;
+      expect(notices.posted, isEmpty);
+    });
+
     test('is said under no name when the wallets cannot be read', () async {
       // Claimed is never handed out again: a list that fails must not
       // turn into silence. The core titles a notice it has no name for

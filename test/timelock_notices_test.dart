@@ -58,6 +58,7 @@ Future<ProviderContainer> _app(
   FakeNotifications service, {
   bool disguised = false,
   bool faceKnown = true,
+  FakeDisguise? face,
   List<int>? scheduled,
 }) async {
   final container = ProviderContainer(
@@ -70,7 +71,9 @@ Future<ProviderContainer> _app(
       ),
       livePlatformProvider.overrideWithValue(FakeLivePlatform()),
       disguiseServiceProvider.overrideWithValue(
-        faceKnown ? FakeDisguise(disguised: disguised) : _SilentDisguise(),
+        faceKnown
+            ? face ?? FakeDisguise(disguised: disguised)
+            : _SilentDisguise(),
       ),
     ],
   );
@@ -153,6 +156,46 @@ void main() {
       final (walletId, coins) = bridge.timelocksPosted.single;
       expect(walletId, 'w1');
       expect(coins, opened.opened);
+    });
+
+    test('disguised while it was being said, it goes, still to say', () async {
+      final said = Completer<void>();
+      final bridge = _vault()
+        ..timelocksDue = [_due('w1', fixture: 'timelock_open')];
+      final service = FakeNotifications()..posting = said.future;
+      final face = FakeDisguise();
+      final app = await _app(bridge, service, face: face);
+      final announced = app.read(syncAnnouncerProvider).timelocks();
+      await pumpEventQueue();
+      expect(bridge.timelockAsks, hasLength(1));
+      // The launcher changes faces and the shade is swept; the screens
+      // learn of it last.
+      face.disguised = true;
+      await service.cancelAll();
+      said.complete();
+      await announced;
+      expect(service.posted, isEmpty);
+      // The core was not told it was posted: it says it again later.
+      expect(bridge.timelocksPosted, isEmpty);
+    });
+
+    test('a payment disguised while it was being said goes as well', () async {
+      final said = Completer<void>();
+      final bridge = _vault(transactions: true, timelocks: false)
+        ..syncedIds.add('w1');
+      final service = FakeNotifications()..posting = said.future;
+      final face = FakeDisguise();
+      final app = await _app(bridge, service, face: face);
+      final landed = report([tx(1000)]);
+      bridge.recordNews(landed);
+      final announced = app.read(syncAnnouncerProvider).announce([landed]);
+      await pumpEventQueue();
+      expect(bridge.noticeAsks, hasLength(1));
+      face.disguised = true;
+      await service.cancelAll();
+      said.complete();
+      await announced;
+      expect(service.posted, isEmpty);
     });
 
     test('says the others when the vault cannot record one', () async {
@@ -307,6 +350,28 @@ void main() {
       ]);
       await run(bridge, service);
       expect(service.posted, hasLength(1));
+    });
+
+    test('disguised while it was being said, it goes, still to say', () async {
+      final said = Completer<void>();
+      final bridge = _vault()
+        ..timelocksDue = [_due('w1', fixture: 'timelock_open'), _due('w2')];
+      final service = FakeNotifications()..posting = said.future;
+      var disguised = false;
+      final checked = runBackgroundCheck(
+        bridge: bridge,
+        service: service,
+        bootstrap: () async {},
+        isDisguised: () async => disguised,
+      );
+      await pumpEventQueue();
+      expect(bridge.timelockAsks, hasLength(1));
+      disguised = true;
+      await service.cancelAll();
+      said.complete();
+      expect(await checked, isTrue);
+      expect(service.posted, isEmpty);
+      expect(bridge.timelocksPosted, isEmpty);
     });
 
     test('says it after a sync that failed too', () async {

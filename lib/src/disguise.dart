@@ -156,8 +156,8 @@ class DisguiseController extends Notifier<DisguiseState> {
       if (disguised) {
         // What was said before stays in the shade otherwise, headed with
         // the app's name and titled with a wallet's, over a calculator.
-        // After the swap: nothing posted from now on gets past the
-        // disguise, so this is the last of it.
+        // After the swap: a notice still on its way lands on a disguise
+        // it asks about once posted, and takes itself off (postNotices).
         try {
           await ref.read(notificationServiceProvider).cancelAll();
         } catch (_) {
