@@ -239,6 +239,43 @@ void main() {
       expect(find.byType(LockScreen), findsOneWidget);
     });
 
+    testWidgets('a check that fails keeps nothing of the PIN typed', (
+      tester,
+    ) async {
+      final bridge = locked();
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '9999');
+      // From here on the core gives no verdict, only an error.
+      bridge.lock = null;
+      await unlockWithPin(tester, '1234');
+
+      expect(find.textContaining('no lock is set'), findsOneWidget);
+      // Nothing was refused: no dots in the alert colour either.
+      final dots = tester.widget<PinDots>(find.byType(PinDots));
+      expect((dots.count, dots.refused), (0, false));
+    });
+
+    testWidgets('a check that fails keeps nothing of the password typed', (
+      tester,
+    ) async {
+      final bridge = locked(
+        lock: const AppLock(kind: LockKind.password, biometric: false),
+      );
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      bridge.lock = null;
+      await tester.enterText(find.byType(TextField), 'hunter two');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('no lock is set'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+    });
+
     testWidgets('the right PIN opens the app', (tester) async {
       await tester.pumpWidget(app(locked()));
       await tester.pumpAndSettle();

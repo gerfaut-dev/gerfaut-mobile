@@ -96,6 +96,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When a server answers without TLS, or without HTTPS, the test under Save backend first says that, if encryption worked there before, something may be answering in the server's place: keep it on and try another network. Turning it off comes last. For a .onion address, which Tor already encrypts, the advice is unchanged.
 - When a restore worked but Gerfaut cannot then switch to the network of the restored wallets, it says they are restored, and on which network.
 - In Settings › Network, "This is my node" turns off when you type or scan the address of another server, and comes back with the address you set it for.
+- When the PIN or the password could not be checked, the lock screen empties the field, as after a wrong one.
 
 ### Security
 

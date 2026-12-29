@@ -193,7 +193,14 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       HapticFeedback.mediumImpact();
       if (verdict.retryAfterSecs > 0) _startCountdown(verdict.retryAfterSecs);
     } catch (error) {
-      if (mounted) setState(() => _message = '$error');
+      if (mounted) {
+        setState(() {
+          _controller.clear();
+          _pin = '';
+          _refused = 0;
+          _message = '$error';
+        });
+      }
     } finally {
       if (mounted) setState(() => _checking = false);
     }
