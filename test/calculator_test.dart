@@ -16,7 +16,7 @@ import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/window.dart';
 
 import 'fakes.dart';
-import 'lock_test.dart' show locked;
+import 'lock_test.dart' show locked, sendLifecycle;
 
 /// Types a run of keys into a calculator, one character at a time:
 /// digits, '.', the operator glyphs, and the words c and =.
@@ -440,6 +440,80 @@ void main() {
       // The lock rose again, and disguised that means the calculator.
       expect(find.byType(CalculatorScreen), findsOneWidget);
       expect(find.text('Cold storage'), findsNothing);
+    });
+
+    testWidgets('a number typed goes when the calculator leaves the screen', (
+      tester,
+    ) async {
+      final bridge = locked(wallets: [makeMeta()]);
+      await tester.pumpWidget(disguisedApp(bridge));
+      await tester.pumpAndSettle();
+
+      for (final d in ['1', '2', '3', '4']) {
+        await tester.tap(find.widgetWithText(InkWell, d));
+        await tester.pump();
+      }
+      expect(find.text('1,234'), findsOneWidget);
+
+      await sendLifecycle(tester, AppLifecycleState.paused);
+      await sendLifecycle(tester, AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('1,234'), findsNothing);
+
+      // Equals has nothing left to try.
+      await tester.tap(find.bySemanticsLabel('Equals'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CalculatorScreen), findsOneWidget);
+      expect(bridge.lockCalls, isEmpty);
+    });
+
+    testWidgets('so do a result and its history, behind a failed start too', (
+      tester,
+    ) async {
+      // A start that failed has no app behind the calculator to say it
+      // left: the calculator hears it by itself.
+      final tried = <String>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            disguiseServiceProvider.overrideWithValue(
+              FakeDisguise(disguised: true),
+            ),
+            windowGuardProvider.overrideWithValue(FakeWindowGuard()),
+          ],
+          child: MaterialApp(
+            home: CalculatorScreen(onPin: (digits) async => tried.add(digits)),
+          ),
+        ),
+      );
+      for (final d in ['5', '6', '7', '8']) {
+        await tester.tap(find.widgetWithText(InkWell, d));
+        await tester.pump();
+      }
+      await tester.tap(find.bySemanticsLabel('Equals'));
+      await tester.pump();
+      expect(tried, ['5678']);
+      expect(find.text('5,678 ='), findsOneWidget);
+
+      await sendLifecycle(tester, AppLifecycleState.paused);
+      await sendLifecycle(tester, AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.textContaining('5,678'), findsNothing);
+    });
+
+    testWidgets('a number stays while something only takes the focus', (
+      tester,
+    ) async {
+      await tester.pumpWidget(disguisedApp(locked()));
+      await tester.pumpAndSettle();
+      for (final d in ['1', '2', '3']) {
+        await tester.tap(find.widgetWithText(InkWell, d));
+        await tester.pump();
+      }
+      await sendLifecycle(tester, AppLifecycleState.inactive);
+      await sendLifecycle(tester, AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('123'), findsOneWidget);
     });
   });
 }

@@ -98,6 +98,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- Under the calculator disguise, the calculator clears itself each time it leaves the screen. A sum under way goes too.
 - Turning Tor on, or choosing another server, stops a sync under way at once and starts it again on the new route. The preview of a transaction does the same. A broadcast waits for the server it is talking to, which may already have the transaction, then tries no other server on the old route. They used to finish on the old one.
 - The price, the update check and the test of a server also stop when Tor is turned on, turned off or reached another way, and start again on the new route.
 - Before a broadcast, a coin already spent in a block only holds the transaction back once that block is proven. Without the proof, the caution gives it as the word of the server, and you can still broadcast. That word used to be enough.
