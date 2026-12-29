@@ -1,6 +1,10 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/src/documents.dart';
+import 'package:gerfaut/src/lock.dart';
+
+import 'lock_test.dart' show lockedApp;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -63,6 +67,119 @@ void main() {
     });
   });
 
+  group('a save dialog up while the lock moves', () {
+    /// Every call the activity was sent, in order.
+    late List<MethodCall> calls;
+
+    /// Saves a file as the export screens do, the activity naming a place
+    /// once [meanwhile] has happened behind its dialog.
+    Future<bool> save(
+      ProviderContainer app,
+      LockController lock,
+      void Function() meanwhile, {
+      bool named = true,
+    }) {
+      calls = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            if (call.method != 'createDocument') return null;
+            lock.noteHidden();
+            meanwhile();
+            return named;
+          });
+      return lock.excursion(
+        () => app
+            .read(documentSaverProvider)
+            .save(
+              bytes: Uint8List.fromList([1, 2, 3]),
+              filename: 'a.csv',
+              mimeType: 'text/csv',
+            ),
+      );
+    }
+
+    List<String> asked() => [for (final call in calls) call.method];
+
+    /// The app unlocked, on a clock the test moves.
+    Future<({ProviderContainer container, LockController lock, _Clock clock})>
+    open() async {
+      final app = lockedApp();
+      final clock = _Clock();
+      app.lock
+        ..clock = (() => clock.now)
+        ..uptime = (() => clock.now.difference(_Clock.start));
+      await app.lock.unlock('1234');
+      return (container: app.container, lock: app.lock, clock: clock);
+    }
+
+    test('writes nothing once the screen went off', () async {
+      final app = await open();
+      expect(await save(app.container, app.lock, app.lock.screenOff), isFalse);
+      expect(asked(), ['createDocument', 'abandonDocument']);
+    });
+
+    test('writes nothing when the return is due to lock', () async {
+      final app = await open();
+      final saved = await save(app.container, app.lock, () {
+        app.clock.now = app.clock.now.add(const Duration(hours: 1));
+      });
+      expect(saved, isFalse);
+      expect(asked(), ['createDocument', 'abandonDocument']);
+      app.lock.noteResumed();
+      expect(app.container.read(lockProvider).locked, isTrue);
+    });
+
+    test('nor when the return locked before the answer came', () async {
+      final app = await open();
+      final saved = await save(app.container, app.lock, () {
+        app.clock.now = app.clock.now.add(const Duration(hours: 1));
+        app.lock.noteReturning();
+      });
+      expect(saved, isFalse);
+      expect(asked(), ['createDocument', 'abandonDocument']);
+    });
+
+    test('nor when the lock came down and was opened again', () async {
+      final app = await open();
+      late Future<void> opened;
+      final saved = await save(app.container, app.lock, () {
+        app.lock.screenOff();
+        opened = app.lock.unlock('1234');
+      });
+      await opened;
+      expect(saved, isFalse);
+      expect(asked(), ['createDocument', 'abandonDocument']);
+    });
+
+    test('an ordinary trip writes the bytes it was asked to', () async {
+      final app = await open();
+      final saved = await save(app.container, app.lock, () {
+        app.clock.now = app.clock.now.add(const Duration(minutes: 5));
+      });
+      expect(saved, isTrue);
+      expect(asked(), ['createDocument', 'writeDocument']);
+      expect(calls.last.arguments, {
+        'bytes': Uint8List.fromList([1, 2, 3]),
+      });
+      app.lock.noteResumed();
+      expect(app.container.read(lockProvider).locked, isFalse);
+    });
+
+    test('with no lock set, the screen going off changes nothing', () async {
+      final app = await open();
+      app.lock.syncFromSettings(null);
+      expect(await save(app.container, app.lock, app.lock.screenOff), isTrue);
+      expect(asked(), ['createDocument', 'writeDocument']);
+    });
+
+    test('a dialog waved away leaves nothing to write or abandon', () async {
+      final app = await open();
+      expect(await save(app.container, app.lock, () {}, named: false), isFalse);
+      expect(asked(), ['createDocument']);
+    });
+  });
+
   group('the open channel', () {
     void answer(Object? Function(MethodCall call) reply) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -118,4 +235,10 @@ void main() {
       expect(openBoundedFile(maxBytes: 64), throwsA(isA<PlatformException>()));
     });
   });
+}
+
+/// A clock the test moves, both of the lock's at once.
+class _Clock {
+  static final DateTime start = DateTime(2026, 9, 25, 14);
+  DateTime now = start;
 }

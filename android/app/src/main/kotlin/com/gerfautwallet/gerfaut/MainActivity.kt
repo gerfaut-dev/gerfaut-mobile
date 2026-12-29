@@ -147,9 +147,13 @@ class MainActivity : FlutterFragmentActivity() {
         super.onNewIntent(intent)
     }
 
-    // The save under way: the bytes to write once the picker names a
-    // place, and the call waiting for the answer. One at a time.
-    private var pendingSave: PendingSave? = null
+    // The save dialog up: the call waiting for its answer. One at a time.
+    private var pendingSave: MethodChannel.Result? = null
+
+    // The place the dialog named, until the Dart side sends the bytes for
+    // it or abandons it: only that side knows whether the lock came down
+    // while the dialog was up.
+    private var namedPlace: Uri? = null
 
     // Registered as a field, before the activity starts, the way the
     // result API requires.
@@ -163,39 +167,12 @@ class MainActivity : FlutterFragmentActivity() {
                 // the bytes went with it: nobody is waiting for an answer,
                 // and the empty document the picker created must not stay
                 // under the name the user chose.
-                if (uri != null) discardDocument(uri)
+                if (uri != null) discardUnwritten(uri)
                 return@registerForActivityResult
             }
-            if (uri == null) {
-                // Waved away: nothing was written anywhere.
-                save.result.success(false)
-                return@registerForActivityResult
-            }
-            // A provider may send the file over the network as it is
-            // written, as one may fetch it when it is read: written off
-            // the main thread, answered on it, or a slow cloud freezes
-            // the screen.
-            Thread {
-                val failure = try {
-                    val stream = contentResolver.openOutputStream(uri, "wt")
-                        ?: throw IOException("the document could not be opened for writing")
-                    stream.use { it.write(save.bytes) }
-                    null
-                } catch (error: Exception) {
-                    // An empty or half-written file under the chosen name
-                    // would pass for the export: it goes before the
-                    // failure is told.
-                    discardDocument(uri)
-                    error
-                }
-                runOnUiThread {
-                    if (failure == null) {
-                        save.result.success(true)
-                    } else {
-                        save.result.error("write_failed", failure.message, null)
-                    }
-                }
-            }.start()
+            // Waved away, nothing is named and nothing written anywhere.
+            namedPlace = uri
+            save.success(uri != null)
         }
 
     // The file being picked: the call waiting for its bytes, and how
@@ -324,16 +301,28 @@ class MainActivity : FlutterFragmentActivity() {
                 "createDocument" -> {
                     val filename = call.argument<String>("filename")
                     val mimeType = call.argument<String>("mimeType")
-                    val bytes = call.argument<ByteArray>("bytes")
-                    if (filename == null || mimeType == null || bytes == null) {
+                    if (filename == null || mimeType == null) {
                         result.error(
                             "bad_argument",
-                            "createDocument takes filename, mimeType and bytes",
+                            "createDocument takes filename and mimeType",
                             null,
                         )
                     } else {
-                        createDocument(filename, mimeType, bytes, result)
+                        createDocument(filename, mimeType, result)
                     }
+                }
+                "writeDocument" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (bytes == null) {
+                        result.error("bad_argument", "writeDocument takes bytes", null)
+                    } else {
+                        writeDocument(bytes, result)
+                    }
+                }
+                "abandonDocument" -> {
+                    namedPlace?.let { discardUnwritten(it) }
+                    namedPlace = null
+                    result.success(null)
                 }
                 "share" -> {
                     val filename = call.argument<String>("filename")
@@ -736,14 +725,13 @@ class MainActivity : FlutterFragmentActivity() {
         super.onDestroy()
     }
 
-    // Opens the system's save dialog on a new document and writes the
-    // bytes to whatever place it names. Answers true once written,
-    // false when the dialog was dismissed, and an error when the dialog
-    // could not open at all.
+    // Opens the system's save dialog on a new document. Answers true once
+    // it named a place, which waits for writeDocument or
+    // abandonDocument, false when the dialog was dismissed, and an error
+    // when the dialog could not open at all.
     private fun createDocument(
         filename: String,
         mimeType: String,
-        bytes: ByteArray,
         result: MethodChannel.Result,
     ) {
         if (pendingSave != null) {
@@ -755,7 +743,7 @@ class MainActivity : FlutterFragmentActivity() {
             type = mimeType
             putExtra(Intent.EXTRA_TITLE, filename)
         }
-        pendingSave = PendingSave(bytes, result)
+        pendingSave = result
         try {
             saveDialog.launch(intent)
         } catch (error: Exception) {
@@ -774,6 +762,40 @@ class MainActivity : FlutterFragmentActivity() {
                 )
             }
         }
+    }
+
+    // Writes the bytes to the place the save dialog named, once. A
+    // provider may send the file over the network as it is written, as
+    // one may fetch it when it is read: written off the main thread,
+    // answered on it, or a slow cloud freezes the screen.
+    private fun writeDocument(bytes: ByteArray, result: MethodChannel.Result) {
+        val uri = namedPlace
+        namedPlace = null
+        if (uri == null) {
+            result.error("write_failed", "no place was named for the file", null)
+            return
+        }
+        Thread {
+            val failure = try {
+                val stream = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IOException("the document could not be opened for writing")
+                stream.use { it.write(bytes) }
+                null
+            } catch (error: Exception) {
+                // An empty or half-written file under the chosen name
+                // would pass for the export: it goes before the failure
+                // is told.
+                discardDocument(uri)
+                error
+            }
+            runOnUiThread {
+                if (failure == null) {
+                    result.success(null)
+                } else {
+                    result.error("write_failed", failure.message, null)
+                }
+            }
+        }.start()
     }
 
     // Writes the file off the main thread, then opens the share sheet on
@@ -897,6 +919,19 @@ class MainActivity : FlutterFragmentActivity() {
         }
         val bytes = out.toByteArray()
         return mapOf("name" to name, "size" to bytes.size.toLong(), "bytes" to bytes)
+    }
+
+    // Takes back the empty document the picker created for a save that
+    // wrote nothing. The dialog can also name a file that was there
+    // before: that one is not empty, and stays (UnwrittenDocument). Off
+    // the main thread, for a provider behind a network.
+    private fun discardUnwritten(uri: Uri) {
+        Thread {
+            UnwrittenDocument.discard(
+                open = { contentResolver.openInputStream(uri) },
+                delete = { discardDocument(uri) },
+            )
+        }.start()
     }
 
     // Removes a document the picker created for a save that did not
@@ -1215,8 +1250,6 @@ class MainActivity : FlutterFragmentActivity() {
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         return if (night == Configuration.UI_MODE_NIGHT_YES) CALCULATOR_DARK else CALCULATOR_LIGHT
     }
-
-    private class PendingSave(val bytes: ByteArray, val result: MethodChannel.Result)
 
     private class PendingOpen(val maxBytes: Int, val result: MethodChannel.Result)
 

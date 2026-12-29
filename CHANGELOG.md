@@ -98,6 +98,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- When Gerfaut locks while a save dialog is open, the transaction history or the backup you were saving is not written, and no empty file is left behind. Save it again once you unlock.
 - A notification on its way while you turn the calculator disguise on is taken off the notification shade. The opening of a recovery path is told again once the disguise is off.
 - Under the calculator disguise, a file picker, save dialog or share sheet Gerfaut opened leaves you 1 minute to come back before it locks. Settings › Security says so. Without the disguise, you have 10 minutes.
 - Under the calculator disguise, the calculator clears itself each time it leaves the screen. A sum under way goes too.
