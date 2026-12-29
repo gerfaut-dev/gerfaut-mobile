@@ -269,9 +269,19 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       var active = (await container.read(settingsProvider.future))
           .activeNetwork;
       final added = report.added;
+      // Where the wallets landed, when the workspace cannot follow.
+      Network? elsewhere;
       if (added.isNotEmpty && !added.any((w) => w.network == active)) {
-        active = added.first.network;
-        await bridge.setActiveNetwork(active);
+        // The restore is written whatever happens here: a switch that
+        // fails must not read as a failed restore. The network is set
+        // from the settings.
+        final landed = added.first.network;
+        try {
+          await bridge.setActiveNetwork(landed);
+          active = landed;
+        } catch (_) {
+          elsewhere = landed;
+        }
       }
       // Leaving the screen mid-import must not swallow the result: the
       // wallets are in the vault either way, and the lists have to be
@@ -287,12 +297,12 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       unawaited(
         container
             .read(syncProvider.notifier)
-            .syncRestored(active)
+            .syncRestored(elsewhere ?? active)
             .catchError((_) => null),
       );
       if (!mounted) return;
       navigator.pop();
-      toast.show(restoredWords(report, _leftOut(report)));
+      toast.show(restoredWords(report, _leftOut(report), elsewhere: elsewhere));
     } on BridgeException catch (error) {
       if (mounted) {
         setState(() => _error = _restoreMessageOf(error));
@@ -754,10 +764,16 @@ String calledInBackup(int index, String name) =>
 /// What a restore did, each part said only when it happened: one that
 /// only brought watched wallets up restored none. [leftOut] names the
 /// wallets the core cannot watch.
-String restoredWords(ImportReport report, List<String> leftOut) {
+String restoredWords(
+  ImportReport report,
+  List<String> leftOut, {
+  Network? elsewhere,
+}) {
   final count = report.added.length;
+  final where = elsewhere == null ? '' : ' on ${elsewhere.label}';
   final parts = [
-    if (count > 0) count == 1 ? '1 wallet restored' : '$count wallets restored',
+    if (count > 0)
+      '${count == 1 ? '1 wallet' : '$count wallets'} restored$where',
     if (report.settingsApplied)
       count > 0 ? 'settings applied' : 'Settings applied',
     ?_caughtUpWords(report.caughtUp),

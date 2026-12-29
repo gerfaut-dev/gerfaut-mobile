@@ -2023,6 +2023,50 @@ void main() {
       expect(find.text('PINNED CERTIFICATES'), findsNothing);
     });
 
+    testWidgets('a restore written stays one when the network cannot follow', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final synced = <Network?>[];
+      final bridge = FakeBridge();
+      bridge.onPreviewBackup = (_, _) => preview(settings: true);
+      bridge.onImportBackup = (_, _, _) {
+        bridge.setGapLimit(35);
+        return ImportReport(
+          added: [makeMeta(network: Network.signet)],
+          skipped: 0,
+          settingsApplied: true,
+        );
+      };
+      bridge.onSetActiveNetwork = (_) =>
+          throw coreFailure('vault', 'disk full');
+      bridge.onSyncAll = (network) {
+        synced.add(network);
+        return const SyncAllReport(reports: [], failures: []);
+      };
+      await openBackup(tester, bridge);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(BackupRestoreScreen)),
+      );
+      expect(
+        (await container.read(settingsProvider.future)).gapLimit,
+        isNot(35),
+      );
+      await tester.tap(find.text('Restore 2 wallets'));
+      await tester.pumpAndSettle();
+
+      // Said as the restore it is, with where the wallet landed.
+      expect(
+        find.text('1 wallet restored on Signet · settings applied'),
+        findsOneWidget,
+      );
+      expect(find.byType(BackupRestoreScreen), findsNothing);
+      // What the restore wrote is read again, and the wallet gets its
+      // first sync where it is.
+      expect((await container.read(settingsProvider.future)).gapLimit, 35);
+      expect(synced, [Network.signet]);
+    });
+
     testWidgets('a restore states what it added', (tester) async {
       useTallSurface(tester);
       final bridge = FakeBridge();

@@ -94,6 +94,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In the preview of a restore, a network the backup sets to "Automatic" reads "Automatic · public servers, tried in turn", with "through Tor" when that is the route.
 - When a descriptor counts the same key twice, the sentence at the top of the Policy screen says which key is counted twice.
 - When a server answers without TLS, or without HTTPS, the test under Save backend first says that, if encryption worked there before, something may be answering in the server's place: keep it on and try another network. Turning it off comes last. For a .onion address, which Tor already encrypts, the advice is unchanged.
+- When a restore worked but Gerfaut cannot then switch to the network of the restored wallets, it says they are restored, and on which network.
 
 ### Security
 
