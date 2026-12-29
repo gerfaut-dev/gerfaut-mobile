@@ -1820,6 +1820,61 @@ void main() {
       );
     });
 
+    testWidgets('the automatic choice names no single server', (tester) async {
+      useTallSurface(tester);
+      final sent = jsonDecode(
+        coreCaseJson('BackupBackendPreview', 'automatic'),
+      ) as Map<String, dynamic>;
+      final bridge = FakeBridge();
+      bridge.onPreviewBackup = (_, _) => BackupPreview(
+        createdAt: 1755000000,
+        hasSettings: true,
+        wallets: preview().wallets,
+        backends: [
+          BackupBackend.fromJson(sent),
+          BackupBackend.fromJson({...sent, 'network': 'mainnet', 'tor': true}),
+        ],
+        gapLimit: 20,
+      );
+      await openBackup(tester, bridge);
+
+      final direct = find.text(
+        'Automatic · public servers, tried in turn',
+        findRichText: true,
+      );
+      expect(direct, findsOneWidget);
+      expect(
+        find.text(
+          'Automatic · public servers, tried in turn, through Tor',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('mempool.space', findRichText: true),
+        findsNothing,
+      );
+      // Words of the app, not a host to check letter by letter.
+      final tokens = Theme.of(tester.element(find.byType(BackupRestoreScreen)))
+          .extension<GerfautTokens>()!;
+      TextStyle? styleOf(String text) {
+        TextStyle? found;
+        for (final line in tester.widgetList<RichText>(find.byType(RichText))) {
+          line.text.visitChildren((span) {
+            if (span is TextSpan && span.text == text) found = span.style;
+            return true;
+          });
+        }
+        return found;
+      }
+
+      expect(
+        styleOf('Automatic · public servers, tried in turn')?.fontFamily,
+        tokens.bodySmall.fontFamily,
+      );
+      expect(tokens.bodySmall.fontFamily, isNot(tokens.data.fontFamily));
+    });
+
     testWidgets('a wallet a restore moves forward says where to', (
       tester,
     ) async {

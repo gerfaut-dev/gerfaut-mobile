@@ -556,6 +556,7 @@ const Map<String, String> _ignored = {
 const Map<String, String> _lenient = {
   'AddressList': 'truncated',
   'AppLock': 'biometric',
+  'BackupBackendPreview': 'automatic tor',
   'BackupPreview': 'backends electrum_hosts',
   'LeftOut': 'reason limits own_node',
   'LiveEvent': 'stage message kind state transport server watched_scripts pushed_scripts left_out_scripts left_out_wallets wallets server_software left_out',

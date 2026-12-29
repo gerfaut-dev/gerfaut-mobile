@@ -565,6 +565,11 @@ class _ReadPanel extends StatelessWidget {
   }
 }
 
+/// What a backup that leaves the choice to Gerfaut would put in place.
+String _automaticWords(BackupBackend backend) =>
+    'Automatic · public servers, tried in turn'
+    '${backend.tor ? ', through Tor' : ''}';
+
 /// What the node settings of a backup would put in place, named.
 ///
 /// The toggle above says what is replaced; a person deciding has to
@@ -638,7 +643,16 @@ class _SettingsPanel extends StatelessWidget {
                         child: Text.rich(
                           TextSpan(
                             children: [
-                              TextSpan(text: backend.backend, style: value),
+                              // Automatic is no one server: words of
+                              // the app, not a host to read letter by
+                              // letter.
+                              if (backend.automatic)
+                                TextSpan(
+                                  text: _automaticWords(backend),
+                                  style: tokens.bodySmall,
+                                )
+                              else
+                                TextSpan(text: backend.backend, style: value),
                               if (backend.cleartext)
                                 TextSpan(text: ' · in the clear', style: muted),
                               if (backend.leavesTor)
