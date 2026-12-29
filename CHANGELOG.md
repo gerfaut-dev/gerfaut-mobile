@@ -78,6 +78,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A wallet name no longer keeps invisible characters that change the order in which it is read, nor line breaks.
 - When two wallets hold the same coin and only one of them has seen it spent in a block, the total no longer counts it.
 - A transaction replaced by one that pays a higher fee no longer counts in the total beside its replacement, when only one of your wallets has seen the replacement. A payment from one of your wallets to another counts for both as soon as one of them has seen it.
+- When two of your wallets hold the same coin, the preview of a transaction takes its amount and state from the wallet that knows more about it. A watched address could replace the amount your own wallet had proven with the one a server gave. Change is marked as change whatever the order of your wallets.
+- In the preview of a transaction, the caution about an output too small for most nodes now goes by the type of its address: under 294 sats for P2WPKH, 330 for P2WSH and P2TR, and 546 for P2PKH. It used to show for every output under 546 sats.
+- On a watched address, a coin whose amount was already read keeps it when the server refuses to give the transaction that funded it.
+- Live could go quiet on a server that runs mempool, such as mempool.space, when your list of addresses changed while the server was refusing the previous one. It now follows the new list right away.
+- On such a server, Live no longer drops a working connection when looking up your transactions takes long. All your wallets used to sync again each time.
+- The details of an old mining reward could name the wrong block, such as block 486,604,799 for a transaction from 2012. The height now shows only when it is the one of its block.
+- In Settings › Network, a Bitcoin address or an extended public key typed as a server and followed by a port is refused for what it is. The message used to repeat it as a wrong host name.
 - While Live has no server to follow your wallets on, such as when Tor is not ready, the background check syncs them, as it does with Live off.
 - An Electrum server saved with an IPv6 address no longer comes back in Settings › Network with its address cut in two, and an IPv6 address typed without brackets can be saved.
 - In the preview of a transaction, a long wallet name now ends with "…" inside its label instead of running off the screen.
