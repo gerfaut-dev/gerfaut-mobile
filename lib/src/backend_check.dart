@@ -238,11 +238,24 @@ String backendFailureWords(
     BackendProblem.tor =>
       'Tor is not available: ${_sentence(check.detail)} Check Settings › '
           'Network › Tor, then test again.',
-    BackendProblem.notTls =>
-      electrum
-          ? "This port does not use TLS. Turn TLS off, or use the server's "
-                'TLS port (often 50002).'
-          : 'This address does not use HTTPS. Use http:// instead.',
+    // Tor already encrypts the way to an onion service. Elsewhere,
+    // giving up TLS sends the addresses in the clear: it comes last.
+    BackendProblem.notTls => switch ((electrum, check.tor)) {
+      (true, true) =>
+        "This port does not use TLS. Turn TLS off, or use the server's "
+            'TLS port (often 50002).',
+      (false, true) => 'This address does not use HTTPS. Use http:// instead.',
+      (true, false) =>
+        'This port answered without TLS. If TLS worked here before, '
+            "something may be answering in the server's place: keep TLS on "
+            "and try another network. Otherwise, use the server's TLS port "
+            '(often 50002), or turn TLS off if it has none.',
+      (false, false) =>
+        'This address answered without HTTPS. If HTTPS worked here before, '
+            "something may be answering in the server's place: keep https:// "
+            'and try another network. Otherwise, the server may only answer '
+            'over http://.',
+    },
     BackendProblem.needsTls =>
       electrum
           ? 'This port expects TLS. Turn TLS on.'

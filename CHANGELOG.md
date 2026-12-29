@@ -93,6 +93,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In Settings › Network, what a save or a scan said about the server of one network no longer shows under the server of another. When a save is refused after you switched networks, a message names the network it was for.
 - In the preview of a restore, a network the backup sets to "Automatic" reads "Automatic · public servers, tried in turn", with "through Tor" when that is the route.
 - When a descriptor counts the same key twice, the sentence at the top of the Policy screen says which key is counted twice.
+- When a server answers without TLS, or without HTTPS, the test under Save backend first says that, if encryption worked there before, something may be answering in the server's place: keep it on and try another network. Turning it off comes last. For a .onion address, which Tor already encrypts, the advice is unchanged.
 
 ### Security
 

@@ -197,17 +197,37 @@ void main() {
         'The server refused the connection. Check the port, and that the '
             'server is running.',
       ),
+      // Giving up TLS sends the addresses in the clear: it comes last.
       (
         'TLS on a plain Electrum port',
         const CustomElectrum(url: 'ssl://node.local:50002'),
         _failed('not_tls'),
-        "This port does not use TLS. Turn TLS off, or use the server's TLS "
-            'port (often 50002).',
+        'This port answered without TLS. If TLS worked here before, '
+            "something may be answering in the server's place: keep TLS on "
+            "and try another network. Otherwise, use the server's TLS port "
+            '(often 50002), or turn TLS off if it has none.',
       ),
       (
         'HTTPS on a plain Esplora address',
         const CustomEsplora(url: 'https://node.local:50002/api'),
         _failed('not_tls'),
+        'This address answered without HTTPS. If HTTPS worked here before, '
+            "something may be answering in the server's place: keep https:// "
+            'and try another network. Otherwise, the server may only answer '
+            'over http://.',
+      ),
+      // Tor already encrypts the way to an onion service.
+      (
+        'TLS on a plain onion Electrum port',
+        const CustomElectrum(url: 'ssl://node.onion:50002'),
+        _failed('not_tls', tor: true),
+        "This port does not use TLS. Turn TLS off, or use the server's TLS "
+            'port (often 50002).',
+      ),
+      (
+        'HTTPS on a plain onion Esplora address',
+        const CustomEsplora(url: 'https://node.onion/api'),
+        _failed('not_tls', tor: true),
         'This address does not use HTTPS. Use http:// instead.',
       ),
       (
