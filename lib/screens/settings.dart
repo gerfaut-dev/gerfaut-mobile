@@ -6,7 +6,7 @@ import '../src/disguise.dart';
 import '../src/models.dart';
 import '../src/notifications.dart';
 import '../src/state.dart';
-import '../src/updates.dart' show isBetaVersion;
+import '../src/updates.dart' show appVersion, isBetaVersion;
 import '../theme/tokens.dart';
 import '../widgets/app_bar.dart';
 import 'scan.dart';
@@ -22,6 +22,7 @@ import 'settings/widgets_section.dart';
 import '../widgets/fitted_text.dart';
 import '../widgets/page_edges.dart';
 import '../widgets/readable_width.dart';
+import '../widgets/section_card.dart';
 import '../widgets/word_glyph.dart';
 
 /// The seven sections of the settings, in the order the root lists
@@ -97,11 +98,7 @@ class SettingsScreen extends ConsumerWidget {
               // the page under it, the box's fill would hide it.
               Container(
                 clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: tokens.surface,
-                  borderRadius: BorderRadius.circular(GerfautRadius.lg),
-                  border: Border.all(color: tokens.border),
-                ),
+                decoration: SectionCard.frame(tokens),
                 child: Material(
                   type: MaterialType.transparency,
                   child: Column(
@@ -201,7 +198,7 @@ class SettingsScreen extends ConsumerWidget {
 }
 
 /// One section's page: its title in the bar, its cards below, nothing
-/// else. The cards are the same ones the single long page held.
+/// else.
 class SettingsSectionScreen extends ConsumerWidget {
   const SettingsSectionScreen({
     super.key,

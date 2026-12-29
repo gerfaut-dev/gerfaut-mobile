@@ -14,8 +14,6 @@ import '../../widgets/status_pill.dart';
 import '../welcome.dart';
 import 'diagnostics_dialog.dart';
 
-export '../../src/updates.dart' show appVersion;
-
 /// What Gerfaut sends and to whom, on the site.
 const String privacyPolicyUrl = 'https://gerfaut-wallet.com/privacy';
 

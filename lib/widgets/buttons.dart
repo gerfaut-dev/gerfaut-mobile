@@ -169,15 +169,11 @@ class DangerButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
-    this.icon,
-    this.expand = false,
     this.busy = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
-  final IconData? icon;
-  final bool expand;
 
   /// As [PrimaryButton.busy].
   final bool busy;
@@ -188,8 +184,8 @@ class DangerButton extends StatelessWidget {
     return _FilledAction(
       label: label,
       onPressed: onPressed,
-      icon: icon,
-      expand: expand,
+      icon: null,
+      expand: false,
       busy: busy,
       fill: tokens.alert,
       pressedFill: tokens.alertPressed,

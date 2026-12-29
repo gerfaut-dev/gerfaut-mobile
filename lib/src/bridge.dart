@@ -189,23 +189,14 @@ const String privateKeyNotAServer =
 
 /// Every operation the app can ask of the core.
 abstract class GerfautBridge {
-  /// Classifies wallet material. `script` is the user's script type
-  /// choice for a lone extended key; the core ignores it otherwise.
-  Future<ParsedInput> parseInput(String input, {ScriptKind? script});
-
-  /// Assembles the distinct QR frames scanned so far (plain text, UR,
-  /// BBQr). Feed the growing list until [QrProgress.complete], then
-  /// hand [QrProgress.text] to [parseInput]. The scanner uses a scan the
-  /// core holds instead: [openQrScan], [pushQrFrame], [closeQrScan].
-  Future<QrProgress> assembleQr(List<String> frames);
-
   /// Opens a scan the core holds while the scanner is up, and gives the
   /// number its frames go under.
   Future<int> openQrScan();
 
-  /// Sends one new frame to an open scan: where it stands after it, as
-  /// [assembleQr] says of every frame so far. Once it answers with its
-  /// text or a refusal, the core starts the scan again empty.
+  /// Sends one new frame (plain text, UR, BBQr) to an open scan: where
+  /// it stands after it. Once [QrProgress.complete], [QrProgress.text] is
+  /// what [parseInputWithOptions] takes. After its text or a refusal, the
+  /// core starts the scan again empty.
   Future<QrProgress> pushQrFrame(int scan, String frame);
 
   /// Lets the core drop a scan; one already closed stays closed.
@@ -554,18 +545,6 @@ class RustBridge implements GerfautBridge {
       (_decode(raw) as List).cast<Map<String, dynamic>>();
 
   static void _ok(String raw) => _decode(raw);
-
-  @override
-  Future<ParsedInput> parseInput(String input, {ScriptKind? script}) async {
-    final raw = await rust.parseInput(input: input, script: script?.id);
-    return ParsedInput.fromJson(_object(raw), raw);
-  }
-
-  @override
-  Future<QrProgress> assembleQr(List<String> frames) async {
-    final raw = await rust.assembleQr(framesJson: jsonEncode(frames));
-    return QrProgress.fromJson(_object(raw));
-  }
 
   @override
   Future<int> openQrScan() => rust.openQrScan();

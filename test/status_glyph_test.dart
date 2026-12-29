@@ -2,17 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/src/models.dart';
-import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/confirmation_pie.dart';
 import 'package:gerfaut/widgets/status_pill.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'broadcast_test.dart' show tokensOf;
 import 'contrast.dart';
 
 const _mined = TxStatus.confirmed(height: 100, timestamp: 1755000000);
-
-GerfautTokens _tokensOf(Brightness brightness) =>
-    brightness == Brightness.dark ? GerfautTokens.dark : GerfautTokens.light;
 
 Future<void> _show(
   WidgetTester tester,
@@ -21,7 +18,7 @@ Future<void> _show(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      theme: themeFrom(_tokensOf(brightness), brightness),
+      theme: themeFrom(tokensOf(brightness), brightness),
       home: Scaffold(body: Center(child: child)),
     ),
   );
@@ -29,7 +26,7 @@ Future<void> _show(
 
 void main() {
   for (final brightness in Brightness.values) {
-    final tokens = _tokensOf(brightness);
+    final tokens = tokensOf(brightness);
 
     group('the list glyph, ${brightness.name}', () {
       testWidgets('a clock in amber while it waits, and no pie', (

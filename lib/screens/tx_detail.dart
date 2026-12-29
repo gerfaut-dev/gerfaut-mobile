@@ -310,8 +310,7 @@ class _Hero extends ConsumerWidget {
           const SizedBox(height: GerfautSpacing.sm + GerfautSpacing.xs),
           Align(
             alignment: Alignment.centerLeft,
-            // Still behind the privacy warning: what moved up is the
-            // button, never the question it asks first.
+            // Still behind the privacy warning.
             child: PrimaryButton(
               label: 'View on mempool.space',
               icon: LucideIcons.externalLink,
@@ -558,7 +557,7 @@ class _Badge extends StatelessWidget {
     required this.label,
     required this.tokens,
     required this.hint,
-    this.icon,
+    required this.icon,
   });
 
   final _BadgeTone tone;
@@ -567,7 +566,7 @@ class _Badge extends StatelessWidget {
 
   /// What the badge means, in one line.
   final String hint;
-  final IconData? icon;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -609,10 +608,8 @@ class _Badge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[
-              WordGlyph(icon, size: 12, color: ink),
-              const SizedBox(width: GerfautSpacing.xs),
-            ],
+            WordGlyph(icon, size: 12, color: ink),
+            const SizedBox(width: GerfautSpacing.xs),
             // A chip stays one line, and at a large text size the long
             // ones — a pool name behind "Coinbase" — are wider than the
             // card: the end gives way, the tooltip still has it whole.
@@ -973,12 +970,10 @@ class _IoIdentity extends StatelessWidget {
     return '$origin${pool != null ? ' · $pool' : ''}';
   }
 
-  Widget _subline(String text, {TextStyle? style}) {
+  Widget _subline(String text) {
     return Text(
       text,
-      style:
-          style ??
-          tokens.bodySmall.copyWith(fontSize: 11, color: tokens.textMuted),
+      style: tokens.bodySmall.copyWith(fontSize: 11, color: tokens.textMuted),
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,

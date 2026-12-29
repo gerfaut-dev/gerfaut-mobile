@@ -676,11 +676,7 @@ class _RenameDialogState extends State<_RenameDialog> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     return AlertDialog(
-      backgroundColor: tokens.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(GerfautRadius.lg),
-      ),
-      title: Text('Rename wallet', style: tokens.h2),
+      title: const Text('Rename wallet'),
       // The title is the field's label: a second one over a single
       // prefilled field would say the same word twice.
       content: Column(

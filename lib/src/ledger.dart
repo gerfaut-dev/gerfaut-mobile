@@ -139,13 +139,6 @@ class CalendarNotch {
 
   final double at;
   final String? name;
-
-  @override
-  bool operator ==(Object other) =>
-      other is CalendarNotch && other.at == at && other.name == name;
-
-  @override
-  int get hashCode => Object.hash(at, name);
 }
 
 /// The latest coin first, and those of one block by their outpoint: an

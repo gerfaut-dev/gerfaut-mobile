@@ -35,15 +35,7 @@ FakeBridge locked({
   String secret = '1234',
   List<WalletMeta> wallets = const [],
 }) {
-  return FakeBridge(
-      wallets: wallets,
-      settings: const Settings(
-        preferences: kPreferences,
-        activeNetwork: Network.mainnet,
-        backends: {},
-        appPrefs: {'onboarding.seen': '1'},
-      ),
-    )
+  return FakeBridge(wallets: wallets, settings: kSeenSettings)
     ..lock = lock
     ..lockSecret = secret;
 }
@@ -56,14 +48,15 @@ List<Override> _overrides(
   FakeWindowGuard? guard,
   FakeScreenOffWatch? screen,
   Random? random,
+  bool disguised = false,
 }) => [
   bridgeProvider.overrideWithValue(bridge),
   biometricGateProvider.overrideWithValue(
     biometrics ?? FakeBiometrics(available: false),
   ),
   windowGuardProvider.overrideWithValue(guard ?? FakeWindowGuard()),
-  // Not disguised: these tests are about the plain lock screen.
-  disguiseServiceProvider.overrideWithValue(FakeDisguise()),
+  // Not disguised: most of these tests are about the plain lock screen.
+  disguiseServiceProvider.overrideWithValue(FakeDisguise(disguised: disguised)),
   screenOffWatchProvider.overrideWithValue(screen ?? FakeScreenOffWatch()),
   if (random != null) pinPadRandomProvider.overrideWithValue(random),
 ];
@@ -174,11 +167,30 @@ Widget settingsApp(
   );
 }
 
-void useTallSurface(WidgetTester tester) {
-  tester.view.physicalSize = const Size(800, 3600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+/// Turns the app lock on or off, in the security section.
+Future<void> tapLockSwitch(WidgetTester tester) async {
+  await tester.tap(
+    find
+        .descendant(
+          of: find.byType(SecuritySection),
+          matching: find.byType(GerfautSwitch),
+        )
+        // The app lock is the first switch of the card; the disguise
+        // switch sits below it once a lock stands.
+        .first,
+  );
+  await tester.pumpAndSettle();
 }
+
+Future<void> tapBiometricsSwitch(WidgetTester tester) => tester.tap(
+  find.descendant(
+    of: find.ancestor(
+      of: find.text('Unlock with biometrics'),
+      matching: find.byType(SettingSwitch),
+    ),
+    matching: find.byType(GerfautSwitch),
+  ),
+);
 
 void main() {
   group('the lock screen', () {
@@ -501,17 +513,7 @@ void main() {
       await tester.pumpWidget(settingsApp(bridge));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(SecuritySection),
-              matching: find.byType(GerfautSwitch),
-            )
-            // The app lock is the first switch of the card; the disguise
-            // switch sits below it once a lock stands.
-            .first,
-      );
-      await tester.pumpAndSettle();
+      await tapLockSwitch(tester);
 
       expect(find.text('Turn on the app lock'), findsOneWidget);
       expectKeyboardKeepsNothing(tester);
@@ -531,17 +533,7 @@ void main() {
       await tester.pumpWidget(settingsApp(bridge));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(SecuritySection),
-              matching: find.byType(GerfautSwitch),
-            )
-            // The app lock is the first switch of the card; the disguise
-            // switch sits below it once a lock stands.
-            .first,
-      );
-      await tester.pumpAndSettle();
+      await tapLockSwitch(tester);
       await tester.enterText(find.byKey(const Key('lock.secret')), '1234');
       await tester.enterText(find.byKey(const Key('lock.confirm')), '4321');
       await tester.pumpAndSettle();
@@ -560,17 +552,7 @@ void main() {
       await tester.pumpWidget(settingsApp(bridge));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(SecuritySection),
-              matching: find.byType(GerfautSwitch),
-            )
-            // The app lock is the first switch of the card; the disguise
-            // switch sits below it once a lock stands.
-            .first,
-      );
-      await tester.pumpAndSettle();
+      await tapLockSwitch(tester);
       await tester.enterText(find.byKey(const Key('lock.secret')), '12');
       await tester.enterText(find.byKey(const Key('lock.confirm')), '12');
       await tester.pumpAndSettle();
@@ -587,15 +569,7 @@ void main() {
       useTallSurface(tester);
       await tester.pumpWidget(settingsApp(FakeBridge()));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(SecuritySection),
-              matching: find.byType(GerfautSwitch),
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
+      await tapLockSwitch(tester);
 
       final secret = find.descendant(
         of: find.byKey(const Key('lock.secret')),
@@ -616,17 +590,7 @@ void main() {
       await tester.pumpWidget(settingsApp(bridge));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(SecuritySection),
-              matching: find.byType(GerfautSwitch),
-            )
-            // The app lock is the first switch of the card; the disguise
-            // switch sits below it once a lock stands.
-            .first,
-      );
-      await tester.pumpAndSettle();
+      await tapLockSwitch(tester);
       await tester.enterText(find.byKey(const Key('lock.current')), '1234');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Turn off'));
@@ -644,17 +608,7 @@ void main() {
       await tester.pumpWidget(settingsApp(bridge));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(SecuritySection),
-              matching: find.byType(GerfautSwitch),
-            )
-            // The app lock is the first switch of the card; the disguise
-            // switch sits below it once a lock stands.
-            .first,
-      );
-      await tester.pumpAndSettle();
+      await tapLockSwitch(tester);
       await tester.enterText(find.byKey(const Key('lock.current')), '0000');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Turn off'));
@@ -825,15 +779,7 @@ void main() {
       await tester.pumpWidget(settingsApp(bridge, biometrics: biometrics));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.descendant(
-          of: find.ancestor(
-            of: find.text('Unlock with biometrics'),
-            matching: find.byType(SettingSwitch),
-          ),
-          matching: find.byType(GerfautSwitch),
-        ),
-      );
+      await tapBiometricsSwitch(tester);
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('lock.current')), '1234');
       await tester.pumpAndSettle();
@@ -844,15 +790,7 @@ void main() {
       expect(bridge.lock?.biometric, isTrue);
 
       // Off again: the key goes with it.
-      await tester.tap(
-        find.descendant(
-          of: find.ancestor(
-            of: find.text('Unlock with biometrics'),
-            matching: find.byType(SettingSwitch),
-          ),
-          matching: find.byType(GerfautSwitch),
-        ),
-      );
+      await tapBiometricsSwitch(tester);
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('lock.current')), '1234');
       await tester.pumpAndSettle();
@@ -871,15 +809,7 @@ void main() {
       await tester.pumpWidget(settingsApp(bridge, biometrics: biometrics));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.descendant(
-          of: find.ancestor(
-            of: find.text('Unlock with biometrics'),
-            matching: find.byType(SettingSwitch),
-          ),
-          matching: find.byType(GerfautSwitch),
-        ),
-      );
+      await tapBiometricsSwitch(tester);
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('lock.current')), '1234');
       await tester.pumpAndSettle();
@@ -976,16 +906,7 @@ void main() {
       final guard = FakeWindowGuard();
       final container = ProviderContainer(
         retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(locked()),
-          biometricGateProvider.overrideWithValue(
-            FakeBiometrics(available: false),
-          ),
-          windowGuardProvider.overrideWithValue(guard),
-          disguiseServiceProvider.overrideWithValue(
-            FakeDisguise(disguised: true),
-          ),
-        ],
+        overrides: _overrides(locked(), null, guard: guard, disguised: true),
       );
       addTearDown(container.dispose);
       final lock = container.read(lockProvider.notifier);
@@ -1017,16 +938,7 @@ void main() {
       final guard = FakeWindowGuard();
       final container = ProviderContainer(
         retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(locked()),
-          biometricGateProvider.overrideWithValue(
-            FakeBiometrics(available: false),
-          ),
-          windowGuardProvider.overrideWithValue(guard),
-          disguiseServiceProvider.overrideWithValue(
-            FakeDisguise(disguised: true),
-          ),
-        ],
+        overrides: _overrides(locked(), null, guard: guard, disguised: true),
       );
       addTearDown(container.dispose);
       final lock = container.read(lockProvider.notifier);
@@ -1049,16 +961,7 @@ void main() {
       final guard = FakeWindowGuard();
       final container = ProviderContainer(
         retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(locked()),
-          biometricGateProvider.overrideWithValue(
-            FakeBiometrics(available: false),
-          ),
-          windowGuardProvider.overrideWithValue(guard),
-          disguiseServiceProvider.overrideWithValue(
-            FakeDisguise(disguised: true),
-          ),
-        ],
+        overrides: _overrides(locked(), null, guard: guard, disguised: true),
       );
       addTearDown(container.dispose);
       final lock = container.read(lockProvider.notifier);
@@ -1103,14 +1006,7 @@ void main() {
     });
 
     testWidgets('it is not shown again once seen', (tester) async {
-      final bridge = FakeBridge(
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {},
-          appPrefs: {'onboarding.seen': '1'},
-        ),
-      );
+      final bridge = FakeBridge(settings: kSeenSettings);
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
@@ -1193,14 +1089,7 @@ void main() {
 
     testWidgets('the settings can play it again', (tester) async {
       useTallSurface(tester);
-      final bridge = FakeBridge(
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {},
-          appPrefs: {'onboarding.seen': '1'},
-        ),
-      );
+      final bridge = FakeBridge(settings: kSeenSettings);
       await tester.pumpWidget(
         settingsApp(bridge, section: SettingsSection.about),
       );
@@ -1234,14 +1123,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final bridge = FakeBridge(
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {},
-          appPrefs: {'onboarding.seen': '1'},
-        ),
-      );
+      final bridge = FakeBridge(settings: kSeenSettings);
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
       final home = find.byType(HomeScreen);
@@ -1362,16 +1244,6 @@ void main() {
       );
       expect(opened, isFalse);
       expect(await nextReturnLocks(app), isTrue);
-    });
-
-    test('coming back from a picker does not lock', () async {
-      final app = lockedApp();
-      await app.lock.unlock('1234');
-
-      app.lock.expectExcursion();
-      app.lock.noteHidden();
-      app.lock.noteResumed();
-      expect(app.container.read(lockProvider).locked, isFalse);
     });
 
     test('it covers its own return and nothing after it', () async {

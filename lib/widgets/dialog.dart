@@ -83,7 +83,7 @@ class _DialogTransitionState extends State<_DialogTransition> {
   @override
   Widget build(BuildContext context) {
     // With animations reduced the modal keeps its fade and stays put.
-    final rise = GerfautMotion.reduced(context) ? 0.0 : _rise;
+    final rise = GerfautMotion.reduced(context) ? 0.0 : GerfautMotion.rise;
     return AnimatedBuilder(
       animation: _eased,
       builder: (context, child) => Transform.translate(
@@ -94,6 +94,3 @@ class _DialogTransitionState extends State<_DialogTransition> {
     );
   }
 }
-
-/// How far a modal rises as it arrives, in logical pixels.
-const double _rise = GerfautMotion.rise;

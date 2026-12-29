@@ -42,6 +42,43 @@ const kPreferences = Preferences(
   explorerAck: false,
 );
 
+/// A tall test surface, so that the whole page builds at once.
+void useTallSurface(WidgetTester tester, {double height = 3600}) {
+  tester.view.physicalSize = Size(800, height);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+/// Hands [keep] every text the app copies, until the test ends.
+void captureClipboard(void Function(String text) keep) {
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      keep((call.arguments as Map)['text'] as String);
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+}
+
+/// What the last sync of each wallet failed on, by id: the wallets with
+/// nothing to say are left out.
+Map<String, String> syncErrors(ProviderContainer container) {
+  final syncs = container.read(syncProvider);
+  return {for (final id in syncs.wallets.keys) id: ?syncs.failureOf(id)};
+}
+
+/// The settings of a vault already opened once: past the welcome.
+const kSeenSettings = Settings(
+  preferences: kPreferences,
+  activeNetwork: Network.mainnet,
+  backends: {},
+  appPrefs: {'onboarding.seen': '1'},
+);
+
 const _everySource = [PriceSource.mempoolSpace, PriceSource.coingecko];
 
 CurrencyEntry _currency(String id, String name, {bool everySource = true}) {
@@ -286,7 +323,6 @@ class FakeDisguise implements Disguise {
   FakeDisguise({this.disguised = false});
 
   bool disguised;
-  bool widgetsEnabled = true;
 
   /// What the package manager answers a swap with, when it refuses.
   PlatformException? refusal;
@@ -313,7 +349,6 @@ class FakeDisguise implements Disguise {
   @override
   Future<void> setWidgetsEnabled(bool enabled) async {
     calls.add('widgets:$enabled');
-    widgetsEnabled = enabled;
   }
 }
 
@@ -375,21 +410,12 @@ class FakeWidgetBoard implements WidgetBoard {
 /// Records what was copied through the sensitive route instead of
 /// reaching the platform.
 class FakeSensitiveClipboard implements SensitiveClipboard {
-  FakeSensitiveClipboard({this.fails = false});
-
-  /// The clipboard refuses, as a platform may.
-  bool fails;
   final List<String> copied = [];
-
-  /// Whether the platform takes the copy off a minute later, as the
-  /// Android activity does.
-  bool timed = true;
 
   @override
   Future<bool> copy(String text) async {
-    if (fails) throw PlatformException(code: 'clipboard');
     copied.add(text);
-    return timed;
+    return true;
   }
 }
 
@@ -629,7 +655,14 @@ ParsedInput makeParsedInput({
     scriptOptions: scriptOptions,
     previewAddress: previewAddress,
     derivation:
-        derivation ?? (derivationEditable ? DerivationChoice.standard : null),
+        derivation ??
+        (derivationEditable
+            ? const DerivationChoice(
+                receive: '0/*',
+                change: '1/*',
+                origin: null,
+              )
+            : null),
     derivationEditable: derivationEditable,
   );
 }
@@ -797,7 +830,6 @@ class FakeBridge implements GerfautBridge {
   /// Throw a [BridgeException] to simulate a failed round.
   int Function(String id)? onLoadMoreHistory;
 
-  @override
   Future<ParsedInput> parseInput(String input, {ScriptKind? script}) async {
     parseScripts.add(script);
     final parseWith = onParseWith;
@@ -853,7 +885,6 @@ class FakeBridge implements GerfautBridge {
   @override
   Future<void> closeQrScan(int scan) async => scansClosed.add(scan);
 
-  @override
   Future<QrProgress> assembleQr(List<String> frames) async {
     assembleCalls.add(List.of(frames));
     final assemble = onAssembleQr;
@@ -1812,10 +1843,6 @@ class FakeBridge implements GerfautBridge {
     return settings.timelockAlerts;
   }
 
-  /// Every wallet given timelock alerts of its own, in order.
-  final List<({String id, WalletTimelockAlerts alerts})> walletTimelockCalls =
-      [];
-
   /// Hook of one wallet's timelock alerts; throw a [BridgeException] to
   /// have the vault refuse them.
   void Function(String id, WalletTimelockAlerts alerts)?
@@ -1826,7 +1853,6 @@ class FakeBridge implements GerfautBridge {
     String id,
     WalletTimelockAlerts alerts,
   ) async {
-    walletTimelockCalls.add((id: id, alerts: alerts));
     onSetWalletTimelockAlerts?.call(id, alerts);
     _updateMeta(id, (meta) => meta.copyWith(timelockAlerts: alerts));
   }
@@ -2202,8 +2228,6 @@ class FakeBridge implements GerfautBridge {
 
   /// Backup hooks. The defaults seal nothing: a bundle with one frame
   /// per wallet, and a preview listing the fake's wallets.
-  FutureOr<BackupBundle> Function(BackupOptions options, String password)?
-  onExportBackup;
   FutureOr<BackupPreview> Function(String source, String password)?
   onPreviewBackup;
   FutureOr<ImportReport> Function(
@@ -2221,8 +2245,6 @@ class FakeBridge implements GerfautBridge {
     String password,
   ) async {
     backupExportCalls.add(options);
-    final export = onExportBackup;
-    if (export != null) return export(options, password);
     final ids = options.walletIds;
     final chosen = ids == null
         ? wallets
@@ -2315,17 +2337,7 @@ class FakeBridge implements GerfautBridge {
   @override
   Future<void> setTorSettings(TorSettings tor) async {
     torSettingsCalls.add(tor);
-    settings = Settings(
-      activeNetwork: settings.activeNetwork,
-      backends: settings.backends,
-      appPrefs: settings.appPrefs,
-      preferences: settings.preferences,
-      gapLimit: settings.gapLimit,
-      electrumCerts: settings.electrumCerts,
-      appLock: settings.appLock,
-      tor: tor,
-      timelockAlerts: settings.timelockAlerts,
-    );
+    _store(tor: tor);
   }
 
   @override

@@ -7,8 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/theme/tokens.dart';
 
-import 'broadcast_test.dart'
-    show blockOf, broadcastApp, preview, useTallSurface;
+import 'broadcast_test.dart' show blockOf, broadcastApp, preview;
 import 'fakes.dart';
 
 const _open = TxWarning(

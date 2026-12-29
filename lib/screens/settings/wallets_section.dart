@@ -38,7 +38,6 @@ class WalletsSection extends ConsumerStatefulWidget {
 }
 
 class _WalletsSectionState extends ConsumerState<WalletsSection> {
-  // Wallet management.
   String? _renamingId;
   final _renameController = TextEditingController();
   String? _confirmRemoveId;

@@ -360,19 +360,16 @@ class GerfautTabController extends StatelessWidget {
   const GerfautTabController({
     super.key,
     required this.length,
-    this.initialIndex = 0,
     required this.child,
   });
 
   final int length;
-  final int initialIndex;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: length,
-      initialIndex: initialIndex,
       animationDuration: GerfautMotion.reduced(context)
           ? Duration.zero
           : GerfautMotion.base,

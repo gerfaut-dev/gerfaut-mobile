@@ -223,13 +223,6 @@ class DerivationChoice {
     required this.origin,
   });
 
-  /// The paths the core applies when nothing else is asked.
-  static const DerivationChoice standard = DerivationChoice(
-    receive: '0/*',
-    change: '1/*',
-    origin: null,
-  );
-
   factory DerivationChoice.fromJson(Map<String, dynamic> json) {
     return DerivationChoice(
       receive: json['receive'] as String,
@@ -1104,7 +1097,6 @@ class WalletSnapshot {
   final bool truncated;
 }
 
-/// Outcome of syncing one wallet.
 /// A transaction a sync brought in for the first time.
 class NewTx {
   const NewTx({
@@ -1700,6 +1692,7 @@ class LiveStopped extends LiveEvent {
   const LiveStopped();
 }
 
+/// Outcome of syncing one wallet.
 class SyncReport {
   const SyncReport({
     required this.walletId,

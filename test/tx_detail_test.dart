@@ -11,7 +11,6 @@ import 'package:gerfaut/screens/tx_detail.dart';
 import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
-import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/address_chip.dart';
 import 'package:gerfaut/widgets/icon_chip.dart';
 import 'package:gerfaut/widgets/io_row.dart';
@@ -19,6 +18,7 @@ import 'package:gerfaut/widgets/status_pill.dart';
 import 'package:gerfaut/widgets/strip.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'broadcast_test.dart' show tokensOf;
 import 'fakes.dart';
 
 final String _txid = 'f' * 64;
@@ -26,19 +26,22 @@ final String _txid = 'f' * 64;
 /// A transaction that puts every wallet role on the page at once — an
 /// input spent, an output received, an output that came back as change
 /// — plus the raw bytes, so all five sections exist.
-TxDetail _detail({
+TxDetail rolesDetail({
+  TxSummary? summary,
   List<TxIo>? inputs,
   List<TxIo>? outputs,
   List<String> reused = const [],
 }) {
   return TxDetail(
-    summary: TxSummary(
-      txid: _txid,
-      netSats: 5000,
-      feeSats: 141,
-      status: const TxStatus.confirmed(height: 100, timestamp: 1755000000),
-      confirmations: 10,
-    ),
+    summary:
+        summary ??
+        TxSummary(
+          txid: _txid,
+          netSats: 5000,
+          feeSats: 141,
+          status: const TxStatus.confirmed(height: 100, timestamp: 1755000000),
+          confirmations: 10,
+        ),
     inputs:
         inputs ??
         const [
@@ -75,9 +78,6 @@ TxDetail _detail({
   );
 }
 
-GerfautTokens _tokensOf(Brightness brightness) =>
-    brightness == Brightness.dark ? GerfautTokens.dark : GerfautTokens.light;
-
 Widget _app(
   FakeBridge bridge, {
   TextScaler textScaler = TextScaler.noScaling,
@@ -88,7 +88,7 @@ Widget _app(
     retry: noRetry,
     overrides: [bridgeProvider.overrideWithValue(bridge)],
     child: creditedApp(
-      theme: themeFrom(_tokensOf(brightness), brightness),
+      theme: themeFrom(tokensOf(brightness), brightness),
       home: Builder(
         builder: (context) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: textScaler),
@@ -130,7 +130,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('This transaction could not be loaded.'), findsOneWidget);
 
-    bridge.txDetails['w1:$_txid'] = _detail();
+    bridge.txDetails['w1:$_txid'] = rolesDetail();
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('This transaction could not be loaded.'), findsNothing);
@@ -141,7 +141,7 @@ void main() {
     tester,
   ) async {
     _usePhone(tester);
-    final bridge = FakeBridge(txDetails: {'w1:$_txid': _detail()});
+    final bridge = FakeBridge(txDetails: {'w1:$_txid': rolesDetail()});
     await tester.pumpWidget(_app(bridge));
     await tester.pumpAndSettle();
 
@@ -166,7 +166,7 @@ void main() {
     ]) {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
-        _app(FakeBridge(txDetails: {'w1:$_txid': _detail(reused: reused)})),
+        _app(FakeBridge(txDetails: {'w1:$_txid': rolesDetail(reused: reused)})),
       );
       await tester.pumpAndSettle();
       expect(find.byType(ReusedMark), findsNWidgets(marks));
@@ -177,7 +177,7 @@ void main() {
     tester,
   ) async {
     _usePhone(tester);
-    final bridge = FakeBridge(txDetails: {'w1:$_txid': _detail()});
+    final bridge = FakeBridge(txDetails: {'w1:$_txid': rolesDetail()});
     await tester.pumpWidget(_app(bridge));
     await tester.pumpAndSettle();
 
@@ -194,7 +194,7 @@ void main() {
     tester,
   ) async {
     _usePhone(tester);
-    final bridge = FakeBridge(txDetails: {'w1:$_txid': _detail()});
+    final bridge = FakeBridge(txDetails: {'w1:$_txid': rolesDetail()});
     await tester.pumpWidget(_app(bridge, network: Network.signet));
     await tester.pumpAndSettle();
 
@@ -210,7 +210,7 @@ void main() {
     tester,
   ) async {
     _usePhone(tester);
-    final bridge = FakeBridge(txDetails: {'w1:$_txid': _detail()});
+    final bridge = FakeBridge(txDetails: {'w1:$_txid': rolesDetail()});
     await tester.pumpWidget(_app(bridge));
     await tester.pumpAndSettle();
 
@@ -222,7 +222,7 @@ void main() {
 
   testWidgets('CoinGecko is credited once, under the screen', (tester) async {
     _usePhone(tester);
-    final bridge = FakeBridge(txDetails: {'w1:$_txid': _detail()});
+    final bridge = FakeBridge(txDetails: {'w1:$_txid': rolesDetail()});
     bridge.preferences = bridge.preferences.copyWith(
       priceSource: PriceSource.coingecko,
     );
@@ -244,7 +244,7 @@ void main() {
     _usePhone(tester);
     final bridge = FakeBridge(
       txDetails: {
-        'w1:$_txid': _detail(
+        'w1:$_txid': rolesDetail(
           inputs: const [TxIo(address: null, valueSats: null, isMine: false)],
         ),
       },
@@ -259,7 +259,7 @@ void main() {
 
   testWidgets('masking covers the amount of a row', (tester) async {
     _usePhone(tester);
-    final bridge = FakeBridge(txDetails: {'w1:$_txid': _detail()});
+    final bridge = FakeBridge(txDetails: {'w1:$_txid': rolesDetail()});
     await tester.pumpWidget(_app(bridge));
     await tester.pumpAndSettle();
 
@@ -272,7 +272,7 @@ void main() {
 
   testWidgets('no row spells its role out under the address', (tester) async {
     _usePhone(tester);
-    final bridge = FakeBridge(txDetails: {'w1:$_txid': _detail()});
+    final bridge = FakeBridge(txDetails: {'w1:$_txid': rolesDetail()});
     await tester.pumpWidget(_app(bridge));
     await tester.pumpAndSettle();
 
@@ -293,7 +293,7 @@ void main() {
     const address = 'bc1qcdepm6f0a9k3l2m7n8p4q5r6s7t8u9v2wy2r4xh';
     final bridge = FakeBridge(
       txDetails: {
-        'w1:$_txid': _detail(
+        'w1:$_txid': rolesDetail(
           inputs: const [
             TxIo(address: address, valueSats: 10000, isMine: true),
           ],
@@ -333,7 +333,7 @@ void main() {
         'Gerfaut watches the chain and keeps every key offline, end to end';
     final bridge = FakeBridge(
       txDetails: {
-        'w1:$_txid': _detail(
+        'w1:$_txid': rolesDetail(
           outputs: const [
             TxIo(address: 'bc1qoutputaddress', valueSats: 5000, isMine: true),
             TxIo(
@@ -373,7 +373,7 @@ void main() {
     for (final brightness in Brightness.values) {
       final bridge = FakeBridge(
         txDetails: {
-          'w1:$_txid': _detail(
+          'w1:$_txid': rolesDetail(
             outputs: const [
               TxIo(address: 'bc1qoutputaddress', valueSats: 5000, isMine: true),
               TxIo(
@@ -388,7 +388,7 @@ void main() {
       );
       await tester.pumpWidget(_app(bridge, brightness: brightness));
       await tester.pumpAndSettle();
-      final tokens = _tokensOf(brightness);
+      final tokens = tokensOf(brightness);
       final chip = tester.widget<IconChip>(
         find.byWidgetPredicate(
           (widget) =>
@@ -412,7 +412,7 @@ void main() {
     final message = '${'a' * 21}\u{1F600}${'b' * 30}cccccc';
     final bridge = FakeBridge(
       txDetails: {
-        'w1:$_txid': _detail(
+        'w1:$_txid': rolesDetail(
           outputs: [
             const TxIo(
               address: 'bc1qoutputaddress',
@@ -442,7 +442,7 @@ void main() {
     tester,
   ) async {
     _usePhone(tester);
-    final bridge = FakeBridge(txDetails: {'w1:$_txid': _detail()});
+    final bridge = FakeBridge(txDetails: {'w1:$_txid': rolesDetail()});
     await tester.pumpWidget(_app(bridge));
     await tester.pumpAndSettle();
 
@@ -458,7 +458,7 @@ void main() {
 
   testWidgets('the page still fits at twice the text size', (tester) async {
     _usePhone(tester, height: 12000);
-    final bridge = FakeBridge(txDetails: {'w1:$_txid': _detail()});
+    final bridge = FakeBridge(txDetails: {'w1:$_txid': rolesDetail()});
     await tester.pumpWidget(
       _app(bridge, textScaler: const TextScaler.linear(2)),
     );

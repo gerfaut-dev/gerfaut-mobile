@@ -87,12 +87,7 @@ FakeBridge _vault({bool pin = false}) {
       makeMeta(id: _savings, name: 'Savings'),
       makeMeta(id: 't1', name: 'Test coins', network: Network.testnet4),
     ],
-    settings: const Settings(
-      preferences: kPreferences,
-      activeNetwork: Network.mainnet,
-      backends: {},
-      appPrefs: {'onboarding.seen': '1'},
-    ),
+    settings: kSeenSettings,
   );
   if (pin) {
     bridge

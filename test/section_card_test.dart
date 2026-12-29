@@ -7,18 +7,15 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// The card on the narrowest frame Gerfaut supports, at the text scale
 /// someone who needs it actually sets.
-Widget cramped(Widget card, {double width = 340, double scale = 2}) {
+Widget cramped(Widget card) {
   return MaterialApp(
     theme: themeFrom(GerfautTokens.light, Brightness.light),
     home: Builder(
       builder: (context) => MediaQuery(
         data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(scale)),
+            .copyWith(textScaler: const TextScaler.linear(2)),
         child: Scaffold(
-          body: SizedBox(
-            width: width,
-            child: SingleChildScrollView(child: card),
-          ),
+          body: SizedBox(width: 340, child: SingleChildScrollView(child: card)),
         ),
       ),
     ),

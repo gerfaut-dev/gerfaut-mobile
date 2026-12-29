@@ -2,40 +2,22 @@
 // Android's 48 dp, whatever is drawn, and two targets never overlap.
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/add_wallet.dart';
 import 'package:gerfaut/screens/broadcast.dart';
 import 'package:gerfaut/screens/export.dart';
 import 'package:gerfaut/screens/settings.dart';
 import 'package:gerfaut/screens/tx_detail.dart';
 import 'package:gerfaut/screens/wallet_home.dart';
-import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
-import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/tap_target.dart';
 
 import 'fakes.dart';
-
-Widget _page(Widget body) => MaterialApp(
-  theme: themeFrom(GerfautTokens.light, Brightness.light),
-  home: Scaffold(body: Center(child: body)),
-);
-
-Widget _screen(FakeBridge bridge, Widget home) => ProviderScope(
-  retry: noRetry,
-  overrides: [
-    bridgeProvider.overrideWithValue(bridge),
-    disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-  ],
-  child: MaterialApp(
-    theme: themeFrom(GerfautTokens.light, Brightness.light),
-    home: home,
-  ),
-);
+import 'onion_icon_test.dart' show framed;
+import 'parity_test.dart' show app;
+import 'tx_detail_test.dart' show rolesDetail;
 
 /// A phone tall enough that every page lays out whole. Wider for a page
 /// whose row of two buttons the test font, wider than the app's, would
@@ -67,12 +49,7 @@ FakeBridge _bridge() {
       meta,
       makeMeta(id: 'w2', name: 'Spending', totalSats: 5000),
     ],
-    settings: const Settings(
-      preferences: kPreferences,
-      activeNetwork: Network.mainnet,
-      backends: {},
-      appPrefs: {'onboarding.seen': '1'},
-    ),
+    settings: kSeenSettings,
     snapshots: {
       'w1': makeSnapshot(
         meta: meta,
@@ -104,39 +81,7 @@ FakeBridge _bridge() {
         ),
       ],
     },
-    txDetails: {
-      'w1:$_txid': TxDetail(
-        summary: summary,
-        inputs: const [
-          TxIo(address: 'bc1qinputaddress', valueSats: 10000, isMine: true),
-        ],
-        outputs: const [
-          TxIo(address: 'bc1qoutputaddress', valueSats: 5000, isMine: true),
-          TxIo(
-            address: 'bc1qchangeaddress',
-            valueSats: 4859,
-            isMine: true,
-            change: true,
-          ),
-        ],
-        vsize: 141,
-        feeRateSatVb: 1.0,
-        extras: const TxExtras(
-          sizeBytes: 226,
-          vsize: 141,
-          weightWu: 564,
-          version: 2,
-          locktime: 0,
-          rbfSignaled: false,
-          segwit: true,
-          taproot: false,
-          isCoinbase: false,
-          coinbasePool: null,
-          sigops: 8,
-          rawHex: '0200000001abcdef',
-        ),
-      ),
-    },
+    txDetails: {'w1:$_txid': rolesDetail(summary: summary)},
   );
 }
 
@@ -149,7 +94,7 @@ void main() {
   group('a tap target', () {
     testWidgets('grows the hit area and not what is drawn', (tester) async {
       await tester.pumpWidget(
-        _page(
+        framed(
           TapTarget(
             child: SizedBox(key: const Key('drawn'), width: 20, height: 20),
           ),
@@ -165,7 +110,7 @@ void main() {
     testWidgets('a tap in the margin presses what is drawn', (tester) async {
       var taps = 0;
       await tester.pumpWidget(
-        _page(
+        framed(
           TapTarget(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -185,7 +130,7 @@ void main() {
       var first = 0;
       var second = 0;
       await tester.pumpWidget(
-        _page(
+        framed(
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -222,7 +167,7 @@ void main() {
     ) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
-        _page(
+        framed(
           TapTarget(
             child: Semantics(
               button: true,
@@ -242,7 +187,7 @@ void main() {
       'full target', (tester) async {
     final pressed = <String>[];
     await tester.pumpWidget(
-      _page(
+      framed(
         Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -291,7 +236,7 @@ void main() {
     }) async {
       _usePhone(tester, width: width);
       final handle = tester.ensureSemantics();
-      await tester.pumpWidget(_screen(_bridge(), home));
+      await tester.pumpWidget(app(_bridge(), home: home));
       await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       handle.dispose();
@@ -300,16 +245,7 @@ void main() {
     testWidgets('the wallet list', (tester) async {
       _usePhone(tester);
       final handle = tester.ensureSemantics();
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: noRetry,
-          overrides: [
-            bridgeProvider.overrideWithValue(_bridge()),
-            disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-          ],
-          child: const GerfautApp(),
-        ),
-      );
+      await tester.pumpWidget(app(_bridge()));
       await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       handle.dispose();

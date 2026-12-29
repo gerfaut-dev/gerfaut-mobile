@@ -144,12 +144,7 @@ FakeBridge _vault() => FakeBridge(
       feeRateSatVb: 1.0,
     ),
   },
-  settings: const Settings(
-    preferences: kPreferences,
-    activeNetwork: Network.mainnet,
-    backends: {},
-    appPrefs: {'onboarding.seen': '1'},
-  ),
+  settings: kSeenSettings,
 );
 
 /// [screen] with the made-up vault, in the app's light theme.

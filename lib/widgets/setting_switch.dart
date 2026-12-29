@@ -102,7 +102,6 @@ class GerfautSwitch extends StatelessWidget {
   static const double _width = 44;
   static const double _height = 24;
   static const double _inset = 2;
-  static const double _target = 48;
 
   @override
   Widget build(BuildContext context) {
@@ -167,8 +166,8 @@ class GerfautSwitch extends StatelessWidget {
           onTap: enabled ? flip : null,
           child: ConstrainedBox(
             constraints: const BoxConstraints(
-              minWidth: _target,
-              minHeight: _target,
+              minWidth: GerfautTouch.target,
+              minHeight: GerfautTouch.target,
             ),
             // At the end of its target, so the track itself stands on the
             // edge the rows above and under it keep.

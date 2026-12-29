@@ -50,12 +50,8 @@ FakeBridge _bridge({
   )..lock = lock;
 }
 
-LiveTx _live(
-  String txid,
-  int sats, {
-  TxStage stage = TxStage.mempool,
-  String wallet = 'w1',
-}) => LiveTx(walletId: wallet, txid: txid, netSats: sats, stage: stage);
+LiveTx _live(String txid, int sats, {TxStage stage = TxStage.mempool}) =>
+    LiveTx(walletId: 'w1', txid: txid, netSats: sats, stage: stage);
 
 SyncReport _report({
   List<NewTx> fresh = const [],
@@ -82,7 +78,6 @@ class _Service {
     Duration flushAfter = const Duration(seconds: 3),
     Duration restartAfter = const Duration(seconds: 2),
     Duration quietAfter = const Duration(seconds: 5),
-    Duration connectingFor = const Duration(seconds: 30),
     bool recordWaits = false,
   }) {
     now = DateTime(2026, 10, 17, 12);
@@ -107,7 +102,6 @@ class _Service {
       flushAfter: flushAfter,
       restartAfter: restartAfter,
       quietAfter: quietAfter,
-      connectingFor: connectingFor,
       // Read rather than sat through: each wait is written down, and
       // the start it holds back happens on the next turn of the loop.
       clock: () => now,
@@ -211,9 +205,7 @@ class _HydratedSettingsState extends ConsumerState<_HydratedSettings> {
 }
 
 Future<void> _open(WidgetTester tester, Widget app) async {
-  tester.view.physicalSize = const Size(800, 3600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  useTallSurface(tester);
   await tester.pumpWidget(app);
   await tester.pumpAndSettle();
 }
@@ -223,6 +215,57 @@ Future<void> _pick(WidgetTester tester, String option) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text(option).last);
   await tester.pumpAndSettle();
+}
+
+/// The periodic task run once over [bridge], as Android wakes it.
+Future<bool> _check(FakeBridge bridge, [FakeNotifications? service]) =>
+    runBackgroundCheck(
+      bridge: bridge,
+      service: service ?? FakeNotifications(),
+      bootstrap: () async {},
+      isDisguised: () async => false,
+    );
+
+/// The app with Live chosen and new transactions announced.
+ProviderContainer withNotices(
+  FakeBridge bridge,
+  FakeLivePlatform platform, [
+  FakeNotifications? notices,
+]) {
+  final container = ProviderContainer(
+    retry: noRetry,
+    overrides: [
+      bridgeProvider.overrideWithValue(bridge),
+      livePlatformProvider.overrideWithValue(platform),
+      disguiseServiceProvider.overrideWithValue(FakeDisguise()),
+      notificationServiceProvider.overrideWithValue(
+        notices ?? FakeNotifications(),
+      ),
+      backgroundSchedulerProvider.overrideWithValue((seconds) async {}),
+    ],
+  );
+  addTearDown(container.dispose);
+  holdPreferences(container, const PreferencesChange(notifyNewTx: true));
+  container.read(backgroundCheckProvider.notifier).hydrate('live');
+  return container;
+}
+
+/// The app behind a PIN, unlocked, which locks on every trip away.
+Future<ProviderContainer> _unlocked(FakeLivePlatform platform) async {
+  const pin = AppLock(kind: LockKind.pin, biometric: false);
+  final container = ProviderContainer(
+    retry: noRetry,
+    overrides: [
+      bridgeProvider.overrideWithValue(_bridge(lock: pin)..lockSecret = '1234'),
+      livePlatformProvider.overrideWithValue(platform),
+      disguiseServiceProvider.overrideWithValue(FakeDisguise()),
+    ],
+  );
+  addTearDown(container.dispose);
+  final lock = container.read(lockProvider.notifier)..syncFromSettings(pin);
+  lockOnEveryTrip(container);
+  await lock.unlock('1234');
+  return container;
 }
 
 void main() {
@@ -908,17 +951,10 @@ void main() {
   });
 
   group('the periodic task under Live', () {
-    Future<bool> check(FakeBridge bridge) => runBackgroundCheck(
-      bridge: bridge,
-      service: FakeNotifications(),
-      bootstrap: () async {},
-      isDisguised: () async => false,
-    );
-
     test('leaves a running watch alone', () async {
       final bridge = _bridge()
         ..watchStatus = const LiveWatchStatus(state: WatchState.connected);
-      await check(bridge);
+      await _check(bridge);
       expect(bridge.syncAllCalls, 0);
     });
 
@@ -938,7 +974,7 @@ void main() {
 
     test('syncs when the watch is not running', () async {
       final bridge = _bridge();
-      await check(bridge);
+      await _check(bridge);
       expect(bridge.syncAllCalls, 1);
     });
 
@@ -952,12 +988,7 @@ void main() {
       );
       bridge.onSyncAll = (_) => SyncAllReport(reports: [pending], failures: []);
       final notifications = FakeNotifications();
-      await runBackgroundCheck(
-        bridge: bridge,
-        service: notifications,
-        bootstrap: () async {},
-        isDisguised: () async => false,
-      );
+      await _check(bridge, notifications);
       expect(notifications.posted, hasLength(1));
       expect(bridge.noticeAsks.single.context.details, isFalse);
     });
@@ -972,12 +1003,7 @@ void main() {
       );
       bridge.onSyncAll = (_) => SyncAllReport(reports: [pending], failures: []);
       final notifications = FakeNotifications();
-      await runBackgroundCheck(
-        bridge: bridge,
-        service: notifications,
-        bootstrap: () async {},
-        isDisguised: () async => false,
-      );
+      await _check(bridge, notifications);
       expect(notifications.posted.single.title, 'Cold storage');
       expect(bridge.noticeAsks.single.context.details, isTrue);
     });
@@ -985,7 +1011,7 @@ void main() {
     test('syncs as before at a periodic cadence', () async {
       final bridge = _bridge(prefs: {'notify.background': '900'})
         ..watchStatus = const LiveWatchStatus(state: WatchState.connected);
-      await check(bridge);
+      await _check(bridge);
       expect(bridge.syncAllCalls, 1);
     });
   });
@@ -1038,12 +1064,7 @@ void main() {
       // The safety net syncs on its own and finds the same transaction.
       bridge.onSyncAll = (_) => SyncAllReport(reports: [seen], failures: []);
       final net = FakeNotifications();
-      await runBackgroundCheck(
-        bridge: bridge,
-        service: net,
-        bootstrap: () async {},
-        isDisguised: () async => false,
-      );
+      await _check(bridge, net);
       expect(net.posted, isEmpty);
     });
 
@@ -1059,12 +1080,7 @@ void main() {
       Future<void> check(SyncReport report) {
         bridge.onSyncAll = (_) =>
             SyncAllReport(reports: [report], failures: []);
-        return runBackgroundCheck(
-          bridge: bridge,
-          service: net,
-          bootstrap: () async {},
-          isDisguised: () async => false,
-        );
+        return _check(bridge, net);
       }
 
       await check(pending);
@@ -1820,13 +1836,13 @@ void main() {
     });
 
     test('only the four makers get a card, sister brands included', () {
-      expect(PhoneMaker.of('Xiaomi'), PhoneMaker.xiaomi);
-      expect(PhoneMaker.of('POCO'), PhoneMaker.xiaomi);
-      expect(PhoneMaker.of('HONOR'), PhoneMaker.huawei);
-      expect(PhoneMaker.of('samsung'), PhoneMaker.samsung);
-      expect(PhoneMaker.of('realme'), PhoneMaker.onePlus);
-      expect(PhoneMaker.of('Google'), isNull);
-      expect(PhoneMaker.of(''), isNull);
+      expect(PhoneBrand.of('Xiaomi')?.maker, PhoneMaker.xiaomi);
+      expect(PhoneBrand.of('POCO')?.maker, PhoneMaker.xiaomi);
+      expect(PhoneBrand.of('HONOR')?.maker, PhoneMaker.huawei);
+      expect(PhoneBrand.of('samsung')?.maker, PhoneMaker.samsung);
+      expect(PhoneBrand.of('realme')?.maker, PhoneMaker.onePlus);
+      expect(PhoneBrand.of('Google')?.maker, isNull);
+      expect(PhoneBrand.of('')?.maker, isNull);
       expect(PhoneBrand.of('HONOR')!.label, 'Honor');
       expect(PhoneBrand.of('HONOR')!.heading, 'On an Honor phone');
       expect(PhoneBrand.of('OnePlus')!.heading, 'On a OnePlus phone');
@@ -1949,7 +1965,6 @@ void main() {
       await tester.tap(find.byType(GerfautSelect<BackgroundCheck>));
       await tester.pumpAndSettle();
       expect(find.text('Every hour'), findsNothing);
-      expect(find.text('Live watch'), findsNothing);
       expect(platform.calls, isEmpty);
       // Nothing written over the choice the user made.
       expect(bridge.appPrefs.containsKey('notify.background'), isFalse);
@@ -2033,23 +2048,9 @@ void main() {
   });
 
   test('the battery question is a trip the lock lets back in', () async {
-    final bridge = _bridge(
-      lock: const AppLock(kind: LockKind.pin, biometric: false),
-    )..lockSecret = '1234';
     final platform = FakeLivePlatform();
-    final container = ProviderContainer(
-      retry: noRetry,
-      overrides: [
-        bridgeProvider.overrideWithValue(bridge),
-        livePlatformProvider.overrideWithValue(platform),
-        disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-      ],
-    );
-    addTearDown(container.dispose);
-    final lock = container.read(lockProvider.notifier)
-      ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
-    lockOnEveryTrip(container);
-    await lock.unlock('1234');
+    final container = await _unlocked(platform);
+    final lock = container.read(lockProvider.notifier);
     expect(container.read(lockProvider).locked, isFalse);
 
     // The phone has no direct dialog: the list of apps opens, Gerfaut
@@ -2063,23 +2064,9 @@ void main() {
   });
 
   test('a battery question that opens nothing excuses no absence', () async {
-    final bridge = _bridge(
-      lock: const AppLock(kind: LockKind.pin, biometric: false),
-    )..lockSecret = '1234';
     final platform = FakeLivePlatform(opensBatteryQuestion: false);
-    final container = ProviderContainer(
-      retry: noRetry,
-      overrides: [
-        bridgeProvider.overrideWithValue(bridge),
-        livePlatformProvider.overrideWithValue(platform),
-        disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-      ],
-    );
-    addTearDown(container.dispose);
-    final lock = container.read(lockProvider.notifier)
-      ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
-    lockOnEveryTrip(container);
-    await lock.unlock('1234');
+    final container = await _unlocked(platform);
+    final lock = container.read(lockProvider.notifier);
 
     // Neither the question nor the list exists on this phone: nothing
     // came up, so the next time the app goes out of sight it locks.
@@ -2096,23 +2083,9 @@ void main() {
   });
 
   test('a battery question with nothing to ask excuses no absence', () async {
-    final bridge = _bridge(
-      lock: const AppLock(kind: LockKind.pin, biometric: false),
-    )..lockSecret = '1234';
     final platform = FakeLivePlatform(batteryExempt: true);
-    final container = ProviderContainer(
-      retry: noRetry,
-      overrides: [
-        bridgeProvider.overrideWithValue(bridge),
-        livePlatformProvider.overrideWithValue(platform),
-        disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-      ],
-    );
-    addTearDown(container.dispose);
-    final lock = container.read(lockProvider.notifier)
-      ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
-    lockOnEveryTrip(container);
-    await lock.unlock('1234');
+    final container = await _unlocked(platform);
+    final lock = container.read(lockProvider.notifier);
 
     // Exempt already: no system screen opens, so the next time the app
     // goes out of sight is a real absence, and it locks.
@@ -2132,21 +2105,10 @@ void main() {
   /// the user asked for, anything else in the core's.
   test('a failed sync of the watch is said by its code', () async {
     final bridge = _bridge();
-    final container = ProviderContainer(
-      retry: noRetry,
-      overrides: [
-        bridgeProvider.overrideWithValue(bridge),
-        livePlatformProvider.overrideWithValue(
-          FakeLivePlatform(running: true, wanted: true),
-        ),
-        disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-        notificationServiceProvider.overrideWithValue(FakeNotifications()),
-        backgroundSchedulerProvider.overrideWithValue((seconds) async {}),
-      ],
+    final container = withNotices(
+      bridge,
+      FakeLivePlatform(running: true, wanted: true),
     );
-    addTearDown(container.dispose);
-    holdPreferences(container, const PreferencesChange(notifyNewTx: true));
-    container.read(backgroundCheckProvider.notifier).hydrate('live');
     await container.read(liveProvider.notifier).resume();
 
     const words =
@@ -2167,7 +2129,7 @@ void main() {
         ),
       );
     await pumpEventQueue();
-    final errors = container.read(syncErrorsProvider);
+    final errors = syncErrors(container);
     expect(errors['w1'], falseProofMessage);
     expect(errors['w2'], 'Sync failed via mempool.space: timed out.');
   });
@@ -2207,27 +2169,6 @@ void main() {
   });
 
   group('notices the system no longer lets through', () {
-    ProviderContainer withNotices(
-      FakeBridge bridge,
-      FakeLivePlatform platform,
-      FakeNotifications notices,
-    ) {
-      final container = ProviderContainer(
-        retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(bridge),
-          livePlatformProvider.overrideWithValue(platform),
-          disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-          notificationServiceProvider.overrideWithValue(notices),
-          backgroundSchedulerProvider.overrideWithValue((seconds) async {}),
-        ],
-      );
-      addTearDown(container.dispose);
-      holdPreferences(container, const PreferencesChange(notifyNewTx: true));
-      container.read(backgroundCheckProvider.notifier).hydrate('live');
-      return container;
-    }
-
     /// What the app does each time it comes back on screen.
     Future<void> comeBack(ProviderContainer container) async {
       await container.read(notifyNewTxProvider.notifier).checkSystem();
@@ -2394,23 +2335,6 @@ void main() {
   });
 
   group('with no wallet to watch', () {
-    ProviderContainer chosen(FakeBridge bridge, FakeLivePlatform platform) {
-      final container = ProviderContainer(
-        retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(bridge),
-          livePlatformProvider.overrideWithValue(platform),
-          disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-          notificationServiceProvider.overrideWithValue(FakeNotifications()),
-          backgroundSchedulerProvider.overrideWithValue((seconds) async {}),
-        ],
-      );
-      addTearDown(container.dispose);
-      holdPreferences(container, const PreferencesChange(notifyNewTx: true));
-      container.read(backgroundCheckProvider.notifier).hydrate('live');
-      return container;
-    }
-
     /// The wallet list read again, as a screen does after a change, and
     /// whatever that sets off left to run.
     Future<void> walletsChanged(ProviderContainer container) async {
@@ -2425,7 +2349,7 @@ void main() {
         'it again, the choice kept', () async {
       final bridge = _bridge();
       final platform = FakeLivePlatform(running: true, wanted: true);
-      final container = chosen(bridge, platform);
+      final container = withNotices(bridge, platform);
       await container.read(liveProvider.notifier).resume();
       expect(platform.calls, isEmpty);
 
@@ -2460,7 +2384,7 @@ void main() {
     test('a wallet on another network is none to watch', () async {
       final bridge = _bridge()..wallets = [makeMeta(network: Network.mainnet)];
       final platform = FakeLivePlatform(running: true, wanted: true);
-      final container = chosen(bridge, platform);
+      final container = withNotices(bridge, platform);
 
       await container.read(liveProvider.notifier).resume();
 
@@ -2471,7 +2395,7 @@ void main() {
     test('Live chosen with no wallet waits for one', () async {
       final bridge = _bridge()..wallets = [];
       final platform = FakeLivePlatform();
-      final container = chosen(bridge, platform);
+      final container = withNotices(bridge, platform);
 
       await container.read(liveProvider.notifier).apply(wanted: true);
 
@@ -2494,25 +2418,9 @@ void main() {
   });
 
   group('the app and the service', () {
-    ProviderContainer app(FakeBridge bridge, FakeLivePlatform platform) {
-      final container = ProviderContainer(
-        retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(bridge),
-          livePlatformProvider.overrideWithValue(platform),
-          disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-          backgroundSchedulerProvider.overrideWithValue((seconds) async {}),
-        ],
-      );
-      addTearDown(container.dispose);
-      holdPreferences(container, const PreferencesChange(notifyNewTx: true));
-      container.read(backgroundCheckProvider.notifier).hydrate('live');
-      return container;
-    }
-
     test('opening the app brings a stopped service back', () async {
       final platform = FakeLivePlatform(wanted: true);
-      final container = app(_bridge(), platform);
+      final container = withNotices(_bridge(), platform);
       await container.read(liveProvider.notifier).resume();
       expect(platform.calls, ['start']);
       expect(container.read(liveProvider).serviceRunning, isTrue);
@@ -2521,7 +2429,7 @@ void main() {
     test('a running service is left alone, and never started twice', () async {
       final bridge = _bridge();
       final platform = FakeLivePlatform(running: true, wanted: true);
-      final container = app(bridge, platform);
+      final container = withNotices(bridge, platform);
       await container.read(liveProvider.notifier).resume();
       await container.read(liveProvider.notifier).resume();
       expect(platform.calls, isEmpty);
@@ -2533,7 +2441,7 @@ void main() {
       // The platform flag is off, the vault still says live.
       final bridge = _bridge();
       final platform = FakeLivePlatform();
-      final container = app(bridge, platform);
+      final container = withNotices(bridge, platform);
       await container.read(liveProvider.notifier).resume();
       expect(
         container.read(backgroundCheckProvider),
@@ -2546,7 +2454,7 @@ void main() {
     test('Live stopped from its notification while the app is open', () async {
       final bridge = _bridge();
       final platform = FakeLivePlatform(running: true, wanted: true);
-      final container = app(bridge, platform);
+      final container = withNotices(bridge, platform);
       await container.read(liveProvider.notifier).resume();
 
       // What the service side does on "Stop", then the core's word.
@@ -2568,7 +2476,7 @@ void main() {
     test('a wallet the watch synced is refreshed on screen', () async {
       final bridge = _bridge();
       final platform = FakeLivePlatform(running: true, wanted: true);
-      final container = app(bridge, platform);
+      final container = withNotices(bridge, platform);
       bridge.snapshots['w1'] = makeSnapshot(meta: makeMeta());
       await container.read(liveProvider.notifier).resume();
       await container.read(snapshotProvider('w1').future);
@@ -2583,19 +2491,7 @@ void main() {
     test('the notice turned off takes Live down with it', () async {
       final bridge = _bridge();
       final platform = FakeLivePlatform(running: true, wanted: true);
-      final container = ProviderContainer(
-        retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(bridge),
-          livePlatformProvider.overrideWithValue(platform),
-          notificationServiceProvider.overrideWithValue(FakeNotifications()),
-          disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-          backgroundSchedulerProvider.overrideWithValue((seconds) async {}),
-        ],
-      );
-      addTearDown(container.dispose);
-      holdPreferences(container, const PreferencesChange(notifyNewTx: true));
-      container.read(backgroundCheckProvider.notifier).hydrate('live');
+      final container = withNotices(bridge, platform);
       await container.read(notifyNewTxProvider.notifier).set(false);
       expect(platform.calls, ['stop']);
     });

@@ -5,34 +5,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gerfaut/app.dart' show themeFrom;
 import 'package:gerfaut/screens/settings.dart';
-import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
-import 'package:gerfaut/src/state.dart';
-import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/notice.dart';
 
 import 'core_fixtures.dart';
 import 'fakes.dart';
-
-/// The settings opened on [section], or on the root list of sections.
-Widget _app(FakeBridge bridge, {SettingsSection? section}) {
-  return ProviderScope(
-    retry: noRetry,
-    overrides: [
-      bridgeProvider.overrideWithValue(bridge),
-      disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-    ],
-    child: creditedApp(
-      theme: themeFrom(GerfautTokens.light, Brightness.light),
-      home: SettingsScreen(section: section),
-    ),
-  );
-}
+import 'settings_test.dart' show settingsApp;
 
 /// A workspace whose mainnet backend is [backend], so saving it is one
 /// tap.
@@ -51,10 +32,10 @@ FakeBridge _ownElectrum() =>
     _pointedAt(const CustomElectrum(url: 'ssl://node.local:50002'));
 
 Future<void> _open(WidgetTester tester, FakeBridge bridge) async {
-  tester.view.physicalSize = const Size(800, 3600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(_app(bridge, section: SettingsSection.network));
+  useTallSurface(tester);
+  await tester.pumpWidget(
+    settingsApp(bridge, section: SettingsSection.network),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -115,10 +96,7 @@ void main() {
     final gate = Completer<void>();
     bridge.checkBackendGate = gate;
     await _open(tester, bridge);
-    await tester.tap(find.text('Save backend'));
-    // The spinner turns: settling would never end.
-    await tester.pump();
-    await tester.pump();
+    await _saveAndWait(tester);
 
     expect(bridge.checkedBackends, [Network.mainnet]);
     expect(find.text('Setting saved'), findsOneWidget);
@@ -173,9 +151,7 @@ void main() {
     bridge.checkBackendGate = gate;
     bridge.onCheckBackend = (_) => backendCheckCase('reached_esplora_over_tor');
     await _open(tester, bridge);
-    await tester.tap(find.text('Save backend'));
-    await tester.pump();
-    await tester.pump();
+    await _saveAndWait(tester);
 
     expect(
       find.text(
@@ -199,9 +175,7 @@ void main() {
     final gate = Completer<void>();
     bridge.checkBackendGate = gate;
     await _open(tester, bridge);
-    await tester.tap(find.text('Save backend'));
-    await tester.pump();
-    await tester.pump();
+    await _saveAndWait(tester);
 
     // No host on screen ends in .onion, yet every one it tries does.
     expect(
@@ -640,16 +614,12 @@ void main() {
     final bridge = _ownElectrum();
     final gate = Completer<void>();
     bridge.checkBackendGate = gate;
-    tester.view.physicalSize = const Size(800, 3600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app(bridge));
+    useTallSurface(tester);
+    await tester.pumpWidget(settingsApp(bridge));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Network'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save backend'));
-    await tester.pump();
-    await tester.pump();
+    await _saveAndWait(tester);
 
     // Left while the test runs; its answer lands meanwhile.
     await tester.pageBack();

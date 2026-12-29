@@ -28,37 +28,25 @@ Widget _page(
   );
 }
 
-/// The fill a button is painted with right now.
-Color _fill(WidgetTester tester, String label) {
-  final material = tester.widget<Material>(
-    find
-        .descendant(
-          of: find.ancestor(
-            of: find.text(label),
-            matching: find.bySubtype<ButtonStyleButton>(),
-          ),
-          matching: find.byType(Material),
-        )
-        .first,
-  );
-  return material.color!;
-}
+Material _material(WidgetTester tester, String label) =>
+    tester.widget<Material>(
+      find
+          .descendant(
+            of: find.ancestor(
+              of: find.text(label),
+              matching: find.bySubtype<ButtonStyleButton>(),
+            ),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
 
-ShapeBorder _shape(WidgetTester tester, String label) {
-  return tester
-      .widget<Material>(
-        find
-            .descendant(
-              of: find.ancestor(
-                of: find.text(label),
-                matching: find.bySubtype<ButtonStyleButton>(),
-              ),
-              matching: find.byType(Material),
-            )
-            .first,
-      )
-      .shape!;
-}
+/// The fill a button is painted with right now.
+Color _fill(WidgetTester tester, String label) =>
+    _material(tester, label).color!;
+
+ShapeBorder _shape(WidgetTester tester, String label) =>
+    _material(tester, label).shape!;
 
 void main() {
   group('every labelled button has a fill', () {

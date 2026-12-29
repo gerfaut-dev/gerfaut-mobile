@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/tokens.dart';
+import 'pin_pad.dart' show pinMaxLength;
 
 /// A secret typed once and typed again elsewhere: hidden by default,
 /// revealed on demand.
@@ -80,7 +81,7 @@ class _PasswordFieldState extends State<PasswordField> {
             inputFormatters: widget.pin
                 ? [
                     FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(12),
+                    LengthLimitingTextInputFormatter(pinMaxLength),
                   ]
                 : null,
             // 16px, or the field zooms on some keyboards.

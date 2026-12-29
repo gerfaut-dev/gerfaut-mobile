@@ -7,6 +7,8 @@ import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/address_chip.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'fakes.dart';
+
 /// The chip in a row of fixed width, the shape that squeezes it.
 Widget squeezed(Widget chip, {double width = 200}) {
   return MaterialApp(
@@ -61,9 +63,7 @@ void main() {
 
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-          return call.method == 'Clipboard.setData' ? null : null;
-        });
+        .setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
   });
 
   tearDown(() {
@@ -146,13 +146,7 @@ void main() {
 
   testWidgets('it copies the whole value, not the truncation', (tester) async {
     String? copied;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-          if (call.method == 'Clipboard.setData') {
-            copied = (call.arguments as Map)['text'] as String?;
-          }
-          return null;
-        });
+    captureClipboard((text) => copied = text);
 
     await tester.pumpWidget(host(const AddressChip(value: txid)));
     await tester.tap(find.byType(AddressChip));
@@ -188,17 +182,7 @@ void main() {
   ) async {
     final handle = tester.ensureSemantics();
     String? copied;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-          if (call.method == 'Clipboard.setData') {
-            copied = (call.arguments as Map)['text'] as String?;
-          }
-          return null;
-        });
-    addTearDown(
-      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null),
-    );
+    captureClipboard((text) => copied = text);
 
     await tester.pumpWidget(host(const AddressChip(value: txid)));
     final node = tester.getSemantics(find.byType(AddressChip));

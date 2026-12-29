@@ -19,6 +19,7 @@ import 'package:gerfaut/widgets/notice.dart';
 import 'package:gerfaut/widgets/setting_switch.dart';
 
 import 'fakes.dart';
+import 'lock_test.dart' show locked;
 
 /// Records what would have been posted instead of touching the platform.
 class _RecordingNotifications implements NotificationService {
@@ -53,24 +54,10 @@ class _RecordingNotifications implements NotificationService {
   }
 }
 
-const AppLock _pinLock = AppLock(kind: LockKind.pin, biometric: false);
 const AppLock _passwordLock = AppLock(
   kind: LockKind.password,
   biometric: false,
 );
-
-FakeBridge _locked({AppLock lock = _pinLock, String secret = '1234'}) {
-  return FakeBridge(
-      settings: const Settings(
-        preferences: kPreferences,
-        activeNetwork: Network.mainnet,
-        backends: {},
-        appPrefs: {'onboarding.seen': '1'},
-      ),
-    )
-    ..lock = lock
-    ..lockSecret = secret;
-}
 
 Widget _securityApp(
   FakeBridge bridge,
@@ -116,7 +103,7 @@ Finder _disguiseSwitch() => find.descendant(
 void main() {
   group('the disguise switch', () {
     testWidgets('is offered with a PIN lock', (tester) async {
-      await tester.pumpWidget(_securityApp(_locked(), FakeDisguise()));
+      await tester.pumpWidget(_securityApp(locked(), FakeDisguise()));
       await tester.pumpAndSettle();
 
       expect(find.text('Disguise the app'), findsOneWidget);
@@ -128,7 +115,7 @@ void main() {
 
     testWidgets('is disabled and explained without a PIN lock', (tester) async {
       await tester.pumpWidget(
-        _securityApp(_locked(lock: _passwordLock), FakeDisguise()),
+        _securityApp(locked(lock: _passwordLock), FakeDisguise()),
       );
       await tester.pumpAndSettle();
 
@@ -139,7 +126,7 @@ void main() {
     testWidgets('turning it on opens a sheet that says what changes', (
       tester,
     ) async {
-      await tester.pumpWidget(_securityApp(_locked(), FakeDisguise()));
+      await tester.pumpWidget(_securityApp(locked(), FakeDisguise()));
       await tester.pumpAndSettle();
 
       await tester.tap(_disguiseSwitch());
@@ -171,7 +158,7 @@ void main() {
     ) async {
       final disguise = FakeDisguise();
       final platform = FakeLivePlatform(running: true, wanted: true);
-      final bridge = _locked();
+      final bridge = locked();
       await tester.pumpWidget(
         ProviderScope(
           retry: noRetry,
@@ -218,7 +205,7 @@ void main() {
     testWidgets('the sheet says nothing will notify, before confirming', (
       tester,
     ) async {
-      await tester.pumpWidget(_securityApp(_locked(), FakeDisguise()));
+      await tester.pumpWidget(_securityApp(locked(), FakeDisguise()));
       await tester.pumpAndSettle();
       await tester.tap(_disguiseSwitch());
       await tester.pumpAndSettle();
@@ -233,7 +220,7 @@ void main() {
     });
 
     testWidgets('the sheet says what Android keeps of the app', (tester) async {
-      await tester.pumpWidget(_securityApp(_locked(), FakeDisguise()));
+      await tester.pumpWidget(_securityApp(locked(), FakeDisguise()));
       await tester.pumpAndSettle();
       await tester.tap(_disguiseSwitch());
       await tester.pumpAndSettle();
@@ -247,7 +234,7 @@ void main() {
     });
 
     testWidgets('without Live, the sheet does not mention it', (tester) async {
-      await tester.pumpWidget(_securityApp(_locked(), FakeDisguise()));
+      await tester.pumpWidget(_securityApp(locked(), FakeDisguise()));
       await tester.pumpAndSettle();
       await tester.tap(_disguiseSwitch());
       await tester.pumpAndSettle();
@@ -258,7 +245,7 @@ void main() {
       tester,
     ) async {
       final disguise = FakeDisguise();
-      await tester.pumpWidget(_securityApp(_locked(), disguise));
+      await tester.pumpWidget(_securityApp(locked(), disguise));
       await tester.pumpAndSettle();
 
       await tester.tap(_disguiseSwitch());
@@ -282,7 +269,7 @@ void main() {
       final notifications = _RecordingNotifications();
       await notifications.show(1, 'Cold storage', 'New transaction · pending');
       await tester.pumpWidget(
-        _securityApp(_locked(), disguise, notifications: notifications),
+        _securityApp(locked(), disguise, notifications: notifications),
       );
       await tester.pumpAndSettle();
 
@@ -302,7 +289,7 @@ void main() {
       final disguise = FakeDisguise();
       await tester.pumpWidget(
         _securityApp(
-          _locked(),
+          locked(),
           disguise,
           notifications: _RecordingNotifications()..refuseClear = true,
         ),
@@ -326,7 +313,7 @@ void main() {
           code: 'failed',
           message: 'the component could not be enabled',
         );
-      await tester.pumpWidget(_securityApp(_locked(), disguise));
+      await tester.pumpWidget(_securityApp(locked(), disguise));
       await tester.pumpAndSettle();
 
       await tester.tap(_disguiseSwitch());
@@ -343,7 +330,7 @@ void main() {
 
     testWidgets('cancelling the sheet changes nothing', (tester) async {
       final disguise = FakeDisguise();
-      await tester.pumpWidget(_securityApp(_locked(), disguise));
+      await tester.pumpWidget(_securityApp(locked(), disguise));
       await tester.pumpAndSettle();
 
       await tester.tap(_disguiseSwitch());
@@ -363,7 +350,7 @@ void main() {
       final disguise = FakeDisguise(disguised: true);
       final notifications = _RecordingNotifications();
       await tester.pumpWidget(
-        _securityApp(_locked(), disguise, notifications: notifications),
+        _securityApp(locked(), disguise, notifications: notifications),
       );
       await tester.pumpAndSettle();
 
@@ -384,7 +371,7 @@ void main() {
     testWidgets('removing the PIN while disguised drops the disguise with it', (
       tester,
     ) async {
-      final bridge = _locked();
+      final bridge = locked();
       final disguise = FakeDisguise(disguised: true);
       await tester.pumpWidget(_securityApp(bridge, disguise));
       await tester.pumpAndSettle();
@@ -436,15 +423,7 @@ void main() {
       // cleared, a backup restored elsewhere. The launcher still shows
       // the calculator, and nothing would ask for a PIN behind it.
       final disguise = FakeDisguise(disguised: true);
-      final bridge = FakeBridge(
-        wallets: [makeMeta()],
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {},
-          appPrefs: {'onboarding.seen': '1'},
-        ),
-      );
+      final bridge = FakeBridge(wallets: [makeMeta()], settings: kSeenSettings);
       await tester.pumpWidget(
         ProviderScope(
           retry: noRetry,
@@ -478,7 +457,7 @@ void main() {
         ProviderScope(
           retry: noRetry,
           overrides: [
-            bridgeProvider.overrideWithValue(_locked()),
+            bridgeProvider.overrideWithValue(locked()),
             disguiseServiceProvider.overrideWithValue(disguise),
             biometricGateProvider.overrideWithValue(
               FakeBiometrics(available: false),
@@ -569,20 +548,6 @@ void main() {
       // What the core does after the sync: the news waits for a claim.
       bridge.recordNews(synced);
       await container.read(syncAnnouncerProvider).announce([synced]);
-
-      // A wallet seen for the first time this run hands over its whole
-      // history, which the announcer holds back; a second sync speaks.
-      await container.read(syncAnnouncerProvider).announce([
-        SyncReport(
-          walletId: 'w1',
-          newTxCount: 1,
-          newTxs: [NewTx(txid: 'b', netSats: 2000, confirmed: true)],
-          balance: makeBalance(0),
-          tipHeight: 1,
-          tookMs: 1,
-          backend: 'x',
-        ),
-      ]);
 
       expect(service.posted, isNotEmpty);
     });

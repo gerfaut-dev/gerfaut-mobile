@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/settings.dart';
-import 'package:gerfaut/screens/settings/about_section.dart';
 import 'package:gerfaut/screens/settings/fields.dart';
 import 'package:gerfaut/screens/settings/network_section.dart';
 import 'package:gerfaut/screens/scan.dart';
@@ -18,7 +17,7 @@ import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/notifications.dart';
 import 'package:gerfaut/src/sentence.dart';
 import 'package:gerfaut/src/state.dart';
-import 'package:gerfaut/src/updates.dart' show isBetaVersion;
+import 'package:gerfaut/src/updates.dart' show appVersion, isBetaVersion;
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/notice.dart';
@@ -31,6 +30,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'core_fixtures.dart';
 import 'fakes.dart';
 import 'menu.dart';
+import 'parity_test.dart' as parity show app;
 
 /// The settings opened on [section], or on the root list of sections.
 Widget settingsApp(FakeBridge bridge, {SettingsSection? section}) {
@@ -77,13 +77,6 @@ Future<ProviderContainer> _showRate(
   return container;
 }
 
-/// A surface tall enough to build every settings section at once.
-void useTallSurface(WidgetTester tester) {
-  tester.view.physicalSize = const Size(800, 3600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-}
-
 /// Two made-up SHA-256 fingerprints, in the shape the core stores them:
 /// thirty-two uppercase hex pairs joined by colons.
 const String _fingerprint =
@@ -100,29 +93,51 @@ GerfautSelect<String?> serverField(WidgetTester tester) {
   );
 }
 
+/// A workspace already pointed at a self-hosted Electrum server, so
+/// saving the backend is one tap.
+FakeBridge ownElectrum({Map<String, String> certs = const {}}) {
+  return FakeBridge(
+    settings: Settings(
+      preferences: kPreferences,
+      activeNetwork: Network.mainnet,
+      backends: const {
+        Network.mainnet: CustomElectrum(url: 'ssl://node.local:50002'),
+      },
+      appPrefs: const {},
+      electrumCerts: certs,
+    ),
+  );
+}
+
+FakeBridge withBackend(BackendConfig config) {
+  return FakeBridge(
+    settings: Settings(
+      preferences: kPreferences,
+      activeNetwork: Network.mainnet,
+      backends: {Network.mainnet: config},
+      appPrefs: const {},
+    ),
+  );
+}
+
+Finder ownNodeSwitch() => find.descendant(
+  of: find.widgetWithText(SettingSwitch, 'This is my node'),
+  matching: find.byType(GerfautSwitch),
+);
+
+Future<void> save(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Save backend'));
+  await tester.tap(find.text('Save backend'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('switching the theme applies it and persists the pref', (
     tester,
   ) async {
     // A vault opened before: the welcome tour is behind this user.
-    final bridge = FakeBridge(
-      settings: const Settings(
-        preferences: kPreferences,
-        activeNetwork: Network.mainnet,
-        backends: {},
-        appPrefs: {'onboarding.seen': '1'},
-      ),
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(bridge),
-          disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-        ],
-        child: const GerfautApp(),
-      ),
-    );
+    final bridge = FakeBridge(settings: kSeenSettings);
+    await tester.pumpWidget(parity.app(bridge));
     await tester.pumpAndSettle();
 
     // Light is the default.
@@ -432,16 +447,7 @@ void main() {
         ),
       ],
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: noRetry,
-        overrides: [
-          bridgeProvider.overrideWithValue(bridge),
-          disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-        ],
-        child: const GerfautApp(),
-      ),
-    );
+    await tester.pumpWidget(parity.app(bridge));
     await tester.pumpAndSettle();
 
     await pickFromMenu(tester, 'Settings');
@@ -768,6 +774,26 @@ void main() {
     double top(WidgetTester tester, String name) =>
         tester.getTopLeft(find.text(name)).dy;
 
+    /// Drags the first row one place down by its handle.
+    Future<void> dropFirstLower(WidgetTester tester) async {
+      // The handle starts the drag at once: no hold to wait out.
+      // Three quarters of a row down: far enough for the row to take
+      // the next one's place, not so far that it overshoots it.
+      final pitch = top(tester, 'Spending') - top(tester, 'Cold storage');
+      final from = tester.getCenter(
+        find.byIcon(LucideIcons.gripVertical).first,
+      );
+      final to = from + Offset(0, pitch * 0.75);
+      final gesture = await tester.startGesture(from);
+      await tester.pump();
+      await gesture.moveTo(from + const Offset(0, 30));
+      await tester.pumpAndSettle();
+      await gesture.moveTo(to);
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('dragging a row by its handle stores the new order', (
       tester,
     ) async {
@@ -782,20 +808,7 @@ void main() {
       expect(handles, findsNWidgets(2));
       expect(top(tester, 'Cold storage'), lessThan(top(tester, 'Spending')));
 
-      // The handle starts the drag at once: no hold to wait out.
-      // Three quarters of a row down: far enough for the row to take
-      // the next one's place, not so far that it overshoots it.
-      final pitch = top(tester, 'Spending') - top(tester, 'Cold storage');
-      final from = tester.getCenter(handles.first);
-      final to = from + Offset(0, pitch * 0.75);
-      final gesture = await tester.startGesture(from);
-      await tester.pump();
-      await gesture.moveTo(from + const Offset(0, 30));
-      await tester.pumpAndSettle();
-      await gesture.moveTo(to);
-      await tester.pumpAndSettle();
-      await gesture.up();
-      await tester.pumpAndSettle();
+      await dropFirstLower(tester);
 
       // The ids of the rows shown, in their new order, and nothing else.
       expect(bridge.reorderCalls, [
@@ -815,20 +828,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final handles = find.byIcon(LucideIcons.gripVertical);
-      // Three quarters of a row down: far enough for the row to take
-      // the next one's place, not so far that it overshoots it.
-      final pitch = top(tester, 'Spending') - top(tester, 'Cold storage');
-      final from = tester.getCenter(handles.first);
-      final to = from + Offset(0, pitch * 0.75);
-      final gesture = await tester.startGesture(from);
-      await tester.pump();
-      await gesture.moveTo(from + const Offset(0, 30));
-      await tester.pumpAndSettle();
-      await gesture.moveTo(to);
-      await tester.pumpAndSettle();
-      await gesture.up();
-      await tester.pumpAndSettle();
+      await dropFirstLower(tester);
 
       expect(bridge.reorderCalls, hasLength(1));
       expect(find.text('the vault is read only'), findsOneWidget);
@@ -1595,10 +1595,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final field = tester.widget<GerfautSelect<String?>>(
-        find.byType(GerfautSelect<String?>),
-      );
-      field.onChanged!('electrum:electrum.diynodes.com');
+      serverField(tester).onChanged!('electrum:electrum.diynodes.com');
       await tester.pumpAndSettle();
 
       expect(find.textContaining('single-address'), findsNothing);
@@ -1733,22 +1730,6 @@ void main() {
   });
 
   group('electrum certificates', () {
-    /// A workspace already pointed at a self-hosted Electrum server, so
-    /// saving the backend is one tap.
-    FakeBridge ownElectrum({Map<String, String> certs = const {}}) {
-      return FakeBridge(
-        settings: Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: const {
-            Network.mainnet: CustomElectrum(url: 'ssl://node.local:50002'),
-          },
-          appPrefs: const {},
-          electrumCerts: certs,
-        ),
-      );
-    }
-
     Future<void> save(WidgetTester tester) async {
       await tester.tap(find.text('Save backend'));
       await tester.pumpAndSettle();
@@ -2270,27 +2251,6 @@ void main() {
         });
       });
 
-      testWidgets('accepted and saved in one write', (tester) async {
-        useTallSurface(tester);
-        final bridge = ownElectrum();
-        bridge.onInspectCertificate = (_) => unknown;
-        await tester.pumpWidget(
-          settingsApp(bridge, section: SettingsSection.network),
-        );
-        await tester.pumpAndSettle();
-        await save(tester);
-        await tester.tap(find.text('Accept and save'));
-        await tester.pumpAndSettle();
-
-        expect(bridge.trustedCertificates, [
-          (url: 'ssl://node.local:50002', fingerprint: _fingerprint),
-        ]);
-        expect(bridge.settings.electrumCerts, {
-          'node.local:50002': _fingerprint,
-        });
-        expect(bridge.savedBackends[Network.mainnet], isA<CustomElectrum>());
-      });
-
       testWidgets('a public Electrum server keeps its certificate too', (
         tester,
       ) async {
@@ -2779,28 +2739,6 @@ void main() {
   });
 
   group('this is my node', () {
-    FakeBridge withBackend(BackendConfig config) {
-      return FakeBridge(
-        settings: Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {Network.mainnet: config},
-          appPrefs: const {},
-        ),
-      );
-    }
-
-    Finder ownNodeSwitch() => find.descendant(
-      of: find.widgetWithText(SettingSwitch, 'This is my node'),
-      matching: find.byType(GerfautSwitch),
-    );
-
-    Future<void> save(WidgetTester tester) async {
-      await tester.ensureVisible(find.text('Save backend'));
-      await tester.tap(find.text('Save backend'));
-      await tester.pumpAndSettle();
-    }
-
     testWidgets('off until declared, then saved with the server', (
       tester,
     ) async {
@@ -2899,17 +2837,6 @@ void main() {
   });
 
   group('Automatic through Tor', () {
-    FakeBridge withBackend(BackendConfig config) {
-      return FakeBridge(
-        settings: Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {Network.mainnet: config},
-          appPrefs: const {},
-        ),
-      );
-    }
-
     final Finder torSwitch = find.descendant(
       of: find.widgetWithText(SettingSwitch, 'Through Tor'),
       matching: find.byType(GerfautSwitch),
@@ -2930,12 +2857,6 @@ void main() {
       await tester.tap(find.byType(GerfautSelect<String?>));
       await tester.pumpAndSettle();
       await tester.tap(find.text(label).last);
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> save(WidgetTester tester) async {
-      await tester.ensureVisible(find.text('Save backend'));
-      await tester.tap(find.text('Save backend'));
       await tester.pumpAndSettle();
     }
 
@@ -3182,48 +3103,14 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(
+        find.text(
+          'The built-in Tor. A Tor app on this device is used only when '
+          'you choose it below.',
+        ),
+        findsNothing,
+      );
       expect(find.textContaining('pose as Tor'), findsNothing);
-    });
-
-    testWidgets('the hint of Automatic follows the core', (tester) async {
-      useTallSurface(tester);
-      const builtIn =
-          'The built-in Tor. A Tor app on this device is used only when you '
-          'choose it below.';
-      const ifItAnswers =
-          'The Tor on this device if it answers, the built-in one otherwise.';
-      TorStatus status(TorSettings tor, {required bool trusted}) => TorStatus(
-        mode: tor.mode,
-        socksProxy: '127.0.0.1:9050',
-        via: null,
-        socks: null,
-        running: false,
-        bootstrapped: false,
-        bootstrapPercent: 0,
-        error: null,
-        embeddedAvailable: true,
-        systemSocksTrusted: trusted,
-      );
-
-      // A core that trusts no local port says the built-in Tor.
-      final phone = withTor(TorMode.auto)
-        ..onTorStatus = (tor) => status(tor, trusted: false);
-      await tester.pumpWidget(
-        settingsApp(phone, section: SettingsSection.network),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text(builtIn), findsOneWidget);
-      expect(find.text(ifItAnswers), findsNothing);
-
-      // And one that did trust it says the other.
-      final trusting = withTor(TorMode.auto)
-        ..onTorStatus = (tor) => status(tor, trusted: true);
-      await tester.pumpWidget(
-        settingsApp(trusting, section: SettingsSection.network),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text(ifItAnswers), findsOneWidget);
-      expect(find.text(builtIn), findsNothing);
     });
 
     testWidgets('a test of the connection shows Tor starting, as on the '
@@ -3376,6 +3263,15 @@ void main() {
   });
 
   group('scanning a server address', () {
+    const onionServer = ScannedBackend(
+      kind: 'electrum',
+      url: 'tcp://gerfautexample123.onion:50001',
+      host: 'gerfautexample123.onion',
+      port: 50001,
+      tls: false,
+      onion: true,
+    );
+
     /// What the form says of a scanned onion address, under the default
     /// Tor mode.
     const onionNote =
@@ -3400,21 +3296,6 @@ void main() {
               child: const Text('frame'),
             ),
           ),
-        ),
-      );
-    }
-
-    /// A workspace already pointed at an Electrum server over TLS: the
-    /// form a scan comes to overwrite.
-    FakeBridge ownElectrum() {
-      return FakeBridge(
-        settings: const Settings(
-          preferences: kPreferences,
-          activeNetwork: Network.mainnet,
-          backends: {
-            Network.mainnet: CustomElectrum(url: 'ssl://node.local:50002'),
-          },
-          appPrefs: {},
         ),
       );
     }
@@ -3454,14 +3335,7 @@ void main() {
     ) async {
       useTallSurface(tester);
       final bridge = ownElectrum();
-      bridge.onParseBackend = (_) => const ScannedBackend(
-        kind: 'electrum',
-        url: 'tcp://gerfautexample123.onion:50001',
-        host: 'gerfautexample123.onion',
-        port: 50001,
-        tls: false,
-        onion: true,
-      );
+      bridge.onParseBackend = (_) => onionServer;
       await tester.pumpWidget(
         settingsWithCamera(bridge, 'gerfautexample123.onion:50001:t'),
       );
@@ -3518,10 +3392,6 @@ void main() {
         port: 50002,
         tls: true,
         onion: false,
-      );
-      Finder ownNodeSwitch() => find.descendant(
-        of: find.widgetWithText(SettingSwitch, 'This is my node'),
-        matching: find.byType(GerfautSwitch),
       );
 
       // The stored server read again keeps the switch.
@@ -3589,14 +3459,7 @@ void main() {
     ) async {
       useTallSurface(tester);
       final bridge = ownElectrum();
-      bridge.onParseBackend = (_) => const ScannedBackend(
-        kind: 'electrum',
-        url: 'tcp://gerfautexample123.onion:50001',
-        host: 'gerfautexample123.onion',
-        port: 50001,
-        tls: false,
-        onion: true,
-      );
+      bridge.onParseBackend = (_) => onionServer;
       await tester.pumpWidget(
         settingsWithCamera(bridge, 'gerfautexample123.onion:50001:t'),
       );

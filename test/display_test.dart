@@ -6,22 +6,11 @@ import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
-import 'package:gerfaut/src/disguise.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'core_fixtures.dart';
 import 'fakes.dart';
-
-Widget app(FakeBridge bridge) {
-  return ProviderScope(
-    retry: noRetry,
-    overrides: [
-      bridgeProvider.overrideWithValue(bridge),
-      disguiseServiceProvider.overrideWithValue(FakeDisguise()),
-    ],
-    child: const GerfautApp(),
-  );
-}
+import 'parity_test.dart' show app;
 
 void main() {
   testWidgets('fiat is off by default', (tester) async {

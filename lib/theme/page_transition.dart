@@ -14,9 +14,6 @@ import 'tokens.dart';
 class GerfautPageTransitionsBuilder extends PageTransitionsBuilder {
   const GerfautPageTransitionsBuilder();
 
-  /// How far the arriving page travels, in logical pixels.
-  static const double travel = GerfautMotion.travel;
-
   @override
   Duration get transitionDuration => GerfautMotion.slow;
 
@@ -105,9 +102,7 @@ class _PageTransitionState extends State<_PageTransition> {
   @override
   Widget build(BuildContext context) {
     // With animations reduced the page keeps its fade and stays put.
-    final travel = GerfautMotion.reduced(context)
-        ? 0.0
-        : GerfautPageTransitionsBuilder.travel;
+    final travel = GerfautMotion.reduced(context) ? 0.0 : GerfautMotion.travel;
     final side = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
     return AnimatedBuilder(
       animation: Listenable.merge([_arriving, _covered]),

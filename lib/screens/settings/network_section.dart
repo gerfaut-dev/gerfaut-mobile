@@ -1057,8 +1057,6 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
               // this line only says a .onion will take that route. Its
               // test checks Tor, not the server — Save backend does that —
               // so pointing at it from here read as a test of the server.
-              // Naming a port and asking for Orbot outlived the built-in
-              // client.
               Text(
                 'An address ending in .onion goes through Tor; the Tor '
                 'card below says which one.',
@@ -1244,7 +1242,14 @@ class _BackendTestStatusState extends State<_BackendTestStatus> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FirstLine(style: tokens.bodySmall, child: const _Spinner()),
+                FirstLine(
+                  style: tokens.bodySmall,
+                  child: TurningIcon(
+                    turning: true,
+                    size: 16,
+                    color: tokens.textMuted,
+                  ),
+                ),
                 const SizedBox(width: GerfautSpacing.sm),
                 Expanded(
                   child: Text(
@@ -1361,17 +1366,6 @@ class _BackendTestStatusState extends State<_BackendTestStatus> {
         color: around.color,
       ),
     );
-  }
-}
-
-/// The loader of a busy line, beside words that say what is under way.
-class _Spinner extends StatelessWidget {
-  const _Spinner();
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    return TurningIcon(turning: true, size: 16, color: tokens.textMuted);
   }
 }
 
@@ -1679,9 +1673,7 @@ class _BackendOption extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // The dot rides the first line of a label that wraps, by
-                  // measurement — the 2px nudge it replaces was right at one
-                  // font size and wrong at every other.
+                  // The dot rides the first line of a label that wraps.
                   FirstLine(
                     style: tokens.bodySmall,
                     child: Container(

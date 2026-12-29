@@ -17,7 +17,7 @@ Widget _app(Widget body, {bool still = false}) => MaterialApp(
 );
 
 /// The haptic calls the platform receives.
-List<String> _listenToHaptics(WidgetTester tester) {
+List<String> listenToHaptics(WidgetTester tester) {
   final calls = <String>[];
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     SystemChannels.platform,
@@ -184,7 +184,7 @@ void main() {
     testWidgets('clicks when thrown, and its knob never overshoots', (
       tester,
     ) async {
-      final calls = _listenToHaptics(tester);
+      final calls = listenToHaptics(tester);
       var value = false;
       await tester.pumpWidget(
         StatefulBuilder(
@@ -266,7 +266,7 @@ void main() {
 
   testWidgets('the PIN pad clicks under each key and knocks when held '
       'to clear', (tester) async {
-    final haptics = _listenToHaptics(tester);
+    final haptics = listenToHaptics(tester);
     final digits = <int>[];
     var cleared = 0;
     await tester.pumpWidget(

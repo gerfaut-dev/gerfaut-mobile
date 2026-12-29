@@ -270,11 +270,6 @@ enum PhoneMaker {
     for (final step in steps)
       if (!(exempt && step.exemption)) step.text,
   ];
-
-  /// Reads `Build.MANUFACTURER`. The sister brands share a system with
-  /// their parent, and its battery manager with it.
-  static PhoneMaker? of(String manufacturer) =>
-      PhoneBrand.of(manufacturer)?.maker;
 }
 
 /// The brand a phone wears, which is what its owner calls it, and the
@@ -299,6 +294,8 @@ class PhoneBrand {
 
   String get helpUrl => 'https://dontkillmyapp.com/$slug';
 
+  /// Reads `Build.MANUFACTURER`. The sister brands share a system with
+  /// their parent, and its battery manager with it.
   static PhoneBrand? of(String manufacturer) {
     return switch (manufacturer.trim().toLowerCase()) {
       'xiaomi' => const PhoneBrand._('Xiaomi', PhoneMaker.xiaomi, 'xiaomi'),

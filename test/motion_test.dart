@@ -1,22 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
-import 'package:gerfaut/theme/page_transition.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/app_bar.dart';
 import 'package:gerfaut/widgets/choice_group.dart';
 import 'package:gerfaut/widgets/dialog.dart';
 
 import 'contrast.dart';
+import 'motion_widgets_test.dart' show listenToHaptics;
 
-Widget _app(Widget home, {bool still = false, Brightness? brightness}) {
-  final dark = brightness == Brightness.dark;
+Widget _app(Widget home, {bool still = false}) {
   return MaterialApp(
-    theme: themeFrom(
-      dark ? GerfautTokens.dark : GerfautTokens.light,
-      dark ? Brightness.dark : Brightness.light,
-    ),
+    theme: themeFrom(GerfautTokens.light, Brightness.light),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: still),
       child: child!,
@@ -28,31 +23,6 @@ Widget _app(Widget home, {bool still = false, Brightness? brightness}) {
 /// How far to the side the page that shows [text] is drawn.
 double _left(WidgetTester tester, String text) =>
     tester.getTopLeft(find.text(text)).dx;
-
-/// The haptic calls the platform receives while [body] runs.
-Future<List<String>> _haptics(
-  WidgetTester tester,
-  Future<void> Function() body,
-) async {
-  final calls = <String>[];
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-    SystemChannels.platform,
-    (call) async {
-      if (call.method == 'HapticFeedback.vibrate') {
-        calls.add(call.arguments as String);
-      }
-      return null;
-    },
-  );
-  addTearDown(
-    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      null,
-    ),
-  );
-  await body();
-  return calls;
-}
 
 void main() {
   group('a page', () {
@@ -85,7 +55,7 @@ void main() {
       final rest = _left(tester, 'Second');
       expect(
         start - rest,
-        closeTo(GerfautPageTransitionsBuilder.travel, 1),
+        closeTo(GerfautMotion.travel, 1),
         reason: 'the page starts its travel to the side of where it rests',
       );
 
@@ -227,29 +197,28 @@ void main() {
       tester,
     ) async {
       var value = 'btc';
-      final calls = await _haptics(tester, () async {
-        await tester.pumpWidget(
-          _app(
-            Scaffold(
-              body: StatefulBuilder(
-                builder: (context, setState) => ChoiceGroup<String>(
-                  label: 'Unit',
-                  value: value,
-                  options: const [
-                    ChoiceOption(value: 'btc', label: 'BTC'),
-                    ChoiceOption(value: 'sats', label: 'sats'),
-                  ],
-                  onChanged: (picked) => setState(() => value = picked),
-                ),
+      final calls = listenToHaptics(tester);
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => ChoiceGroup<String>(
+                label: 'Unit',
+                value: value,
+                options: const [
+                  ChoiceOption(value: 'btc', label: 'BTC'),
+                  ChoiceOption(value: 'sats', label: 'sats'),
+                ],
+                onChanged: (picked) => setState(() => value = picked),
               ),
             ),
           ),
-        );
-        await tester.tap(find.text('BTC'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('sats'));
-        await tester.pumpAndSettle();
-      });
+        ),
+      );
+      await tester.tap(find.text('BTC'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('sats'));
+      await tester.pumpAndSettle();
       expect(value, 'sats');
       expect(calls, ['HapticFeedbackType.selectionClick']);
     });

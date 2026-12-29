@@ -9,10 +9,7 @@ import '../theme/tokens.dart';
 /// page, which has no arrow, opens at the page margin like its own
 /// content does.
 ///
-/// Material's default adds 16px after the leading whatever the page is,
-/// which is what made the wallet screen — the only one that corrected
-/// it by hand — sit differently from Settings, Add a wallet and
-/// Broadcast. The rule lives here now so no screen can drift again.
+/// Material's default adds 16px after the leading whatever the page is.
 ///
 /// The bar is the colour of the page, so at rest nothing separates the
 /// two. Once the page has scrolled under it, a hairline does: what
