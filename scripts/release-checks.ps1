@@ -95,6 +95,41 @@ function Find-ReleaseRun {
     return $run.databaseId
 }
 
+# Throws unless the draft of $Tag has the title release.yml gives it and
+# the matching pre-release box: ticked for a release candidate, not for a
+# release. The download page offers everyone the latest release that is
+# not a pre-release, so a candidate published without the box would reach
+# people who never asked to test it.
+function Assert-DraftLabel {
+    param(
+        [Parameter(Mandatory)][string]$Slug,
+        [Parameter(Mandatory)][string]$Tag
+    )
+    $view = gh release view $Tag --repo $Slug --json name,isPrerelease
+    if ($LASTEXITCODE -ne 0 -or -not $view) { throw "gh release view $Tag failed" }
+    $release = ($view -join "`n") | ConvertFrom-Json
+    $version = $Tag.Substring(1)
+    $candidate = $version -match '-rc\.'
+    $kind = if ($candidate) { " (release candidate)" } elseif ($version.StartsWith("0.")) { " (beta)" }
+    $title = "Gerfaut $version$kind"
+    if ($release.name -cne $title -or $release.isPrerelease -ne $candidate) {
+        $box = if ($candidate) { "--prerelease" } else { "--prerelease=false" }
+        $ticked = if ($release.isPrerelease) { "ticked" } else { "not ticked" }
+        throw "the $Tag draft is titled '$($release.name)' with the pre-release box $ticked. Nothing was signed. Fix the draft, then run this again:`n  gh release edit $Tag --repo $Slug $box --title `"$title`""
+    }
+}
+
+# The command that publishes the draft of $Tag. A release candidate is a
+# pre-release and never the latest one.
+function Get-PublishCommand {
+    param(
+        [Parameter(Mandatory)][string]$Slug,
+        [Parameter(Mandatory)][string]$Tag
+    )
+    $flags = if ($Tag -match '-rc\.') { "--prerelease --latest=false" } else { "--latest" }
+    "gh release edit $Tag --repo $Slug --draft=false $flags"
+}
+
 # Throws unless $Have holds the names in $Want, each once, and nothing
 # else; the message lists what is missing, unexpected or doubled.
 function Assert-ExactNames {
