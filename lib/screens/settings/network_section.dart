@@ -44,6 +44,28 @@ bool _onionHost(String typed) {
   return host.endsWith('.onion');
 }
 
+/// The machine a typed address names, whatever its scheme, port, path,
+/// case or final dot; empty while there is none.
+String _serverHost(String typed) {
+  final address = typed.trim().toLowerCase();
+  final scheme = address.indexOf('://');
+  final authority = address
+      .substring(scheme < 0 ? 0 : scheme + 3)
+      .split(RegExp('[/?#]'))
+      .first
+      .split('@')
+      .last;
+  // An IPv6 address holds colons of its own, in brackets or not: only a
+  // lone one sets a port apart.
+  var host =
+      RegExp(r'^\[(.*)\]').firstMatch(authority)?.group(1) ??
+      (':'.allMatches(authority).length == 1
+          ? authority.split(':').first
+          : authority);
+  if (host.endsWith('.')) host = host.substring(0, host.length - 1);
+  return host;
+}
+
 const List<({Network network, String hint})> _networkHints = [
   (network: Network.mainnet, hint: 'The Bitcoin network'),
   (network: Network.signet, hint: 'Test network, reliable blocks'),
@@ -119,11 +141,28 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
   /// or back where it was.
   String? _tlsNote;
 
-  /// "This is my node", for a server of the user's own. Seeded from the
-  /// saved backend and sent with every save of a custom one: a save that
-  /// left it out would turn it off.
-  bool _ownNode = false;
   _BackendKind _backendKind = _BackendKind.publicEsplora;
+
+  /// "This is my node", for a server of the user's own: the host it was
+  /// declared for, null while off, empty when declared before any was
+  /// typed. Seeded from the saved backend and sent with every save of a
+  /// custom one: a save that left it out would turn it off.
+  String? _ownNodeHost;
+
+  /// The host in the form of the server picked.
+  String get _typedHost => _serverHost(switch (_backendKind) {
+    _BackendKind.customEsplora => _esploraController.text,
+    _BackendKind.customElectrum => _hostController.text,
+    _BackendKind.publicEsplora => '',
+  });
+
+  /// Where the switch stands: the declaration holds for its own host, and
+  /// another one typed over it is not the user's node until they say so.
+  bool get _ownNode => switch (_ownNodeHost) {
+    null => false,
+    '' => true,
+    final host => host == _typedHost,
+  };
 
   /// Chosen public server id; null is the automatic rotation.
   String? _publicServer;
@@ -218,11 +257,12 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     // port say it.
     _stopFollowingPort();
     _tlsFollowsPort = config is! CustomElectrum;
-    _ownNode = switch (config) {
+    final declared = switch (config) {
       CustomEsplora(:final ownNode) ||
       CustomElectrum(:final ownNode) => ownNode,
       PublicEsplora() => false,
     };
+    _ownNodeHost = declared ? _typedHost : null;
   }
 
   void _toast(String message) {
@@ -437,17 +477,6 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
       _saveError = null;
       _certificateNote = null;
       _scannedOnion = backend.onion;
-      // Another server is not the user's node until they say so: left
-      // on, the switch would have Live hand it up to 20 000 addresses.
-      // The stored server read again keeps it.
-      _ownNode = switch (stored) {
-        CustomEsplora(:final url, :final ownNode) ||
-        CustomElectrum(
-          :final url,
-          :final ownNode,
-        ) => ownNode && url == backend.url,
-        _ => false,
-      };
       if (backend.kind == 'esplora') {
         _backendKind = _BackendKind.customEsplora;
         _esploraController.text = backend.url;
@@ -462,6 +491,18 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
         _tls = backend.tls;
         _stopFollowingPort();
       }
+      // Another server is not the user's node until they say so: left
+      // on, the switch would have Live hand it up to 20 000 addresses.
+      // The stored server read again keeps it.
+      final declared = switch (stored) {
+        CustomEsplora(:final url, :final ownNode) ||
+        CustomElectrum(
+          :final url,
+          :final ownNode,
+        ) => ownNode && url == backend.url,
+        _ => false,
+      };
+      _ownNodeHost = declared ? _typedHost : null;
     });
   }
 
@@ -527,6 +568,15 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
       // to set, as when the page reopens on it.
       if (_showing(network) && config is CustomElectrum) {
         setState(_stopFollowingPort);
+      }
+      // A node declared before its address was typed is the one saved.
+      final declared = switch (config) {
+        CustomEsplora(:final url, ownNode: true) ||
+        CustomElectrum(:final url, ownNode: true) => url,
+        _ => null,
+      };
+      if (_showing(network) && declared != null && _ownNodeHost == '') {
+        setState(() => _ownNodeHost = _serverHost(declared));
       }
       toast.show('Setting saved');
       // Stored: whether it answers is the test's to say, wherever the
@@ -1047,7 +1097,7 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
                 onChanged: (on) {
                   _clearTest();
                   setState(() {
-                    _ownNode = on;
+                    _ownNodeHost = on ? _typedHost : null;
                     _saveError = null;
                   });
                 },

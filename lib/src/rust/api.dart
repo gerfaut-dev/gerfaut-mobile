@@ -35,18 +35,12 @@ Future<String> initManager({required String dataDir, required String keyHex}) =>
 /// gets the same key: they all store that one and open with it.
 Future<String> freshVaultKey() => RustLib.instance.api.crateApiFreshVaultKey();
 
-/// Classifies pasted or scanned wallet material. Returns the serialized
-/// `ParsedInput` to pass back to [`add_wallet`] after user confirmation.
-/// `script` is the user's script type choice for a lone extended key
-/// (`legacy`, `nested_segwit`, `segwit`, `taproot`), ignored otherwise.
-Future<String> parseInput({required String input, String? script}) =>
-    RustLib.instance.api.crateApiParseInput(input: input, script: script);
-
-/// Classifies wallet material with the choices of the import screen:
-/// `options_json` is a serialized `ImportOptions` (script type,
-/// derivation paths, and the network the wallet goes to), all
-/// optional. Everything the input fixes by itself ignores the first
-/// two; the network decides the first address shown.
+/// Classifies pasted or scanned wallet material with the choices of the
+/// import screen. Returns the serialized `ParsedInput` to pass back to
+/// [`add_wallet`] after user confirmation. `options_json` is a serialized
+/// `ImportOptions` (script type, derivation paths, and the network the
+/// wallet goes to), all optional. Everything the input fixes by itself
+/// ignores the first two; the network decides the first address shown.
 Future<String> parseInputWithOptions({
   required String input,
   required String optionsJson,
@@ -63,14 +57,6 @@ Future<String> parseInputWithOptions({
 Future<String> parseBackend({required String input}) =>
     RustLib.instance.api.crateApiParseBackend(input: input);
 
-/// Assembles the QR frames scanned so far (plain text, UR, BBQr) from a
-/// JSON array of strings. Returns the serialized `QrProgress`: feed the
-/// growing list until `complete` is true, then pass `text` to
-/// [`parse_input`]. The scanner sends each frame once to a scan the
-/// core holds instead ([`push_qr_frame`]).
-Future<String> assembleQr({required String framesJson}) =>
-    RustLib.instance.api.crateApiAssembleQr(framesJson: framesJson);
-
 /// Opens a scan the core holds while the scanner screen is up. Returns
 /// the number its frames go under.
 ///
@@ -80,9 +66,10 @@ Future<String> assembleQr({required String framesJson}) =>
 /// Live and the syncs run on.
 Future<int> openQrScan() => RustLib.instance.api.crateApiOpenQrScan();
 
-/// One new frame of an open scan. Returns the serialized `QrProgress`
-/// after it, as [`assemble_qr`] says of every frame so far. A scan that
-/// answers with its text or a refusal starts again empty.
+/// One new frame of an open scan (plain text, UR, BBQr). Returns the
+/// serialized `QrProgress` after it: once `complete` is true, `text` is
+/// what [`parse_input_with_options`] takes. A scan that answers with its
+/// text or a refusal starts again empty.
 Future<String> pushQrFrame({required int scan, required String frame}) =>
     RustLib.instance.api.crateApiPushQrFrame(scan: scan, frame: frame);
 

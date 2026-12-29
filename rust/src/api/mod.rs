@@ -19,7 +19,7 @@ use gerfaut_core::chain::tor::TorSettings;
 use gerfaut_core::diagnostic::DiagnosticContext;
 use gerfaut_core::export::ExportOptions;
 use gerfaut_core::input::qr::QrScans;
-use gerfaut_core::input::{ImportOptions, ParsedInput, ScriptKind};
+use gerfaut_core::input::{ImportOptions, ParsedInput};
 use gerfaut_core::live::LiveEvent;
 use gerfaut_core::live::LiveTx;
 use gerfaut_core::live::notice;
@@ -223,26 +223,12 @@ pub async fn fresh_vault_key() -> String {
 
 // --- input classification ---------------------------------------------
 
-/// Classifies pasted or scanned wallet material. Returns the serialized
-/// `ParsedInput` to pass back to [`add_wallet`] after user confirmation.
-/// `script` is the user's script type choice for a lone extended key
-/// (`legacy`, `nested_segwit`, `segwit`, `taproot`), ignored otherwise.
-pub async fn parse_input(input: String, script: Option<String>) -> String {
-    let script: Option<ScriptKind> = match script {
-        None => None,
-        Some(id) => match serde_json::from_value(json!(id)) {
-            Ok(kind) => Some(kind),
-            Err(_) => return error_json("invalid_input", format!("unknown script type `{id}`")),
-        },
-    };
-    reply(gerfaut_core::input::parse_input_with(&input, script))
-}
-
-/// Classifies wallet material with the choices of the import screen:
-/// `options_json` is a serialized `ImportOptions` (script type,
-/// derivation paths, and the network the wallet goes to), all
-/// optional. Everything the input fixes by itself ignores the first
-/// two; the network decides the first address shown.
+/// Classifies pasted or scanned wallet material with the choices of the
+/// import screen. Returns the serialized `ParsedInput` to pass back to
+/// [`add_wallet`] after user confirmation. `options_json` is a serialized
+/// `ImportOptions` (script type, derivation paths, and the network the
+/// wallet goes to), all optional. Everything the input fixes by itself
+/// ignores the first two; the network decides the first address shown.
 pub async fn parse_input_with_options(input: String, options_json: String) -> String {
     let options: ImportOptions = try_json!(from_json(&options_json, "ImportOptions"));
     reply(gerfaut_core::input::parse_input_with_options(
@@ -257,16 +243,6 @@ pub async fn parse_input_with_options(input: String, options_json: String) -> St
 /// with it and the person still presses Save.
 pub async fn parse_backend(input: String) -> String {
     reply(gerfaut_core::chain::connect::parse_backend(&input))
-}
-
-/// Assembles the QR frames scanned so far (plain text, UR, BBQr) from a
-/// JSON array of strings. Returns the serialized `QrProgress`: feed the
-/// growing list until `complete` is true, then pass `text` to
-/// [`parse_input`]. The scanner sends each frame once to a scan the
-/// core holds instead ([`push_qr_frame`]).
-pub async fn assemble_qr(frames_json: String) -> String {
-    let frames: Vec<String> = try_json!(from_json(&frames_json, "frames"));
-    reply(gerfaut_core::input::qr::assemble(&frames))
 }
 
 /// The scans the scanner screen holds, bounded in number and size by
@@ -284,9 +260,10 @@ pub fn open_qr_scan() -> u32 {
     QR_SCANS.open()
 }
 
-/// One new frame of an open scan. Returns the serialized `QrProgress`
-/// after it, as [`assemble_qr`] says of every frame so far. A scan that
-/// answers with its text or a refusal starts again empty.
+/// One new frame of an open scan (plain text, UR, BBQr). Returns the
+/// serialized `QrProgress` after it: once `complete` is true, `text` is
+/// what [`parse_input_with_options`] takes. A scan that answers with its
+/// text or a refusal starts again empty.
 pub fn push_qr_frame(scan: u32, frame: String) -> String {
     reply(QR_SCANS.push(scan, &frame))
 }
@@ -1312,29 +1289,13 @@ mod tests {
     async fn a_frame_announcing_too_many_parts_reaches_the_screens_by_name() {
         for total in [5_001, 10_001, 4_294_967_294] {
             let hostile = frame_of(total);
-            let alone = serde_json::to_string(&[&hostile]).unwrap();
-            assert_eq!(kind_of(&assemble_qr(alone).await), "too_many_parts");
-            assert_eq!(
-                kind_of(&parse_input(hostile.clone(), None).await),
-                "too_many_parts"
-            );
             assert_eq!(
                 kind_of(&parse_input_with_options(hostile.to_uppercase(), "{}".into()).await),
                 "too_many_parts"
             );
         }
-        // Among the frames of an honest scan it is passed over, and the
+        // Frame by frame, in a scan the core holds, the same, and the
         // scan goes on.
-        let frames = serde_json::to_string(&[
-            "ur:bytes/1-2/lpadaocfadaxcywenbpljkhdcahkadaemej".to_owned(),
-            frame_of(4_294_967_294),
-        ])
-        .unwrap();
-        let progress: Value = serde_json::from_str(&assemble_qr(frames).await).unwrap();
-        assert!(progress.get("error").is_none(), "{progress}");
-        assert_eq!(progress["total"], 2);
-
-        // Frame by frame, in a scan the core holds, the same.
         let scan = open_qr_scan();
         assert_eq!(
             kind_of(&push_qr_frame(scan, frame_of(5_001))),

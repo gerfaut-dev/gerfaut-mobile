@@ -40,7 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - "Report a problem" in Settings › About now opens gerfaut-wallet.com/issues/android, which leads to the issues of this repository.
 - The built-in Tor is arti 0.49, which brings SQLite 3.54.
 - Through Tor, live watch, syncs, broadcasts, the price and the update check each use a circuit of their own, and every broadcast takes a new one. Before, the price and the update check could leave Tor by the same relay, which then saw both. All your wallets still sync over the same circuit. With your own Tor, this works as long as it separates connections by SOCKS username and password, which Tor does by default.
-- When one wallet cannot be read, the balance widget still shows the total of the others and counts that one among the wallets not synced yet.
+- When one wallet cannot be read, the total on the balance widget still adds up the others, without saying that one is left out. The home screen says it, as a wallet not synced yet.
 - Over Electrum, a first sync on mainnet downloads much less. Proving an old transaction now takes 63 block headers at most, where it could take 2,016. A wallet with transactions in 149 old blocks reads 0.64 MB of headers instead of 12 MB.
 - When all your wallets sync with the same Electrum server, they share one connection instead of opening one each. The more wallets you have, the more time this saves, especially through Tor. The server can then tell that these wallets belong to one person, which it could already guess from connections that followed one another.
 
@@ -78,19 +78,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A wallet name no longer keeps invisible characters that change the order in which it is read, nor line breaks.
 - When two wallets hold the same coin and only one of them has seen it spent in a block, the total no longer counts it.
 - A transaction replaced by one that pays a higher fee no longer counts in the total beside its replacement, when only one of your wallets has seen the replacement. A payment from one of your wallets to another counts for both as soon as one of them has seen it.
+- When two of your wallets hold the same coin, the preview of a transaction takes its amount and state from the wallet that knows more about it. A watched address could replace the amount your own wallet had proven with the one a server gave. Change is marked as change whatever the order of your wallets.
+- In the preview of a transaction, the caution about an output too small for most nodes now goes by the type of its address: under 294 sats for P2WPKH, 330 for P2WSH and P2TR, and 546 for P2PKH. It used to show for every output under 546 sats.
+- On a watched address, a coin whose amount was already read keeps it when the server refuses to give the transaction that funded it.
+- Live could go quiet on a server that runs mempool, such as mempool.space, when your list of addresses changed while the server was refusing the previous one. It now follows the new list right away.
+- On such a server, Live no longer drops a working connection when looking up your transactions takes long. All your wallets used to sync again each time.
+- The details of an old mining reward could name the wrong block, such as block 486,604,799 for a transaction from 2012. The height now shows only when it is the one of its block.
+- In Settings › Network, a Bitcoin address or an extended public key typed as a server and followed by a port is refused for what it is. The message used to repeat it as a wrong host name.
+- In Settings › Network, a private key with a typo, or in hexadecimal, is refused as a server, and so is a seed phrase with dots or dashes between its words. They used to pass for the name of a server, which was saved and looked up. The message doesn't repeat them.
 - While Live has no server to follow your wallets on, such as when Tor is not ready, the background check syncs them, as it does with Live off.
 - An Electrum server saved with an IPv6 address no longer comes back in Settings › Network with its address cut in two, and an IPv6 address typed without brackets can be saved.
 - In the preview of a transaction, a long wallet name now ends with "…" inside its label instead of running off the screen.
 - Once you leave the welcome tour opened from Settings › About, it no longer opens again when you go back to the home screen.
 - In Settings › Network, what a save or a scan said about the server of one network no longer shows under the server of another. When a save is refused after you switched networks, a message names the network it was for.
+- In the preview of a restore, a network the backup sets to "Automatic" reads "Automatic · public servers, tried in turn", with "through Tor" when that is the route.
+- When a descriptor counts the same key twice, the sentence at the top of the Policy screen says which key is counted twice.
+- When a server answers without TLS, or without HTTPS, the test under Save backend first says that, if encryption worked there before, something may be answering in the server's place: keep it on and try another network. Turning it off comes last. For a .onion address, which Tor already encrypts, the advice is unchanged.
+- When a restore worked but Gerfaut cannot then switch to the network of the restored wallets, it says they are restored, and on which network.
+- In Settings › Network, "This is my node" turns off when you type or scan the address of another server, and comes back with the address you set it for.
+- When the PIN or the password could not be checked, the lock screen empties the field, as after a wrong one.
 
 ### Security
 
+- When Gerfaut locks while a save dialog is open, the transaction history or the backup you were saving is not written, and no empty file is left behind. Save it again once you unlock.
+- A notification on its way while you turn the calculator disguise on is taken off the notification shade. The opening of a recovery path is told again once the disguise is off.
+- Under the calculator disguise, a file picker, save dialog or share sheet Gerfaut opened leaves you 1 minute to come back before it locks. Settings › Security says so. Without the disguise, you have 10 minutes.
+- Under the calculator disguise, the calculator clears itself each time it leaves the screen. A sum under way goes too.
 - Turning Tor on, or choosing another server, stops a sync under way at once and starts it again on the new route. The preview of a transaction does the same. A broadcast waits for the server it is talking to, which may already have the transaction, then tries no other server on the old route. They used to finish on the old one.
 - The price, the update check and the test of a server also stop when Tor is turned on, turned off or reached another way, and start again on the new route.
 - Before a broadcast, a coin already spent in a block only holds the transaction back once that block is proven. Without the proof, the caution gives it as the word of the server, and you can still broadcast. That word used to be enough.
 - On mainnet, when a server replaces a block your wallet already holds, below its latest blocks, it must now prove the height of the new block too.
 - On a phone set to hide sensitive notifications on its lock screen, the notice that Live stopped is hidden like those of transactions.
+- When Gerfaut refuses a file in "Add a wallet" because it holds a private key or a recovery phrase, the text of the file stays out of the field.
 
 ## [0.1.1] - 2026-12-06
 

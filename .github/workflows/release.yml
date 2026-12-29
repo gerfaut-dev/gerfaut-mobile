@@ -1,7 +1,14 @@
 # Builds the release APKs on every `v*` tag and attaches them, unsigned,
 # to a draft GitHub Release. The signature is added on the release
 # machine by scripts/sign-release.ps1, which swaps the signed files into
-# the draft and adds the signed SHA256SUMS; then publish.
+# the draft and adds the signed SHA256SUMS. Then publish it:
+#
+#   gh release edit <tag> --repo gerfaut-wallet/gerfaut-mobile --draft=false --latest
+#
+# or, for a release candidate (-rc.N), which is never the latest one:
+#
+#   gh release edit <tag> --repo gerfaut-wallet/gerfaut-mobile --draft=false --prerelease --latest=false
+#
 # Manual runs, even from a tag, build the same APKs and upload them as
 # workflow artifacts only. So does a pull request that changes what
 # Gradle, pub or Cargo resolve, or the build itself: a new plugin brings
@@ -205,6 +212,11 @@ jobs:
             assets="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
             foreign="$(LC_ALL=C comm -23 <(LC_ALL=C sort <<<"$assets") <(cd unsigned && printf '%s\n' *-unsigned.apk | LC_ALL=C sort))"
             [ -z "$foreign" ] || { echo "::error::the draft of $GITHUB_REF_NAME holds files this run did not build: ${foreign//$'\n'/, }. Remove them, or delete the draft, then run this job again."; exit 1; }
+            # The box and the title are set again, in case they changed
+            # since the draft was made.
+            prerelease=false
+            [[ "$version" != *-rc.* ]] || prerelease=true
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease="$prerelease" --title "$title"
             gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber unsigned/*-unsigned.apk
           else
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \

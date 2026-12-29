@@ -83,7 +83,8 @@ String _primarySentence(List<PolicyBranch> branches, PolicySnapshot snapshot) {
   if (subjects.isEmpty) return 'No key signs.';
   final last = subjects.last;
   final text = subjects.map((s) => s.text).join(' or ');
-  return '$text ${last.plural ? 'sign' : 'signs'}$clause.';
+  final verb = last.plural ? 'sign' : 'signs';
+  return '$text $verb$clause${_repeatWords(branches, snapshot, text)}.';
 }
 
 /// "A recovery key can spend once a coin has waited about 1 year.",
@@ -93,7 +94,9 @@ String _pathSentence(PolicyBranch branch, PolicySnapshot snapshot) {
   if (threshold == null || branch.state is NeedsPreimage) {
     return _spelledSentence(branch, snapshot);
   }
-  return '${_pathSubject(branch, threshold)} can spend${_lockClause(branch)}.';
+  final subject = _pathSubject(branch, threshold);
+  final repeats = _repeatWords([branch], snapshot, subject);
+  return '$subject can spend${_lockClause(branch)}$repeats.';
 }
 
 /// The keys of a path, named by the path's role: "A recovery key",
@@ -126,7 +129,9 @@ String _pathSubject(PolicyBranch branch, (int, int) threshold) {
     case KeyCondition():
       return (1, 1);
     case ThreshCondition(:final k, :final n, :final items):
-      if (items.every((item) => item is KeyCondition)) return (k, n);
+      if (items.every((item) => item is KeyCondition)) {
+        return k == n ? _allOf(items) : (k, n);
+      }
       if (k != n) return null;
       final members = [
         for (final item in items)
@@ -136,10 +141,58 @@ String _pathSubject(PolicyBranch branch, (int, int) threshold) {
       if (members.isEmpty || members.any((item) => item is ThreshCondition)) {
         return null;
       }
-      return (members.length, members.length);
+      return _allOf(members);
     case AfterCondition() || OlderCondition() || PreimageCondition():
       return null;
   }
+}
+
+/// Keys that must all sign, each counted once: one named twice is still
+/// one key to hold.
+(int, int) _allOf(List<PolicyCondition> keys) {
+  final count = {for (final key in keys) ..._keysOf(key)}.length;
+  return (count, count);
+}
+
+/// Adds to [repeated] the keys a threshold of [condition] names more
+/// than once, each with the most times one threshold names it. The same
+/// extended key at two places is two keys to miniscript and one person
+/// to the user.
+void _countRepeats(PolicyCondition condition, Map<String, int> repeated) {
+  if (condition is! ThreshCondition) return;
+  final counts = <String, int>{};
+  for (final item in condition.items) {
+    if (item is KeyCondition) {
+      counts[item.keyId] = (counts[item.keyId] ?? 0) + 1;
+    }
+  }
+  for (final MapEntry(:key, :value) in counts.entries) {
+    if (value > max(1, repeated[key] ?? 0)) repeated[key] = value;
+  }
+  for (final item in condition.items) {
+    _countRepeats(item, repeated);
+  }
+}
+
+/// What a sentence adds after a threshold that repeats a key, in the
+/// core's words: ", Key A counted twice", or ", counted twice" when the
+/// subject is that key's own name. Empty when none repeats.
+String _repeatWords(
+  List<PolicyBranch> branches,
+  PolicySnapshot snapshot,
+  String subject,
+) {
+  final repeated = <String, int>{};
+  for (final branch in branches) {
+    _countRepeats(branch.condition, repeated);
+  }
+  final phrases = <String>[];
+  for (final MapEntry(:key, :value) in repeated.entries) {
+    final label = _keyLabel(key, snapshot);
+    final times = value == 2 ? 'twice' : '$value times';
+    phrases.add(label == subject ? 'counted $times' : '$label counted $times');
+  }
+  return phrases.isEmpty ? '' : ', ${_join(phrases, 'and')}';
 }
 
 /// The locks along the "and"s of a branch's condition: those no other
@@ -217,21 +270,22 @@ _Subject? _subjectOf(PolicyCondition condition, PolicySnapshot snapshot) {
   return _Subject('Any $k of $n keys', plural: true);
 }
 
-/// The keys a condition names, in the order it names them.
-List<KeyCondition> _keysOf(PolicyCondition condition) => switch (condition) {
-  KeyCondition() => [condition],
-  ThreshCondition(:final items) => [for (final item in items) ..._keysOf(item)],
-  _ => const [],
+/// The keys a condition names, each once, in the order it first names
+/// them.
+Set<String> _keysOf(PolicyCondition condition) => switch (condition) {
+  KeyCondition(:final keyId) => {keyId},
+  ThreshCondition(:final items) => {for (final item in items) ..._keysOf(item)},
+  _ => const {},
 };
 
 /// "Key A", "Keys A and B", "Keys A, B and C".
-_Subject _keyList(List<KeyCondition> keys, PolicySnapshot snapshot) {
+_Subject _keyList(Set<String> keys, PolicySnapshot snapshot) {
   if (keys.length == 1) {
-    return _Subject(_keyLabel(keys.single.keyId, snapshot), plural: false);
+    return _Subject(_keyLabel(keys.single, snapshot), plural: false);
   }
   final letters = [
     for (final key in keys)
-      _keyLabel(key.keyId, snapshot).replaceFirst(RegExp(r'^Key '), ''),
+      _keyLabel(key, snapshot).replaceFirst(RegExp(r'^Key '), ''),
   ];
   return _Subject('Keys ${_join(letters, 'and')}', plural: true);
 }
@@ -264,7 +318,7 @@ String _spelledSentence(PolicyBranch branch, PolicySnapshot snapshot) {
       _subjectOf(condition, snapshot)?.text ??
       (rest == null ? 'Anyone' : _capitalize(_phrase(rest, snapshot)));
   final tail = clauses.isEmpty ? '' : ' ${_join(clauses, 'and')}';
-  return '$subject can spend$tail.';
+  return '$subject can spend$tail${_repeatWords([branch], snapshot, subject)}.';
 }
 
 String _capitalize(String text) =>

@@ -351,3 +351,140 @@ Describe 'sign-release.ps1' {
         $source | Should -Not -Match '&\s*\$python\b'
     }
 }
+
+Describe "Assert-DraftLabel" {
+    BeforeAll {
+        $slug = "gerfaut-wallet/gerfaut-mobile"
+
+        # What gh release view answers for a draft.
+        function Set-Draft([string]$Title, [bool]$Box) {
+            $script:answer = @{ name = $Title; isPrerelease = $Box } | ConvertTo-Json -Compress
+            Mock gh { $global:LASTEXITCODE = 0; $script:answer }
+        }
+    }
+
+    It "accepts the draft of <tag> as the Release workflow titles it" -ForEach @(
+        @{ tag = "v0.2.0-rc.1"; title = "Gerfaut 0.2.0-rc.1 (release candidate)"; box = $true }
+        @{ tag = "v0.2.0"; title = "Gerfaut 0.2.0 (beta)"; box = $false }
+        @{ tag = "v1.0.0"; title = "Gerfaut 1.0.0"; box = $false }
+    ) {
+        Set-Draft $title $box
+        { Assert-DraftLabel -Slug $slug -Tag $tag } | Should -Not -Throw
+        Should -Invoke gh -Times 1 -Exactly -ParameterFilter {
+            ($args | ForEach-Object { $_ -join "," }) -join " " -eq "release view $tag --repo $slug --json name,isPrerelease"
+        }
+    }
+
+    It "refuses a release candidate without the pre-release box, and says how to tick it" {
+        Set-Draft "Gerfaut 0.2.0-rc.1 (release candidate)" $false
+        { Assert-DraftLabel -Slug $slug -Tag v0.2.0-rc.1 } |
+            Should -Throw "*gh release edit v0.2.0-rc.1 --repo $slug --prerelease --title `"Gerfaut 0.2.0-rc.1 (release candidate)`"*"
+    }
+
+    It "refuses a release with the pre-release box, and says how to untick it" {
+        Set-Draft "Gerfaut 0.2.0 (beta)" $true
+        { Assert-DraftLabel -Slug $slug -Tag v0.2.0 } |
+            Should -Throw "*gh release edit v0.2.0 --repo $slug --prerelease=false --title `"Gerfaut 0.2.0 (beta)`"*"
+    }
+
+    It "refuses a release candidate titled as a release" {
+        Set-Draft "Gerfaut 0.2.0 (beta)" $true
+        { Assert-DraftLabel -Slug $slug -Tag v0.2.0-rc.1 } | Should -Throw "*is titled 'Gerfaut 0.2.0 (beta)'*"
+    }
+
+    It "refuses a draft gh cannot read" {
+        Mock gh { $global:LASTEXITCODE = 1 }
+        { Assert-DraftLabel -Slug $slug -Tag v0.2.0 } | Should -Throw "*gh release view v0.2.0 failed*"
+    }
+}
+
+Describe "Get-PublishCommand" {
+    It "publishes a release as the latest one" {
+        Get-PublishCommand -Slug gerfaut-wallet/gerfaut-mobile -Tag v0.2.0 |
+            Should -Be "gh release edit v0.2.0 --repo gerfaut-wallet/gerfaut-mobile --draft=false --latest"
+    }
+
+    It "publishes a release candidate as a pre-release, never as the latest" {
+        Get-PublishCommand -Slug gerfaut-wallet/gerfaut-mobile -Tag v0.2.0-rc.1 |
+            Should -Be "gh release edit v0.2.0-rc.1 --repo gerfaut-wallet/gerfaut-mobile --draft=false --prerelease --latest=false"
+    }
+}
+
+# The step of release.yml that drafts the release, run by bash as the
+# workflow holds it, with a gh that keeps the draft in a folder.
+Describe "release.yml, the draft step" -Skip:$IsWindows {
+    BeforeAll {
+        $lines = Get-Content -LiteralPath (Join-Path $PSScriptRoot "../.github/workflows/release.yml")
+        $at = $lines.IndexOf("      - name: Draft the release")
+        while ($lines[$at] -ne "        run: |") { $at++ }
+        $script = for ($i = $at + 1; $i -lt $lines.Count -and $lines[$i] -match '^( {10}|\s*$)'; $i++) {
+            $lines[$i] -replace '^ {10}'
+        }
+
+        $fake = @'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "release view")
+    [ -f "$STATE/title" ] || exit 1
+    case "$*" in *"--json isDraft"*) echo true ;; esac ;;
+  "release create" | "release edit")
+    [ "$2" = edit ] || echo false >"$STATE/box"
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --prerelease | --prerelease=true) echo true >"$STATE/box" ;;
+        --prerelease=false) echo false >"$STATE/box" ;;
+        --title) echo "$2" >"$STATE/title" ;;
+      esac
+      shift
+    done ;;
+esac
+'@
+
+        # Runs the step for a tag, in a folder that holds what it uploads.
+        function Invoke-DraftStep([string]$Tag, [string]$State) {
+            $work = Join-Path $TestDrive ([guid]::NewGuid())
+            New-Item -ItemType Directory (Join-Path $work "bin"), (Join-Path $work "unsigned"), (Join-Path $work ".github") | Out-Null
+            Set-Content -LiteralPath (Join-Path $work "unsigned/gerfaut-unsigned.apk") -Value "x"
+            Set-Content -LiteralPath (Join-Path $work ".github/release-notes.md") -Value "notes"
+            Set-Content -LiteralPath (Join-Path $work "bin/gh") -Value ($fake -replace "`r")
+            Set-Content -LiteralPath (Join-Path $work "step.sh") -Value $script
+            chmod +x (Join-Path $work "bin/gh")
+            $saved = $env:PATH, $env:STATE, $env:GITHUB_REF_NAME, $env:GITHUB_REPOSITORY, $env:NOTES, $env:CANDIDATE
+            Push-Location $work
+            try {
+                $env:PATH = (Join-Path $work "bin") + [IO.Path]::PathSeparator + $env:PATH
+                $env:STATE, $env:GITHUB_REF_NAME, $env:GITHUB_REPOSITORY = $State, $Tag, "gerfaut-wallet/gerfaut-mobile"
+                $env:NOTES, $env:CANDIDATE = "notes", "candidate"
+                $out = bash step.sh 2>&1 | Out-String
+                if ($LASTEXITCODE -ne 0) { throw "the step failed: $out" }
+            } finally {
+                Pop-Location
+                $env:PATH, $env:STATE, $env:GITHUB_REF_NAME, $env:GITHUB_REPOSITORY, $env:NOTES, $env:CANDIDATE = $saved
+            }
+        }
+    }
+
+    It "sets the box and the title of <tag> on a draft already there" -ForEach @(
+        @{ tag = "v0.2.0-rc.1"; before = "false"; box = "true"; title = "Gerfaut 0.2.0-rc.1 (release candidate)" }
+        @{ tag = "v0.2.0"; before = "true"; box = "false"; title = "Gerfaut 0.2.0 (beta)" }
+    ) {
+        $state = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory $state | Out-Null
+        Set-Content -LiteralPath (Join-Path $state "title") -Value "something else"
+        Set-Content -LiteralPath (Join-Path $state "box") -Value $before
+        Invoke-DraftStep $tag $state
+        Get-Content -LiteralPath (Join-Path $state "box") | Should -Be $box
+        Get-Content -LiteralPath (Join-Path $state "title") | Should -Be $title
+    }
+
+    It "creates the draft of <tag> with its box and title" -ForEach @(
+        @{ tag = "v0.2.0-rc.1"; box = "true"; title = "Gerfaut 0.2.0-rc.1 (release candidate)" }
+        @{ tag = "v0.2.0"; box = "false"; title = "Gerfaut 0.2.0 (beta)" }
+    ) {
+        $state = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory $state | Out-Null
+        Invoke-DraftStep $tag $state
+        Get-Content -LiteralPath (Join-Path $state "box") | Should -Be $box
+        Get-Content -LiteralPath (Join-Path $state "title") | Should -Be $title
+    }
+}

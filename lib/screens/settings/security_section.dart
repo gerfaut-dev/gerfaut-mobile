@@ -187,6 +187,13 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
     final weakOnly = biometrics == BiometricSupport.weakOnly;
     final disguised = ref.watch(disguiseProvider).disguised;
     final pinLock = lock?.kind == LockKind.pin;
+    // A trip the app sent the user on is spent at the return. Disguised,
+    // the line under Lock when away says how long one may take.
+    final ownTrips = disguised
+        ? ''
+        : 'A file picker or share sheet Gerfaut opens does not count as '
+              'away if you are back within ${excursionAllowance.inMinutes} '
+              'minutes. ';
 
     return SectionCard.untitled(
       children: [
@@ -194,10 +201,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
           title: 'App lock',
           hint:
               'Asked when Gerfaut opens and again once you have been away. '
-              // A trip the app sent the user on is spent at the return.
-              'A file picker or share sheet Gerfaut opens does not count as '
-              'away if you are back within ${excursionAllowance.inMinutes} '
-              'minutes. '
+              '$ownTrips'
               'The vault is encrypted either way; the lock is what stops '
               'someone holding your unlocked phone.',
           value: lock != null,
@@ -231,10 +235,13 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
           const SizedBox(height: GerfautSpacing.xs),
           Text(
             // Disguised, the calculator is the lock, and it comes back at
-            // every trip: the choice stays in sight, greyed, and says so.
+            // every trip, but for a short one to a screen Gerfaut opened:
+            // the choice stays in sight, greyed, and says so.
             disguised
                 ? 'While the app is disguised, it locks as soon as it '
-                      'leaves the screen.'
+                      'leaves the screen, or after '
+                      '${disguisedExcursionAllowance.inMinutes} minute in a '
+                      'file picker or share sheet.'
                 : 'Counted from when Gerfaut leaves the screen. Turning the '
                       'screen off locks it at once.',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),

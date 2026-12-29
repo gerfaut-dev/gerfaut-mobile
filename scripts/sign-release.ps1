@@ -10,7 +10,8 @@
 # the same commit in this clone and on GitHub, a commit of main; a
 # successful Release run started by the push of the tag, at that commit,
 # left the three APKs in its artifact; and the draft holds those very
-# files, byte for byte, and nothing else. What gets signed is the
+# files, byte for byte, and nothing else. The draft must also have the
+# title and the pre-release box of its version. What gets signed is the
 # artifact's copy.
 #
 # The keystore path, its password, the key alias and the key password
@@ -21,7 +22,7 @@
 # the default install location) and Python 3 for reproducible/compare.py.
 #
 # Usage:  pwsh scripts/sign-release.ps1 v0.1.0
-#         (works on the draft release before you click Publish; safe to
+#         (works on the draft release, before it is published; safe to
 #         run again if it stopped halfway; run it from a clone that has
 #         the tag, see Get-ReleaseCommit)
 
@@ -149,6 +150,7 @@ Write-Output "checking what $Tag names..."
 # GERFAUT_SIGN_TEST_ORIGIN is for tests only: see Assert-OriginUrl.
 $commit = Get-ReleaseCommit -RepoDir $repo -Tag $Tag -Slug $slug -TestOrigin $env:GERFAUT_SIGN_TEST_ORIGIN
 Write-Output "  $Tag is $commit here and on GitHub, a commit of main"
+Assert-DraftLabel -Slug $slug -Tag $Tag
 
 $dir = Join-Path ([System.IO.Path]::GetTempPath()) "gerfaut-mobile-sign-$Tag"
 if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
@@ -261,4 +263,5 @@ Invoke-Native minisign @("-Sm", $sums, "-t", "Gerfaut Android $Tag")
 Invoke-Native gh @("release", "upload", $Tag, "--repo", $slug, $sums, "$sums.minisig", "--clobber")
 Remove-Item -Recurse -Force $dir
 Write-Output "done: $($files.Count) signed APKs, SHA256SUMS + SHA256SUMS.minisig attached to $Tag."
-Write-Output "review the draft on GitHub, then click Publish."
+Write-Output "review the draft on GitHub, then publish it with:"
+Write-Output "  $(Get-PublishCommand -Slug $slug -Tag $Tag)"

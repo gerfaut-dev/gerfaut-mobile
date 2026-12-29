@@ -156,10 +156,11 @@ Widget settingsApp(
   FakeBridge bridge, {
   FakeBiometrics? biometrics,
   SettingsSection section = SettingsSection.security,
+  bool disguised = false,
 }) {
   return ProviderScope(
     retry: noRetry,
-    overrides: _overrides(bridge, biometrics),
+    overrides: _overrides(bridge, biometrics, disguised: disguised),
     child: MaterialApp(
       theme: themeFrom(GerfautTokens.light, Brightness.light),
       home: SettingsScreen(section: section),
@@ -236,6 +237,43 @@ void main() {
       final dots = tester.widget<PinDots>(find.byType(PinDots));
       expect((dots.count, dots.refused), (4, true));
       expect(find.byType(LockScreen), findsOneWidget);
+    });
+
+    testWidgets('a check that fails keeps nothing of the PIN typed', (
+      tester,
+    ) async {
+      final bridge = locked();
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      await unlockWithPin(tester, '9999');
+      // From here on the core gives no verdict, only an error.
+      bridge.lock = null;
+      await unlockWithPin(tester, '1234');
+
+      expect(find.textContaining('no lock is set'), findsOneWidget);
+      // Nothing was refused: no dots in the alert colour either.
+      final dots = tester.widget<PinDots>(find.byType(PinDots));
+      expect((dots.count, dots.refused), (0, false));
+    });
+
+    testWidgets('a check that fails keeps nothing of the password typed', (
+      tester,
+    ) async {
+      final bridge = locked(
+        lock: const AppLock(kind: LockKind.password, biometric: false),
+      );
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      bridge.lock = null;
+      await tester.enterText(find.byType(TextField), 'hunter two');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('no lock is set'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
     });
 
     testWidgets('the right PIN opens the app', (tester) async {
@@ -664,6 +702,24 @@ void main() {
       // What the card still offers is unchanged.
       expect(find.text('Change PIN'), findsOneWidget);
       expect(find.text('Lock now'), findsOneWidget);
+    });
+
+    testWidgets('disguised, it says how long a file picker may take', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(settingsApp(locked(), disguised: true));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'While the app is disguised, it locks as soon as it leaves the '
+          'screen, or after 1 minute in a file picker or share sheet.',
+        ),
+        findsOneWidget,
+      );
+      // Ten minutes are for the app under its own face.
+      expect(find.textContaining('within 10 minutes'), findsNothing);
     });
 
     testWidgets('a PIN lock can keep its keypad in order', (tester) async {
@@ -1506,6 +1562,31 @@ void main() {
         ..noteHidden()
         ..noteResumed();
       expect(app.container.read(lockProvider).locked, isTrue);
+    });
+
+    test('disguised, a trip of its own has a minute, not ten', () async {
+      final app = lockedApp(delay: LockDelay.fifteenMinutes);
+      final clocks = _Clocks();
+      app.lock
+        ..clock = (() => clocks.wall)
+        ..uptime = (() => clocks.steady);
+      await app.container.read(disguiseProvider.notifier).set(true);
+      await app.lock.unlock('1234');
+      bool isLocked() => app.container.read(lockProvider).locked;
+
+      app.lock
+        ..expectExcursion()
+        ..noteHidden();
+      clocks.pass(const Duration(minutes: 1));
+      app.lock.noteResumed();
+      expect(isLocked(), isFalse);
+
+      app.lock
+        ..expectExcursion()
+        ..noteHidden();
+      clocks.pass(const Duration(seconds: 61));
+      app.lock.noteResumed();
+      expect(isLocked(), isTrue);
     });
 
     test(

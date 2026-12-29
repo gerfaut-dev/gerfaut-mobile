@@ -44,7 +44,8 @@ class CalculatorScreen extends ConsumerStatefulWidget {
   ConsumerState<CalculatorScreen> createState() => _CalculatorScreenState();
 }
 
-class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
+class _CalculatorScreenState extends ConsumerState<CalculatorScreen>
+    with WidgetsBindingObserver {
   final _calc = Calculator();
 
   /// The core is being asked about a number; the next one is arithmetic
@@ -54,9 +55,34 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Standing in for a start that failed: the lock was not read, and
     // cannot tell by itself that this is what shows.
     if (widget.onPin != null) ref.read(lockProvider.notifier).standIn(true);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// The owner left, and what they had typed goes with them: it may be
+  /// their PIN, for the next person to press = on. A sum goes too. Heard
+  /// here and not from the lock, which counts no departure behind a
+  /// start that failed.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        setState(_calc.clear);
+      // Something only took the focus, or the app is back.
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.resumed:
+        break;
+    }
   }
 
   /// Equals is a calculator key first: the display answers at once,

@@ -11,7 +11,7 @@
 // count lives in memory only, so a fresh launch always opens locked.
 // The trip Gerfaut sends the user on itself, a file picker, a save
 // dialog, a share sheet, does not count as leaving, for ten minutes at
-// most; past them, the delay decides.
+// most, or one while the app is disguised; past them, the delay decides.
 //
 // Two things lock at once, whatever the delay: the phone's screen
 // going off, Gerfaut in front or not, and a clock that went back while
@@ -426,6 +426,10 @@ class LockState {
 /// and still not count as leaving the app.
 const Duration excursionAllowance = Duration(minutes: 10);
 
+/// The same trip while the app is disguised: long enough to pick a file,
+/// and no longer. Whoever opens the calculator later finds a calculator.
+const Duration disguisedExcursionAllowance = Duration(minutes: 1);
+
 /// How far behind the forward-only clock the wall clock may fall over
 /// one absence before it counts as set back: the two drift apart by a
 /// few ticks on any phone.
@@ -779,8 +783,9 @@ class LockController extends Notifier<LockState> {
   /// picked or waved away alike; but a screen that never opens produces
   /// no return, and an announcement nobody takes back then waits to be
   /// spent by the next real absence, which is the one that had to lock.
-  /// It waits no longer than [excursionAllowance], which is also as
-  /// long as any trip may last.
+  /// It waits no longer than [excursionAllowance], or
+  /// [disguisedExcursionAllowance] while disguised, which is also as long
+  /// as any trip may last.
   void expectExcursion() {
     _excursionAt = clock();
     _excursionAtUptime = uptime();
@@ -829,53 +834,75 @@ class LockController extends Notifier<LockState> {
   }
 
   /// Gerfaut is back: an absence as long as the delay locks, unless the
-  /// trip was one Gerfaut sent the user on, and a short one. Picking a
-  /// file takes a minute; a phone that came back an hour after its
-  /// picker opened was put down on the way, and whoever holds it now
-  /// meets the lock. So does one whose clock went back during the trip:
-  /// setting the date back would otherwise make any trip look short.
+  /// trip was one Gerfaut sent the user on, and a short one
+  /// ([_returnLocks]).
   ///
   /// Decided here and now, with nothing awaited, at the first step of
   /// the way back ([noteReturning]): the frame drawn on the way back is
   /// already the lock's.
   void noteResumed() {
-    final away = _away;
-    final leftAt = _leftAt;
-    final leftAtUptime = _leftAtUptime;
-    final now = clock();
-    final steadyNow = uptime();
-    final at = _excursionAt;
-    final atUptime = _excursionAtUptime;
-    // A trip is timed like an absence, on both clocks: a date set back
-    // during it does not make an hour away look like a minute.
-    final excursion =
-        at != null &&
-        atUptime != null &&
-        !spanSpent(
-          wall: now.difference(at),
-          steady: steadyNow - atUptime,
-          // A trip of exactly the allowance still counts as one.
-          limit: excursionAllowance + const Duration(microseconds: 1),
-        );
+    final locks = _returnLocks();
     _away = false;
     _leftAt = null;
     _leftAtUptime = null;
     _excursionAt = null;
     _excursionAtUptime = null;
-    if (state.locked) return;
-    if (!away || excursion || leftAt == null || leftAtUptime == null) return;
+    if (locks) lockNow();
+  }
+
+  /// Whether a return at this moment brings the lock up. Picking a file
+  /// takes a minute; a phone that came back an hour after its picker
+  /// opened was put down on the way, and whoever holds it now meets the
+  /// lock. So does one whose clock went back during the trip: setting
+  /// the date back would otherwise make any trip look short.
+  bool _returnLocks() {
+    final leftAt = _leftAt;
+    final leftAtUptime = _leftAtUptime;
+    if (state.locked) return false;
+    if (!_away || leftAt == null || leftAtUptime == null) return false;
+    final now = clock();
+    final steadyNow = uptime();
+    final at = _excursionAt;
+    final atUptime = _excursionAtUptime;
+    final disguised = ref.read(disguiseProvider).disguised;
+    final allowance = disguised
+        ? disguisedExcursionAllowance
+        : excursionAllowance;
+    // A trip is timed like an absence, on both clocks: a date set back
+    // during it does not make an hour away look like a minute.
+    if (at != null &&
+        atUptime != null &&
+        !spanSpent(
+          wall: now.difference(at),
+          steady: steadyNow - atUptime,
+          // A trip of exactly the allowance still counts as one.
+          limit: allowance + const Duration(microseconds: 1),
+        )) {
+      return false;
+    }
     // Disguised, the calculator is the lock: whoever opens it within
     // the delay would find a wallet where a calculator was promised.
-    final delay = ref.read(disguiseProvider).disguised
+    final delay = disguised
         ? Duration.zero
         : ref.read(lockDelayProvider).duration;
-    if (spanSpent(
+    return spanSpent(
       wall: now.difference(leftAt),
       steady: steadyNow - leftAtUptime,
       limit: delay,
-    )) {
-      lockNow();
-    }
+    );
+  }
+
+  /// Asked before a trip to a save dialog, answers after it whether what
+  /// was read before may still leave the app: no once the lock came down
+  /// meanwhile, opened again or not, nor when the return is about to
+  /// bring it down. The dialog can answer while Gerfaut is still away,
+  /// before the lock had a return to decide on. Always yes without a
+  /// lock.
+  bool Function() staysOpen() {
+    final asked = _epoch;
+    return () =>
+        state.lock == null ||
+        (asked == _epoch && !state.locked && !_returnLocks());
   }
 
   /// The first step of the way back: Android draws the app again as it

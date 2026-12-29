@@ -1820,6 +1820,61 @@ void main() {
       );
     });
 
+    testWidgets('the automatic choice names no single server', (tester) async {
+      useTallSurface(tester);
+      final sent = jsonDecode(
+        coreCaseJson('BackupBackendPreview', 'automatic'),
+      ) as Map<String, dynamic>;
+      final bridge = FakeBridge();
+      bridge.onPreviewBackup = (_, _) => BackupPreview(
+        createdAt: 1755000000,
+        hasSettings: true,
+        wallets: preview().wallets,
+        backends: [
+          BackupBackend.fromJson(sent),
+          BackupBackend.fromJson({...sent, 'network': 'mainnet', 'tor': true}),
+        ],
+        gapLimit: 20,
+      );
+      await openBackup(tester, bridge);
+
+      final direct = find.text(
+        'Automatic · public servers, tried in turn',
+        findRichText: true,
+      );
+      expect(direct, findsOneWidget);
+      expect(
+        find.text(
+          'Automatic · public servers, tried in turn, through Tor',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('mempool.space', findRichText: true),
+        findsNothing,
+      );
+      // Words of the app, not a host to check letter by letter.
+      final tokens = Theme.of(tester.element(find.byType(BackupRestoreScreen)))
+          .extension<GerfautTokens>()!;
+      TextStyle? styleOf(String text) {
+        TextStyle? found;
+        for (final line in tester.widgetList<RichText>(find.byType(RichText))) {
+          line.text.visitChildren((span) {
+            if (span is TextSpan && span.text == text) found = span.style;
+            return true;
+          });
+        }
+        return found;
+      }
+
+      expect(
+        styleOf('Automatic · public servers, tried in turn')?.fontFamily,
+        tokens.bodySmall.fontFamily,
+      );
+      expect(tokens.bodySmall.fontFamily, isNot(tokens.data.fontFamily));
+    });
+
     testWidgets('a wallet a restore moves forward says where to', (
       tester,
     ) async {
@@ -1966,6 +2021,50 @@ void main() {
       expect(find.text('Apply node settings'), findsOneWidget);
       expect(find.text('NODES'), findsNothing);
       expect(find.text('PINNED CERTIFICATES'), findsNothing);
+    });
+
+    testWidgets('a restore written stays one when the network cannot follow', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final synced = <Network?>[];
+      final bridge = FakeBridge();
+      bridge.onPreviewBackup = (_, _) => preview(settings: true);
+      bridge.onImportBackup = (_, _, _) {
+        bridge.setGapLimit(35);
+        return ImportReport(
+          added: [makeMeta(network: Network.signet)],
+          skipped: 0,
+          settingsApplied: true,
+        );
+      };
+      bridge.onSetActiveNetwork = (_) =>
+          throw coreFailure('vault', 'disk full');
+      bridge.onSyncAll = (network) {
+        synced.add(network);
+        return const SyncAllReport(reports: [], failures: []);
+      };
+      await openBackup(tester, bridge);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(BackupRestoreScreen)),
+      );
+      expect(
+        (await container.read(settingsProvider.future)).gapLimit,
+        isNot(35),
+      );
+      await tester.tap(find.text('Restore 2 wallets'));
+      await tester.pumpAndSettle();
+
+      // Said as the restore it is, with where the wallet landed.
+      expect(
+        find.text('1 wallet restored on Signet · settings applied'),
+        findsOneWidget,
+      );
+      expect(find.byType(BackupRestoreScreen), findsNothing);
+      // What the restore wrote is read again, and the wallet gets its
+      // first sync where it is.
+      expect((await container.read(settingsProvider.future)).gapLimit, 35);
+      expect(synced, [Network.signet]);
     });
 
     testWidgets('a restore states what it added', (tester) async {

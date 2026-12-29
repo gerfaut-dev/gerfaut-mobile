@@ -120,11 +120,15 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
   /// the one shown. The network shown changes only with the answer for
   /// it, so the first address and the network the wallet is added on
   /// always go together.
+  ///
+  /// An input [fromFile] reaches the field with the answer, and never
+  /// does when it is refused as private material.
   Future<void> _parse(
     String input, {
     ScriptKind? script,
     DerivationChoice? derivation,
     Network? network,
+    bool fromFile = false,
   }) async {
     final asked = ++_parsing;
     _picked = network;
@@ -152,6 +156,7 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
           .parseInputWithOptions(input, options);
       if (!mounted || asked != _parsing) return;
       _picked = null;
+      if (fromFile) _rawController.text = input;
       final scanned = _scanned;
       setState(() {
         _parsed = parsed;
@@ -168,10 +173,14 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
       // Refused, what was shown stays: the network with its address.
       if (!mounted || asked != _parsing) return;
       _picked = null;
+      if (fromFile && error.kind != 'private_material') {
+        _rawController.text = input;
+      }
       setState(() => _error = materialRefusal(error));
     } catch (error) {
       if (!mounted || asked != _parsing) return;
       _picked = null;
+      if (fromFile) _rawController.text = input;
       setState(() => _error = '$error');
     }
   }
@@ -268,8 +277,7 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
       return;
     }
     if (!mounted) return;
-    _rawController.text = text;
-    await _parse(text);
+    await _parse(text, fromFile: true);
   }
 
   /// The most wallet material the core reads, in bytes.

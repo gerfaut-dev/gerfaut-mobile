@@ -321,6 +321,113 @@ void main() {
     });
   });
 
+  // One extended key can stand at two places of a threshold, and then
+  // signs twice: the words say how many keys there really are.
+  group('a threshold that counts one key twice', () {
+    PolicySnapshot only(
+      PolicyCondition condition, [
+      List<PolicyTimelock> timelocks = const [],
+    ]) => _snapshot([
+      _branch(BranchRole.primary, condition, timelocks: timelocks),
+    ]);
+
+    PolicySnapshot later(PolicyCondition condition) => _snapshot([
+      _branch(BranchRole.primary, _c),
+      _branch(
+        BranchRole.recovery,
+        condition,
+        timelocks: [_noCoins(_year)],
+        state: const NoCoinsBranch(),
+      ),
+    ]);
+
+    test('says so on the everyday path', () {
+      expect(
+        describePolicy(only(_thresh(2, [_a, _a, _b]))),
+        'Any 2 of 3 keys sign, Key A counted twice.',
+      );
+      expect(
+        describePolicy(only(_thresh(2, [_a, _a]))),
+        'Key A signs, counted twice.',
+      );
+      expect(
+        describePolicy(only(_thresh(3, [_a, _a, _b]))),
+        'Keys A and B sign, Key A counted twice.',
+      );
+      expect(
+        describePolicy(only(_thresh(3, [_a, _a, _a, _b, _c]))),
+        'Any 3 of 5 keys sign, Key A counted 3 times.',
+      );
+      expect(
+        describePolicy(
+          only(
+            _and([
+              _thresh(2, [_a, _a, _b]),
+              _older(_year),
+            ]),
+            [_noCoins(_year)],
+          ),
+        ),
+        'Any 2 of 3 keys sign once a coin has waited about 1 year, Key A '
+        'counted twice.',
+      );
+      expect(
+        describePolicy(
+          _snapshot([
+            _branch(BranchRole.primary, _thresh(2, [_a, _a])),
+            _branch(BranchRole.primary, _b),
+          ]),
+        ),
+        'Key A or Key B signs, Key A counted twice.',
+      );
+    });
+
+    test('says so of a later path', () {
+      expect(
+        describePolicy(
+          later(
+            _and([
+              _thresh(2, [_a, _a, _b]),
+              _older(_year),
+            ]),
+          ),
+        ),
+        'Key C signs. Any 2 of 3 recovery keys can spend once a coin has '
+        'waited about 1 year, Key A counted twice.',
+      );
+      expect(
+        describePolicy(
+          later(
+            _and([
+              _thresh(2, [_a, _a]),
+              _older(_year),
+            ]),
+          ),
+        ),
+        'Key C signs. A recovery key can spend once a coin has waited about '
+        '1 year, Key A counted twice.',
+      );
+      expect(
+        describePolicy(
+          later(
+            _and([
+              _b,
+              _thresh(2, [_a, _a, _c]),
+              _older(_year),
+            ]),
+          ),
+        ),
+        'Key C signs. Key B and (any 2 of Key A, Key A, Key C) can spend once '
+        'a coin has waited about 1 year, Key A counted twice.',
+      );
+    });
+
+    test('adds nothing to a threshold of different keys', () {
+      final wallet = only(_thresh(2, [_a, _b, _c]));
+      expect(describePolicy(wallet), 'Any 2 of 3 keys sign.');
+    });
+  });
+
   test('names who can spend with a secret, and a path with no key', () {
     expect(
       describePolicy(

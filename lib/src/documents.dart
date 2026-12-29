@@ -7,6 +7,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'lock.dart';
+
 /// The save could not be carried out, in words fit for the screen.
 class DocumentSaveException implements Exception {
   const DocumentSaveException(this.message, {this.dialogOpened = true});
@@ -31,7 +33,8 @@ class DocumentSaveException implements Exception {
 /// reaching the platform.
 abstract class DocumentSaver {
   /// True once the file is written; false when the dialog was
-  /// dismissed. Throws [DocumentSaveException] when the write failed.
+  /// dismissed, or the lock came down while it was up. Throws
+  /// [DocumentSaveException] when the write failed.
   Future<bool> save({
     required Uint8List bytes,
     required String filename,
@@ -45,8 +48,19 @@ const MethodChannel filesChannel = MethodChannel('gerfaut/files');
 
 /// The real saver: a method channel the Android activity answers with
 /// the system's create-document dialog.
+///
+/// In two steps, the bytes sent only once a place is named: the dialog
+/// stays up over a lock that came down behind it, and whoever answers it
+/// then may not be the one who asked. [staysOpen] is asked before the
+/// dialog, and what it hands back right before the bytes go
+/// ([LockController.staysOpen]).
 class SystemDocumentSaver implements DocumentSaver {
-  const SystemDocumentSaver();
+  const SystemDocumentSaver({this.staysOpen = _noLock});
+
+  final bool Function() Function() staysOpen;
+
+  static bool Function() _noLock() =>
+      () => true;
 
   @override
   Future<bool> save({
@@ -54,13 +68,19 @@ class SystemDocumentSaver implements DocumentSaver {
     required String filename,
     required String mimeType,
   }) async {
+    final open = staysOpen();
     try {
-      final saved = await filesChannel.invokeMethod<bool>('createDocument', {
+      final named = await filesChannel.invokeMethod<bool>('createDocument', {
         'filename': filename,
         'mimeType': mimeType,
-        'bytes': bytes,
       });
-      return saved ?? false;
+      if (named != true) return false;
+      if (!open()) {
+        await filesChannel.invokeMethod<void>('abandonDocument');
+        return false;
+      }
+      await filesChannel.invokeMethod<void>('writeDocument', {'bytes': bytes});
+      return true;
     } on PlatformException catch (error) {
       // `write_failed` is the far side of the trip: the dialog named a
       // place and the bytes did not make it. `busy` is a dialog still
@@ -87,7 +107,9 @@ class SystemDocumentSaver implements DocumentSaver {
 
 /// The saver in use. Widget tests override this with a fake.
 final documentSaverProvider = Provider<DocumentSaver>(
-  (ref) => const SystemDocumentSaver(),
+  (ref) => SystemDocumentSaver(
+    staysOpen: () => ref.read(lockProvider.notifier).staysOpen(),
+  ),
 );
 
 /// A file was picked and could not be read, in words fit for the

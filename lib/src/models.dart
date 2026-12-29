@@ -4048,6 +4048,8 @@ class BackupBackend {
     this.cleartext = false,
     this.ownNode = false,
     this.leavesTor = false,
+    this.automatic = false,
+    this.tor = false,
   });
 
   factory BackupBackend.fromJson(Map<String, dynamic> json) {
@@ -4057,6 +4059,8 @@ class BackupBackend {
       cleartext: json['cleartext'] as bool,
       ownNode: json['own_node'] as bool,
       leavesTor: json['leaves_tor'] as bool,
+      automatic: json['automatic'] as bool? ?? false,
+      tor: json['tor'] as bool? ?? false,
     );
   }
 
@@ -4076,6 +4080,13 @@ class BackupBackend {
   /// This network goes through Tor here today, and would not with this
   /// server.
   final bool leavesTor;
+
+  /// The automatic choice: the public servers of the network, tried in
+  /// turn. [backend] then names only the first of them.
+  final bool automatic;
+
+  /// Whether those public servers would be reached through Tor.
+  final bool tor;
 }
 
 /// Which wallets to restore (null for all) and whether to apply the
