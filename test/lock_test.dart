@@ -156,10 +156,11 @@ Widget settingsApp(
   FakeBridge bridge, {
   FakeBiometrics? biometrics,
   SettingsSection section = SettingsSection.security,
+  bool disguised = false,
 }) {
   return ProviderScope(
     retry: noRetry,
-    overrides: _overrides(bridge, biometrics),
+    overrides: _overrides(bridge, biometrics, disguised: disguised),
     child: MaterialApp(
       theme: themeFrom(GerfautTokens.light, Brightness.light),
       home: SettingsScreen(section: section),
@@ -664,6 +665,24 @@ void main() {
       // What the card still offers is unchanged.
       expect(find.text('Change PIN'), findsOneWidget);
       expect(find.text('Lock now'), findsOneWidget);
+    });
+
+    testWidgets('disguised, it says how long a file picker may take', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(settingsApp(locked(), disguised: true));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'While the app is disguised, it locks as soon as it leaves the '
+          'screen, or after 1 minute in a file picker or share sheet.',
+        ),
+        findsOneWidget,
+      );
+      // Ten minutes are for the app under its own face.
+      expect(find.textContaining('within 10 minutes'), findsNothing);
     });
 
     testWidgets('a PIN lock can keep its keypad in order', (tester) async {
@@ -1506,6 +1525,31 @@ void main() {
         ..noteHidden()
         ..noteResumed();
       expect(app.container.read(lockProvider).locked, isTrue);
+    });
+
+    test('disguised, a trip of its own has a minute, not ten', () async {
+      final app = lockedApp(delay: LockDelay.fifteenMinutes);
+      final clocks = _Clocks();
+      app.lock
+        ..clock = (() => clocks.wall)
+        ..uptime = (() => clocks.steady);
+      await app.container.read(disguiseProvider.notifier).set(true);
+      await app.lock.unlock('1234');
+      bool isLocked() => app.container.read(lockProvider).locked;
+
+      app.lock
+        ..expectExcursion()
+        ..noteHidden();
+      clocks.pass(const Duration(minutes: 1));
+      app.lock.noteResumed();
+      expect(isLocked(), isFalse);
+
+      app.lock
+        ..expectExcursion()
+        ..noteHidden();
+      clocks.pass(const Duration(seconds: 61));
+      app.lock.noteResumed();
+      expect(isLocked(), isTrue);
     });
 
     test(

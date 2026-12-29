@@ -11,7 +11,7 @@
 // count lives in memory only, so a fresh launch always opens locked.
 // The trip Gerfaut sends the user on itself, a file picker, a save
 // dialog, a share sheet, does not count as leaving, for ten minutes at
-// most; past them, the delay decides.
+// most, or one while the app is disguised; past them, the delay decides.
 //
 // Two things lock at once, whatever the delay: the phone's screen
 // going off, Gerfaut in front or not, and a clock that went back while
@@ -426,6 +426,10 @@ class LockState {
 /// and still not count as leaving the app.
 const Duration excursionAllowance = Duration(minutes: 10);
 
+/// The same trip while the app is disguised: long enough to pick a file,
+/// and no longer. Whoever opens the calculator later finds a calculator.
+const Duration disguisedExcursionAllowance = Duration(minutes: 1);
+
 /// How far behind the forward-only clock the wall clock may fall over
 /// one absence before it counts as set back: the two drift apart by a
 /// few ticks on any phone.
@@ -779,8 +783,9 @@ class LockController extends Notifier<LockState> {
   /// picked or waved away alike; but a screen that never opens produces
   /// no return, and an announcement nobody takes back then waits to be
   /// spent by the next real absence, which is the one that had to lock.
-  /// It waits no longer than [excursionAllowance], which is also as
-  /// long as any trip may last.
+  /// It waits no longer than [excursionAllowance], or
+  /// [disguisedExcursionAllowance] while disguised, which is also as long
+  /// as any trip may last.
   void expectExcursion() {
     _excursionAt = clock();
     _excursionAtUptime = uptime();
@@ -846,6 +851,10 @@ class LockController extends Notifier<LockState> {
     final steadyNow = uptime();
     final at = _excursionAt;
     final atUptime = _excursionAtUptime;
+    final disguised = ref.read(disguiseProvider).disguised;
+    final allowance = disguised
+        ? disguisedExcursionAllowance
+        : excursionAllowance;
     // A trip is timed like an absence, on both clocks: a date set back
     // during it does not make an hour away look like a minute.
     final excursion =
@@ -855,7 +864,7 @@ class LockController extends Notifier<LockState> {
           wall: now.difference(at),
           steady: steadyNow - atUptime,
           // A trip of exactly the allowance still counts as one.
-          limit: excursionAllowance + const Duration(microseconds: 1),
+          limit: allowance + const Duration(microseconds: 1),
         );
     _away = false;
     _leftAt = null;
@@ -866,7 +875,7 @@ class LockController extends Notifier<LockState> {
     if (!away || excursion || leftAt == null || leftAtUptime == null) return;
     // Disguised, the calculator is the lock: whoever opens it within
     // the delay would find a wallet where a calculator was promised.
-    final delay = ref.read(disguiseProvider).disguised
+    final delay = disguised
         ? Duration.zero
         : ref.read(lockDelayProvider).duration;
     if (spanSpent(
