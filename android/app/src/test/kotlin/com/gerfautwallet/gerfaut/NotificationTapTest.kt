@@ -9,13 +9,17 @@ import org.junit.Test
 class NotificationTapTest {
     private val wallet = "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b"
 
+    // How many times a payload was read. One that throws would tell
+    // nothing: whatever reading it throws makes it no tap.
+    private var reads = 0
+
     private fun kept(
         action: String? = NotificationTap.ACTION,
         replayed: Boolean = false,
         bytes: Int = 200,
         tooHeavy: () -> Unit = { error("said to be too heavy") },
         payload: () -> String?,
-    ) = NotificationTap.kept(action, replayed, { bytes }, payload, tooHeavy)
+    ) = NotificationTap.kept(action, replayed, { bytes }, { reads++; payload() }, tooHeavy)
 
     @Test
     fun aTapOnANoticeKeepsItsWallet() {
@@ -25,8 +29,9 @@ class NotificationTapTest {
     @Test
     fun anyOtherActionKeepsNothingAndReadsNothing() {
         for (action in listOf(null, "android.intent.action.MAIN", "SELECT_FOREGROUND_NOTIFICATION")) {
-            assertNull(kept(action = action) { error("read under $action") })
+            assertNull(kept(action = action) { wallet })
         }
+        assertEquals(0, reads)
     }
 
     @Test
@@ -53,7 +58,8 @@ class NotificationTapTest {
 
     @Test
     fun extrasHeavierThanATapAreNotRead() {
-        assertNull(kept(bytes = NotificationTap.MOST_BYTES + 1, tooHeavy = {}) { error("read") })
+        assertNull(kept(bytes = NotificationTap.MOST_BYTES + 1, tooHeavy = {}) { wallet })
+        assertEquals(0, reads)
         assertEquals(wallet, kept(bytes = NotificationTap.MOST_BYTES) { wallet })
     }
 
@@ -63,10 +69,8 @@ class NotificationTapTest {
     fun aTapDroppedForItsWeightIsToldOnce() {
         val heavy = NotificationTap.MOST_BYTES + 1
         var told = 0
-        var read = 0
-        assertNull(kept(bytes = heavy, tooHeavy = { told++ }) { read++; wallet })
+        assertNull(kept(bytes = heavy, tooHeavy = { told++ }) { wallet })
         assertEquals(1, told)
-        assertEquals(0, read)
 
         assertNull(kept(action = "android.intent.action.MAIN", bytes = heavy) { wallet })
         assertNull(kept(replayed = true, bytes = heavy) { wallet })
@@ -76,6 +80,7 @@ class NotificationTapTest {
     // gets the intent of the tap it served already.
     @Test
     fun aTapHandedAgainOpensNothing() {
-        assertNull(kept(replayed = true) { error("read") })
+        assertNull(kept(replayed = true) { wallet })
+        assertEquals(0, reads)
     }
 }

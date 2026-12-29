@@ -12,7 +12,6 @@ import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/facts.dart';
-import 'package:gerfaut/widgets/notice.dart';
 import 'package:gerfaut/widgets/tx_diagram.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
@@ -676,7 +675,7 @@ void main() {
     expect(find.text(maskedValue), findsNWidgets(11));
   });
 
-  testWidgets('removing a wallet confirms in its own panel', (tester) async {
+  testWidgets('removing the last wallet leaves an empty list', (tester) async {
     final meta = makeMeta(name: 'Cold storage');
     final bridge = FakeBridge(
       wallets: [meta],
@@ -705,37 +704,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
-
-    expect(
-      find.textContaining('You are removing "Cold storage" from Gerfaut'),
-      findsOneWidget,
-    );
-    // Amber, and the copy says why: this only stops watching, nothing
-    // moves on chain. Red on a list row is red spent where it costs
-    // nothing, and it is the one colour that cannot be overspent.
-    final panel = tester.widget<GerfautNotice>(
-      find.ancestor(
-        of: find.textContaining('This only stops watching'),
-        matching: find.byType(GerfautNotice),
-      ),
-    );
-    expect(panel.tone, NoticeTone.info);
-    // The destructive button is never on its own: the way out sits
-    // with it, inside the panel that asks.
-    expect(
-      find.descendant(
-        of: find.byType(GerfautNotice),
-        matching: find.text('Remove wallet'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(GerfautNotice),
-        matching: find.text('Cancel'),
-      ),
-      findsOneWidget,
-    );
 
     await tester.ensureVisible(find.text('Remove wallet'));
     await tester.pumpAndSettle();

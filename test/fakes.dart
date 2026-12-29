@@ -961,6 +961,7 @@ class FakeBridge implements GerfautBridge {
       ),
       cachedBalance: meta.cachedBalance,
       cachedTxCount: meta.cachedTxCount,
+      livePinned: meta.livePinned,
       timelockAlerts: meta.timelockAlerts,
     );
   }

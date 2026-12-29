@@ -127,7 +127,7 @@ void main() {
       await tester.pumpWidget(screen(bridge, const BackupExportScreen()));
       await tester.pumpAndSettle();
 
-      await typePasswords(tester, 'correct horse', 'correct hors');
+      await typePasswords(tester, 'correct horse', 'correct house');
       await tester.tap(find.text('Create backup'));
       await tester.pumpAndSettle();
 
@@ -400,6 +400,11 @@ void main() {
       lock
         ..syncFromSettings(null)
         ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
+      lockOnEveryTrip(
+        ProviderScope.containerOf(
+          tester.element(find.byType(BackupExportScreen)),
+        ),
+      );
 
       await typePasswords(tester, 'correct horse', 'correct horse');
       await tester.tap(find.text('Create backup'));
@@ -509,6 +514,11 @@ void main() {
       lock
         ..syncFromSettings(null)
         ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
+      lockOnEveryTrip(
+        ProviderScope.containerOf(
+          tester.element(find.byType(BackupExportScreen)),
+        ),
+      );
 
       await typePasswords(tester, 'correct horse', 'correct horse');
       await tester.tap(find.text('Create backup'));
@@ -554,6 +564,11 @@ void main() {
       lock
         ..syncFromSettings(null)
         ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
+      lockOnEveryTrip(
+        ProviderScope.containerOf(
+          tester.element(find.byType(BackupExportScreen)),
+        ),
+      );
 
       await typePasswords(tester, 'correct horse', 'correct horse');
       await tester.tap(find.text('Create backup'));
@@ -1182,6 +1197,11 @@ void main() {
       lock
         ..syncFromSettings(null)
         ..syncFromSettings(const AppLock(kind: LockKind.pin, biometric: false));
+      lockOnEveryTrip(
+        ProviderScope.containerOf(
+          tester.element(find.byType(BackupRestoreScreen)),
+        ),
+      );
 
       await tester.tap(find.text('Open a file'));
       await tester.pumpAndSettle();

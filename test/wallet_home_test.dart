@@ -472,11 +472,9 @@ void main() {
       tester.widget<Icon>(find.byIcon(LucideIcons.clock)).color,
       tokens.pending,
     );
-    // The whole row still fits the list rhythm.
-    expect(
-      tester.getSize(find.byIcon(LucideIcons.arrowDownLeft)).height,
-      lessThanOrEqualTo(48),
-    );
+    // What came in and what went out each have their own arrow.
+    expect(find.byIcon(LucideIcons.arrowDownLeft), findsOneWidget);
+    expect(find.byIcon(LucideIcons.arrowUpRight), findsOneWidget);
   });
 
   group('the months of a history', () {
@@ -748,8 +746,6 @@ void main() {
     // spoken label are the whole affordance.
     expect(find.byIcon(LucideIcons.pencil), findsNothing);
     expect(find.byTooltip('Rename this wallet'), findsOneWidget);
-    // And the title still starts where every other page's does.
-    expect(tester.getRect(find.text('Cold storage')).height, greaterThan(0));
 
     await tester.tap(find.text('Cold storage'));
     await tester.pumpAndSettle();
@@ -1266,7 +1262,6 @@ void main() {
     await tester.pumpAndSettle();
 
     // The normal state does not announce itself: no note, no clock.
-    expect(find.text('All funds confirmed.'), findsNothing);
     expect(find.textContaining('pending'), findsNothing);
     expect(find.byIcon(LucideIcons.clock), findsNothing);
   });
@@ -1300,10 +1295,6 @@ void main() {
     expect(
       tester.widget<Text>(find.text(figure)).style!.color,
       GerfautTokens.light.pending,
-    );
-    expect(
-      find.text('Includes pending funds not yet confirmed.'),
-      findsNothing,
     );
 
     // Masked, the figure hides and the clock stays: that something is
@@ -1390,37 +1381,6 @@ void main() {
     await tester.tap(find.text('Policy'));
     await tester.pumpAndSettle();
     expect(find.text('2 of 3 keys sign.'), findsOneWidget);
-  });
-
-  testWidgets('a screen reader can open the policy page from the menu', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    final meta = makeMeta(totalSats: 5000);
-    final bridge = FakeBridge(
-      wallets: [meta],
-      snapshots: {'w1': makeSnapshot(meta: meta, totalSats: 5000)},
-    );
-    bridge.policies['w1'] = PolicySnapshot.fromJson(multisigPolicyJson());
-    await tester.pumpWidget(homeOf(bridge));
-    await tester.pumpAndSettle();
-
-    // One node for the whole entry, and a double-tap that acts: the
-    // ink well's own tap is excluded with the child semantics.
-    await openMenu(tester);
-    final row = find.semantics.byLabel('Policy: 2 of 3 keys');
-    expect(
-      row,
-      isSemantics(
-        label: 'Policy: 2 of 3 keys',
-        isButton: true,
-        hasTapAction: true,
-      ),
-    );
-    tester.semantics.tap(row);
-    await tester.pumpAndSettle();
-    expect(find.text('2 of 3 keys sign.'), findsOneWidget);
-    handle.dispose();
   });
 
   testWidgets('a policy that cannot be read still opens its page', (

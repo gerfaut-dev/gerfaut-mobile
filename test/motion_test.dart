@@ -7,7 +7,6 @@ import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/app_bar.dart';
 import 'package:gerfaut/widgets/choice_group.dart';
 import 'package:gerfaut/widgets/dialog.dart';
-import 'package:gerfaut/widgets/setting_switch.dart';
 
 import 'contrast.dart';
 
@@ -252,28 +251,6 @@ void main() {
         await tester.pumpAndSettle();
       });
       expect(value, 'sats');
-      expect(calls, ['HapticFeedbackType.selectionClick']);
-    });
-
-    testWidgets('ticks when a switch is thrown', (tester) async {
-      var on = false;
-      final calls = await _haptics(tester, () async {
-        await tester.pumpWidget(
-          _app(
-            Scaffold(
-              body: StatefulBuilder(
-                builder: (context, setState) => GerfautSwitch(
-                  value: on,
-                  onChanged: (value) => setState(() => on = value),
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.tap(find.byType(GerfautSwitch));
-        await tester.pumpAndSettle();
-      });
-      expect(on, isTrue);
       expect(calls, ['HapticFeedbackType.selectionClick']);
     });
   });

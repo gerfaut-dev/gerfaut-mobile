@@ -2,7 +2,9 @@
 // tests, drawn at the size of the device they run on. A screen that
 // overflows the window fails the test, as it does in a widget test.
 //
-//   flutter test integration_test/screens_test.dart -d <device id>
+//   flutter test integration_test/screens.dart -d <device id>
+//
+// app_test.dart runs them too, after the first launch.
 //
 // Each screen is then drawn again at the size of a foldable's inner
 // display, upright and sideways: the layout of a wide window is checked
@@ -70,9 +72,12 @@ Future<void> _save(WidgetTester tester, String file) async {
   File('${dir.path}/$file.png').writeAsBytesSync(bytes!);
 }
 
-Future<void> _frames(WidgetTester tester) async {
-  for (var i = 0; i < 20; i++) {
-    await tester.pump(const Duration(milliseconds: 100));
+/// Lets the app draw for a while: it never quite settles, so there is no
+/// waiting for it to.
+Future<void> _frames(WidgetTester tester, Duration during) async {
+  const frame = Duration(milliseconds: 100);
+  for (var drawn = Duration.zero; drawn < during; drawn += frame) {
+    await tester.pump(frame);
   }
 }
 
@@ -161,7 +166,7 @@ Widget _alone(Widget screen) => ProviderScope(
 /// when they are wanted, then draws the screen again at the inner
 /// display's sizes.
 Future<void> _settle(WidgetTester tester, String name) async {
-  await _frames(tester);
+  await _frames(tester, const Duration(seconds: 1));
   final view = tester.view;
   final size = view.physicalSize / view.devicePixelRatio;
   final padding = view.padding;
@@ -186,7 +191,7 @@ Future<void> _settle(WidgetTester tester, String name) async {
     tester.view.physicalSize = size * 3;
     tester.view.devicePixelRatio = 3;
     tester.view.padding = FakeViewPadding.zero;
-    await _frames(tester);
+    await _frames(tester, const Duration(milliseconds: 500));
     if (_shots) await _save(tester, '$name-$pose');
   }
 }

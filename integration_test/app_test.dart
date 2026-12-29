@@ -7,6 +7,9 @@
 // It needs no network: an empty vault syncs nothing. It expects a first
 // launch; run again on the same device, after
 // `adb -s <device id> uninstall com.gerfautwallet.gerfaut`.
+//
+// The main screens follow, in the same app: a file of their own would be
+// built and installed a second time.
 
 import 'dart:io';
 
@@ -22,6 +25,8 @@ import 'package:gerfaut/src/clipboard.dart';
 import 'package:gerfaut/src/lock.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/vault_key.dart';
+
+import 'screens.dart' as screens;
 
 /// Pumps frames until [finder] matches, or fails after [timeout]. The
 /// app keeps animating while it starts, so `pumpAndSettle` could wait
@@ -92,4 +97,6 @@ void main() {
     expect(await gate.support(), BiometricSupport.none);
     expect(await gate.keyPresence(), KeyPresence.absent);
   });
+
+  group('screen', screens.main);
 }
