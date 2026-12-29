@@ -301,13 +301,7 @@ final Map<String, _Entry> _contract = {
   }),
   'CoreError': const _Failure(),
   'Coverage': _enum(Coverage.values, (v) => v.id, Coverage.fromId),
-  'Credit': _reads(Credit.fromJson),
   'CurrencyEntry': _reads(CurrencyEntry.fromJson),
-  'CurrencyReach': _enum(
-    CurrencyReach.values,
-    (v) => v.id,
-    CurrencyReach.fromId,
-  ),
   'DerivationChoice': _reads(
     DerivationChoice.fromJson,
     encode: (choice) => (choice as DerivationChoice).toJson(),
@@ -402,7 +396,6 @@ final Map<String, _Entry> _contract = {
       masked: true,
       fiat: true,
       fiatCurrency: FiatCurrency('chf'),
-      priceSource: PriceSource.mempoolSpace,
       notifyNewTx: true,
       notifyTimelocks: true,
       explorerAck: true,
@@ -536,7 +529,6 @@ const Map<String, String> _ignored = {
       'the ISO code of a currency is its identifier in capitals, which '
       'FiatCurrency.code spells wherever a currency is shown without its '
       'entry of the table',
-  'SourceEntry.ranges': _noChart,
   'SyncStamp.server':
       'where the core starts the next sync of the wallet; the screens name '
       'the backend, which the stamp carries too',
@@ -1060,8 +1052,7 @@ void main() {
       expect(core, isNotNull, reason: '${entry.currency} is in the table');
       final named = '${entry.currency} as the core lists it';
       expect(entry.name, core!.name, reason: named);
-      expect(entry.reach, core.reach, reason: named);
-      expect(entry.sources, core.sources, reason: named);
+      expect(entry.converted, core.converted, reason: named);
       final at = order.indexOf(entry.currency);
       expect(at, greaterThan(last), reason: 'kPriceTable keeps its order');
       last = at;
@@ -1070,6 +1061,7 @@ void main() {
       [for (final s in kPriceTable.sources) (s.source, s.label)],
       [for (final s in table.sources) (s.source, s.label)],
     );
+    expect(kPriceTable.ratesLabel, table.ratesLabel);
     expect(kPriceTable.refresh, table.refresh);
     expect(kPriceTable.keep, table.keep);
   });

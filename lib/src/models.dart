@@ -2418,12 +2418,12 @@ class BackendCancelled extends BackendCheck {
   const BackendCancelled();
 }
 
-/// Where a fiat quote comes from. All endpoints are public and keyless.
-/// Which currencies each quotes, and its name, are the core's: see
+/// Where a bitcoin price comes from. The endpoints are public and
+/// keyless; their names and their order are the core's: see
 /// [PriceTable].
 enum PriceSource {
   mempoolSpace('mempool_space'),
-  coingecko('coingecko');
+  mempoolEmzy('mempool_emzy');
 
   const PriceSource(this.id);
 
@@ -2437,25 +2437,9 @@ enum PriceSource {
   }
 }
 
-/// How many price sources quote a currency.
-enum CurrencyReach {
-  /// Every source quotes it.
-  every('every'),
-
-  /// CoinGecko alone quotes it.
-  coingeckoOnly('coingecko_only');
-
-  const CurrencyReach(this.id);
-
-  final String id;
-
-  static CurrencyReach fromId(String id) =>
-      CurrencyReach.values.firstWhere((reach) => reach.id == id);
-}
-
 /// A display currency, by the identifier the core names it with (`eur`,
-/// `try`...). The list on offer, its order, the names and which source
-/// quotes what are the core's: see [PriceTable].
+/// `try`...). The list on offer, its order and the names are the
+/// core's: see [PriceTable].
 class FiatCurrency {
   const FiatCurrency(this.id);
 
@@ -2479,19 +2463,14 @@ class CurrencyEntry {
   const CurrencyEntry({
     required this.currency,
     required this.name,
-    required this.reach,
-    required this.sources,
+    required this.converted,
   });
 
   factory CurrencyEntry.fromJson(Map<String, dynamic> json) {
     return CurrencyEntry(
       currency: FiatCurrency(json['currency'] as String),
       name: json['name'] as String,
-      reach: CurrencyReach.fromId(json['reach'] as String),
-      sources: [
-        for (final id in json['sources'] as List)
-          ?PriceSource.fromId(id as String),
-      ],
+      converted: json['converted'] as bool,
     );
   }
 
@@ -2500,40 +2479,19 @@ class CurrencyEntry {
   /// Its English name, read beside the code.
   final String name;
 
-  /// How many sources quote it, which is how the settings group it.
-  final CurrencyReach reach;
-
-  /// The sources that quote it, in display order.
-  final List<PriceSource> sources;
+  /// No price source quotes it: its price is the one in US dollars,
+  /// converted at the daily rate of [PriceTable.ratesLabel].
+  final bool converted;
 }
 
 /// One price source of the [PriceTable].
 class SourceEntry {
-  const SourceEntry({required this.source, required this.label, this.credit});
+  const SourceEntry({required this.source, required this.label});
 
   final PriceSource source;
 
   /// Its name, as it writes it.
   final String label;
-
-  /// What its terms ask to be shown with its data, or null: once on
-  /// each screen that shows a price or an amount it priced.
-  final Credit? credit;
-}
-
-/// The credit a price source asks for beside its data: its words, and
-/// the page they link to.
-class Credit {
-  const Credit({required this.text, required this.url});
-
-  factory Credit.fromJson(Map<String, dynamic> json) =>
-      Credit(text: json['text'] as String, url: json['url'] as String);
-
-  /// Word for word, as its terms write it.
-  final String text;
-
-  /// The page the words link to, opened in the browser.
-  final String url;
 }
 
 /// What the settings offer for the fiat value, and how often its price
@@ -2542,6 +2500,7 @@ class PriceTable {
   const PriceTable({
     required this.currencies,
     required this.sources,
+    required this.ratesLabel,
     required this.refresh,
     required this.keep,
   });
@@ -2558,15 +2517,9 @@ class PriceTable {
                 (entry as Map<String, dynamic>)['source'] as String,
               )
               case final source?)
-            SourceEntry(
-              source: source,
-              label: entry['label'] as String,
-              credit: switch (entry['credit']) {
-                final Map<String, dynamic> credit => Credit.fromJson(credit),
-                _ => null,
-              },
-            ),
+            SourceEntry(source: source, label: entry['label'] as String),
       ],
+      ratesLabel: json['rates_label'] as String,
       refresh: Duration(seconds: json['refresh_secs'] as int),
       keep: Duration(seconds: json['keep_secs'] as int),
     );
@@ -2575,30 +2528,26 @@ class PriceTable {
   /// Every currency on offer, in display order.
   final List<CurrencyEntry> currencies;
 
-  /// Every source, in display order.
+  /// Every source, in the order it is asked.
   final List<SourceEntry> sources;
+
+  /// Who gives the exchange rates of the currencies no source quotes,
+  /// as it writes its name.
+  final String ratesLabel;
 
   /// From one price to the next while it is shown, and from a failure
   /// to the next try.
   final Duration refresh;
 
-  /// How long the core keeps the last quote of a pair while its source
-  /// fails. The core applies it to every reading: the screens only
-  /// read it for what they keep themselves.
+  /// How long the core keeps the last quote of a currency while the
+  /// sources fail. The core applies it to every reading: the screens
+  /// only read it for what they keep themselves.
   final Duration keep;
 
   /// The entry of a currency, if the table lists it.
   CurrencyEntry? entryOf(FiatCurrency currency) {
     for (final entry in currencies) {
       if (entry.currency == currency) return entry;
-    }
-    return null;
-  }
-
-  /// The credit [source] asks for beside its data, if it asks for one.
-  Credit? creditOf(PriceSource source) {
-    for (final entry in sources) {
-      if (entry.source == source) return entry.credit;
     }
     return null;
   }
@@ -2969,7 +2918,6 @@ class Preferences {
     required this.masked,
     required this.fiat,
     required this.fiatCurrency,
-    required this.priceSource,
     required this.notifyNewTx,
     required this.notifyTimelocks,
     required this.explorerAck,
@@ -2981,7 +2929,6 @@ class Preferences {
       masked: json['masked'] as bool,
       fiat: json['fiat'] as bool,
       fiatCurrency: FiatCurrency(json['fiat_currency'] as String),
-      priceSource: PriceSource.fromId(json['price_source'] as String)!,
       notifyNewTx: json['notify_new_tx'] as bool,
       notifyTimelocks: json['notify_timelocks'] as bool,
       explorerAck: json['explorer_ack'] as bool,
@@ -2997,9 +2944,6 @@ class Preferences {
   /// The fiat value beside every amount.
   final bool fiat;
   final FiatCurrency fiatCurrency;
-
-  /// Always one that quotes [fiatCurrency]: the core sees to it.
-  final PriceSource priceSource;
 
   /// A notice when a sync finds a transaction.
   final bool notifyNewTx;
@@ -3019,7 +2963,6 @@ class Preferences {
     bool? masked,
     bool? fiat,
     FiatCurrency? fiatCurrency,
-    PriceSource? priceSource,
     bool? notifyNewTx,
     bool? notifyTimelocks,
     bool? explorerAck,
@@ -3029,7 +2972,6 @@ class Preferences {
       masked: masked ?? this.masked,
       fiat: fiat ?? this.fiat,
       fiatCurrency: fiatCurrency ?? this.fiatCurrency,
-      priceSource: priceSource ?? this.priceSource,
       notifyNewTx: notifyNewTx ?? this.notifyNewTx,
       notifyTimelocks: notifyTimelocks ?? this.notifyTimelocks,
       explorerAck: explorerAck ?? this.explorerAck,
@@ -3043,7 +2985,6 @@ class Preferences {
       other.masked == masked &&
       other.fiat == fiat &&
       other.fiatCurrency == fiatCurrency &&
-      other.priceSource == priceSource &&
       other.notifyNewTx == notifyNewTx &&
       other.notifyTimelocks == notifyTimelocks &&
       other.explorerAck == explorerAck;
@@ -3054,7 +2995,6 @@ class Preferences {
     masked,
     fiat,
     fiatCurrency,
-    priceSource,
     notifyNewTx,
     notifyTimelocks,
     explorerAck,
@@ -3069,7 +3009,6 @@ class PreferencesChange {
     this.masked,
     this.fiat,
     this.fiatCurrency,
-    this.priceSource,
     this.notifyNewTx,
     this.notifyTimelocks,
     this.explorerAck,
@@ -3079,7 +3018,6 @@ class PreferencesChange {
   final bool? masked;
   final bool? fiat;
   final FiatCurrency? fiatCurrency;
-  final PriceSource? priceSource;
   final bool? notifyNewTx;
   final bool? notifyTimelocks;
   final bool? explorerAck;
@@ -3091,7 +3029,6 @@ class PreferencesChange {
     masked: masked,
     fiat: fiat,
     fiatCurrency: fiatCurrency,
-    priceSource: priceSource,
     notifyNewTx: notifyNewTx,
     notifyTimelocks: notifyTimelocks,
     explorerAck: explorerAck,
@@ -3103,7 +3040,6 @@ class PreferencesChange {
     masked: masked == null ? null : preferences.masked,
     fiat: fiat == null ? null : preferences.fiat,
     fiatCurrency: fiatCurrency == null ? null : preferences.fiatCurrency,
-    priceSource: priceSource == null ? null : preferences.priceSource,
     notifyNewTx: notifyNewTx == null ? null : preferences.notifyNewTx,
     notifyTimelocks: notifyTimelocks == null
         ? null
@@ -3116,7 +3052,6 @@ class PreferencesChange {
     'masked': ?masked,
     'fiat': ?fiat,
     'fiat_currency': ?fiatCurrency?.id,
-    'price_source': ?priceSource?.id,
     'notify_new_tx': ?notifyNewTx,
     'notify_timelocks': ?notifyTimelocks,
     'explorer_ack': ?explorerAck,

@@ -77,7 +77,7 @@ void main() {
           widgetBoardProvider.overrideWithValue(board),
           widgetSchedulerProvider.overrideWithValue((wanted) async {}),
         ],
-        child: creditedApp(
+        child: MaterialApp(
           theme: themeFrom(GerfautTokens.light, Brightness.light),
           home: const SettingsScreen(section: SettingsSection.wallets),
         ),

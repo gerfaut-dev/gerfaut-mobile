@@ -7,7 +7,6 @@ import '../src/models.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
 import 'facts.dart';
-import 'price_credit.dart';
 import 'word_glyph.dart';
 
 /// Fiat value of an amount held on [network], when the display is
@@ -43,11 +42,8 @@ String? _fiatOf(WidgetRef ref, int sats, Network network) {
 }
 
 /// A fiat value on screen: the one way an amount shows its value in
-/// the chosen currency, so that the screen credits the price behind it
-/// ([CreditMark]) whatever screen it is on. Nothing at all while there
-/// is no value to show; [top] is the gap above it, there only with it.
-/// Off mainnet the value is zero, which no source priced, and it marks
-/// nothing.
+/// the chosen currency. Nothing at all while there is no value to show;
+/// [top] is the gap above it, there only with it.
 ///
 /// A value that arrives after the line had none (the price lands after
 /// the figure) fades in; one already there when the line is built does
@@ -138,19 +134,14 @@ class _FiatTextState extends ConsumerState<FiatText> {
   }
 
   Widget _line(String fiat) {
-    return CreditMark(
-      source: widget.network == Network.mainnet
-          ? ref.watch(priceProvider).value?.quote?.source
-          : null,
-      child: Padding(
-        padding: EdgeInsets.only(top: widget.top),
-        child: Text(
-          fiat,
-          style: widget.style,
-          textAlign: widget.textAlign,
-          maxLines: widget.oneLine ? 1 : null,
-          softWrap: widget.oneLine ? false : null,
-        ),
+    return Padding(
+      padding: EdgeInsets.only(top: widget.top),
+      child: Text(
+        fiat,
+        style: widget.style,
+        textAlign: widget.textAlign,
+        maxLines: widget.oneLine ? 1 : null,
+        softWrap: widget.oneLine ? false : null,
       ),
     );
   }

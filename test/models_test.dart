@@ -15,7 +15,6 @@ const _preferences = {
   'masked': false,
   'fiat': false,
   'fiat_currency': 'eur',
-  'price_source': 'coingecko',
   'notify_new_tx': false,
   'notify_timelocks': false,
   'explorer_ack': false,
@@ -235,7 +234,6 @@ void main() {
       'masked': true,
       'fiat': true,
       'fiat_currency': 'try',
-      'price_source': 'coingecko',
       'notify_new_tx': true,
       'notify_timelocks': true,
       'explorer_ack': false,
@@ -250,7 +248,6 @@ void main() {
       // Dart makes of the word `try`.
       expect(preferences.fiatCurrency, const FiatCurrency('try'));
       expect(preferences.fiatCurrency.code, 'TRY');
-      expect(preferences.priceSource, PriceSource.coingecko);
       expect(preferences.notifyNewTx, isTrue);
       expect(preferences.notifyTimelocks, isTrue);
       expect(preferences.explorerAck, isFalse);
@@ -278,7 +275,6 @@ void main() {
       expect(
         const PreferencesChange(
           unit: AmountUnit.btc,
-          priceSource: PriceSource.mempoolSpace,
           notifyNewTx: false,
           explorerAck: true,
           fiat: false,
@@ -286,7 +282,6 @@ void main() {
         {
           'unit': 'btc',
           'fiat': false,
-          'price_source': 'mempool_space',
           'notify_new_tx': false,
           'explorer_ack': true,
         },
@@ -307,33 +302,20 @@ void main() {
             'currency': 'eur',
             'code': 'EUR',
             'name': 'Euro',
-            'reach': 'every',
-            'sources': ['mempool_space', 'coingecko'],
+            'converted': false,
           },
           {
             'currency': 'ngn',
             'code': 'NGN',
             'name': 'Nigerian naira',
-            'reach': 'coingecko_only',
-            'sources': ['coingecko'],
+            'converted': true,
           },
         ],
         'sources': [
-          {
-            'source': 'mempool_space',
-            'label': 'mempool.space',
-            'ranges': ['month', 'year', 'max'],
-          },
-          {
-            'source': 'coingecko',
-            'label': 'CoinGecko',
-            'ranges': ['day', 'week', 'month', 'year'],
-            'credit': {
-              'text': 'Powered by CoinGecko',
-              'url': 'https://www.coingecko.com',
-            },
-          },
+          {'source': 'mempool_space', 'label': 'mempool.space'},
+          {'source': 'mempool_emzy', 'label': 'mempool.emzy.de'},
         ],
+        'rates_label': 'Frankfurter',
         'refresh_secs': 60,
         'keep_secs': 21600,
       });
@@ -345,18 +327,14 @@ void main() {
       ]);
       final naira = table.entryOf(const FiatCurrency('ngn'))!;
       expect(naira.name, 'Nigerian naira');
-      expect(naira.reach, CurrencyReach.coingeckoOnly);
-      expect(naira.sources, [PriceSource.coingecko]);
+      expect(naira.converted, isTrue);
+      expect(table.entryOf(const FiatCurrency('eur'))!.converted, isFalse);
       expect(table.entryOf(const FiatCurrency('xxx')), isNull);
       expect(table.sources.map((entry) => entry.label), [
         'mempool.space',
-        'CoinGecko',
+        'mempool.emzy.de',
       ]);
-      // The credit each source asks for, as the table carries it.
-      expect(table.creditOf(PriceSource.mempoolSpace), isNull);
-      final credit = table.creditOf(PriceSource.coingecko)!;
-      expect(credit.text, 'Powered by CoinGecko');
-      expect(credit.url, 'https://www.coingecko.com');
+      expect(table.ratesLabel, 'Frankfurter');
     });
   });
 

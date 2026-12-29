@@ -562,9 +562,9 @@ Future<String> usesTor() => RustLib.instance.api.crateApiUsesTor();
 /// table, which only changes with the core.
 Future<String> priceTable() => RustLib.instance.api.crateApiPriceTable();
 
-/// Reads the current BTC price, in the currency and from the source of
-/// the preferences. Returns a `PriceReading`: the quote, fresh or kept
-/// while the source fails, and the trouble when there is one.
+/// Reads the current BTC price, in the currency of the preferences.
+/// Returns a `PriceReading`: the quote, fresh or kept while the sources
+/// fail, and the trouble when there is one.
 ///
 /// Through the manager, so the request takes the route the syncs take:
 /// with a .onion node on any network it goes through Tor, and with Tor

@@ -104,7 +104,6 @@ void main() {
     test('states one bitcoin in the currency and the clock time', () {
       final payload = PricePayload.of(
         _quote,
-        kPriceTable,
         now: DateTime.fromMillisecondsSinceEpoch(_syncedAt * 1000),
       );
       expect(payload.figure, '€50 000');
@@ -114,21 +113,7 @@ void main() {
       expect(payload.toData()[WidgetKeys.priceChange], isNull);
       expect(payload.toData()[WidgetKeys.priceAt], '$_syncedAt');
       expect(payload.toData().keys, PricePayload.keys);
-      // mempool.space asks for no credit: the line stays hidden.
-      expect(payload.toData()[WidgetKeys.priceCredit], isNull);
       expect(payload.toData()[WidgetKeys.priceSource], 'mempool_space');
-    });
-
-    test('carries the credit its source asks for, word for word', () {
-      const quote = PriceQuote(
-        rate: 7738073,
-        currency: FiatCurrency('inr'),
-        source: PriceSource.coingecko,
-        at: _syncedAt,
-      );
-      final data = PricePayload.of(quote, kPriceTable).toData();
-      expect(data[WidgetKeys.priceCredit], 'Powered by CoinGecko');
-      expect(data[WidgetKeys.priceSource], 'coingecko');
     });
 
     test('a quote from today says its time alone', () {
@@ -151,10 +136,9 @@ void main() {
         PriceQuote(
           rate: 50000,
           currency: FiatCurrency('eur'),
-          source: PriceSource.coingecko,
+          source: PriceSource.mempoolSpace,
           at: at,
         ),
-        kPriceTable,
         now: DateTime(2026, 10, 4, 8),
       ).toData();
       expect(data[WidgetKeys.priceAsOf], 'as of Oct 03, 09:41');
@@ -180,7 +164,7 @@ void main() {
         source: PriceSource.mempoolSpace,
         at: _syncedAt,
       );
-      expect(PricePayload.of(quote, kPriceTable).figure, '€66 741');
+      expect(PricePayload.of(quote).figure, '€66 741');
       expect(formatFiatPrice(66741.37, FiatCurrency('eur')), '€66 741');
       expect(formatFiatPrice(9876543.2, FiatCurrency('jpy')), '¥9 876 543');
       // Under a hundred the currency keeps its own decimals.
@@ -715,7 +699,7 @@ void main() {
         final before = board.data[WidgetKeys.priceFigure];
         expect(before, isNotNull);
 
-        bridge.onFetchPrice = (_, _) =>
+        bridge.onFetchPrice = (_) =>
             throw const BridgeException('sync', 'no answer');
         container.invalidate(widgetPriceProvider);
         await expectLater(
@@ -734,7 +718,6 @@ void main() {
         board,
         installed: board.installed,
         price: price,
-        table: kPriceTable,
         balance: _noBalance,
         network: _noNetwork,
         now: now,
@@ -744,23 +727,20 @@ void main() {
       final quote = PriceQuote(
         rate: 50000,
         currency: FiatCurrency('eur'),
-        source: PriceSource.coingecko,
+        source: PriceSource.mempoolSpace,
         at: _secs(DateTime(2026, 10, 3, 23, 50)),
       );
-      await write(PricePayload.of(quote, kPriceTable, now: evening), evening);
+      await write(PricePayload.of(quote, now: evening), evening);
       final figure = board.data[WidgetKeys.priceFigure];
       expect(board.data[WidgetKeys.priceAsOf], 'as of 23:50');
       expect(board.data.containsKey(WidgetKeys.priceAsOfNarrow), isFalse);
 
-      // Past midnight, and nothing new came: the same quote, dated, and
-      // credited as its source asks.
+      // Past midnight, and nothing new came: the same quote, dated.
       board.updates.clear();
-      board.data.remove(WidgetKeys.priceCredit);
       await write(null, DateTime(2026, 10, 4, 0, 10));
       expect(board.data[WidgetKeys.priceFigure], figure);
       expect(board.data[WidgetKeys.priceAsOf], 'as of Oct 03, 23:50');
       expect(board.data[WidgetKeys.priceAsOfNarrow], 'as of Oct 03');
-      expect(board.data[WidgetKeys.priceCredit], 'Powered by CoinGecko');
       expect(board.updates, [HomeWidgets.price]);
 
       // Taken off the home screen, the time goes with the rest.
@@ -771,25 +751,44 @@ void main() {
       }
     });
 
-    test('a price from a build that kept no source goes, rather than stand '
+    test('a price from a source no longer asked goes, rather than stand '
         'without its credit', () async {
+      // What earlier builds left, with a source or before they kept one.
+      for (final source in ['coingecko', null]) {
+        final board = FakeWidgetBoard(installed: {HomeWidgets.price});
+        board.data
+          ..[WidgetKeys.priceFigure] = '₹7 738 073'
+          ..[WidgetKeys.priceAt] = '$_syncedAt'
+          ..[WidgetKeys.priceAsOf] = 'as of 09:41'
+          ..[WidgetKeys.priceCredit] = 'Powered by CoinGecko';
+        if (source != null) board.data[WidgetKeys.priceSource] = source;
+        await WidgetFeed.write(
+          board,
+          installed: board.installed,
+          balance: _noBalance,
+          network: _noNetwork,
+        );
+        for (final key in PricePayload.keys) {
+          expect(board.data.containsKey(key), isFalse, reason: '$source $key');
+        }
+        expect(board.updates, contains(HomeWidgets.price));
+      }
+    });
+
+    test('a fresh price clears the credit of the one before it', () async {
       final board = FakeWidgetBoard(installed: {HomeWidgets.price});
-      // What an earlier build left: a figure and its time, no source.
-      board.data
-        ..[WidgetKeys.priceFigure] = '€72 537'
-        ..[WidgetKeys.priceAt] = '$_syncedAt'
-        ..[WidgetKeys.priceAsOf] = 'as of 09:41';
+      // The widget shows no price while an earlier version's credit is
+      // there.
+      board.data[WidgetKeys.priceCredit] = 'Powered by CoinGecko';
       await WidgetFeed.write(
         board,
         installed: board.installed,
-        table: kPriceTable,
+        price: PricePayload.of(_quote, now: _now),
         balance: _noBalance,
         network: _noNetwork,
       );
-      for (final key in PricePayload.keys) {
-        expect(board.data.containsKey(key), isFalse, reason: key);
-      }
-      expect(board.updates, contains(HomeWidgets.price));
+      expect(board.data[WidgetKeys.priceFigure], isNotNull);
+      expect(board.data.containsKey(WidgetKeys.priceCredit), isFalse);
     });
 
     test('a return to the foreground reads the placed widgets again', () async {
@@ -1008,7 +1007,7 @@ void main() {
         void Function(FakeBridge bridge) meanwhile,
       ) async {
         final bridge = prefBridge(const {'widgets.balances': '1'});
-        bridge.onFetchPrice = (_, _) {
+        bridge.onFetchPrice = (_) {
           meanwhile(bridge);
           return _quote;
         };
@@ -1054,7 +1053,7 @@ void main() {
     test('fetches only what the placed widgets need', () async {
       final bridge = _bridge();
       var priceAsks = 0;
-      bridge.onFetchPrice = (source, currency) {
+      bridge.onFetchPrice = (currency) {
         priceAsks++;
         return _quote;
       };
@@ -1069,7 +1068,7 @@ void main() {
 
     test('a source that does not answer costs a line, never the run', () async {
       final bridge = _bridge();
-      bridge.onFetchPrice = (_, _) =>
+      bridge.onFetchPrice = (_) =>
           throw const BridgeException('sync', 'no answer');
       final board = FakeWidgetBoard(
         installed: {
@@ -1100,7 +1099,7 @@ void main() {
         lasting: true,
       );
       Future<String?> run(PriceReading reading) async {
-        final bridge = _bridge()..onReadPrice = (_, _) => reading;
+        final bridge = _bridge()..onReadPrice = (_) => reading;
         final board = FakeWidgetBoard(installed: {HomeWidgets.price});
         board.data[WidgetKeys.priceFigure] = 'before';
         await refreshWidgets(
@@ -1114,11 +1113,7 @@ void main() {
 
       expect(
         await run(const PriceKept(_quote, lasting)),
-        PricePayload.of(
-          _quote,
-          kPriceTable,
-          now: _now,
-        ).toData()[WidgetKeys.priceFigure],
+        PricePayload.of(_quote, now: _now).toData()[WidgetKeys.priceFigure],
       );
       expect(await run(const PriceMissing(lasting)), 'before');
     });
@@ -1126,7 +1121,7 @@ void main() {
     test('a quote kept from another day is dated, at the time of the '
         'run', () async {
       final bridge = _bridge();
-      bridge.onFetchPrice = (_, _) =>
+      bridge.onFetchPrice = (_) =>
           throw const BridgeException('sync', 'no answer');
       final board = FakeWidgetBoard(installed: {HomeWidgets.price});
       final at = _secs(DateTime(2026, 10, 3, 9, 41));
@@ -1170,7 +1165,7 @@ void main() {
         bridge.usesTorValue = usesTor;
         bridge.onTorStatus = (_) => status;
         var asks = 0;
-        bridge.onFetchPrice = (source, currency) {
+        bridge.onFetchPrice = (currency) {
           asks++;
           return _quote;
         };
@@ -1195,7 +1190,7 @@ void main() {
         );
       }
 
-      final fresh = PricePayload.of(_quote, kPriceTable, now: _now);
+      final fresh = PricePayload.of(_quote, now: _now);
 
       // Built-in Tor, not running in this process: nothing is asked,
       // and the last price stays up with its time.

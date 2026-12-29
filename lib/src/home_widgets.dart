@@ -44,13 +44,14 @@ abstract final class WidgetKeys {
   /// the as-of lines are written again from it while no new quote comes.
   static const String priceAt = 'price.at';
 
-  /// The credit the source of the price asks for under it ("Powered by
-  /// CoinGecko"); absent when it asks for none.
+  /// The credit an earlier version kept beside a price whose source
+  /// asked for one. Never written again, only cleared: the widget shows
+  /// no price while it is there.
   static const String priceCredit = 'price.credit';
 
   /// Which source the price comes from, by the core's identifier. No
-  /// widget shows it: the credit is written again from it while the
-  /// same price stands.
+  /// widget shows it: it tells a price that may stand from one a source
+  /// the app no longer asks gave to an earlier version.
   static const String priceSource = 'price.source';
   static const String balanceTotal = 'balance.total';
   static const String balanceSynced = 'balance.synced';
@@ -75,14 +76,12 @@ class PricePayload {
     required this.asOf,
     this.asOfNarrow,
     required this.source,
-    this.credit,
   });
 
   /// The quote as the widget states it: the price of one bitcoin in the
   /// quote's currency, in the same figures the app's own price line
-  /// uses, when it was fetched, as [priceAsOf] says it [now], and the
-  /// credit its source asks for in the core's [table].
-  factory PricePayload.of(PriceQuote quote, PriceTable table, {DateTime? now}) {
+  /// uses, and when it was fetched, as [priceAsOf] says it [now].
+  factory PricePayload.of(PriceQuote quote, {DateTime? now}) {
     final asOf = priceAsOf(quote.at, now: now);
     return PricePayload(
       figure: formatFiatPrice(quote.rate, quote.currency),
@@ -90,7 +89,6 @@ class PricePayload {
       asOf: asOf.full,
       asOfNarrow: asOf.narrow,
       source: quote.source.id,
-      credit: table.creditOf(quote.source)?.text,
     );
   }
 
@@ -119,17 +117,13 @@ class PricePayload {
   /// The source of the quote, by the core's identifier.
   final String source;
 
-  /// What the source of the quote asks to be shown with it, word for
-  /// word, as the core's table gives it; null when it asks for nothing.
-  final String? credit;
-
   Map<String, String?> toData() => {
     WidgetKeys.priceFigure: figure,
     WidgetKeys.priceChange: change,
     WidgetKeys.priceAsOf: asOf,
     WidgetKeys.priceAsOfNarrow: asOfNarrow,
     WidgetKeys.priceAt: '$at',
-    WidgetKeys.priceCredit: credit,
+    WidgetKeys.priceCredit: null,
     WidgetKeys.priceSource: source,
   };
 }
@@ -464,8 +458,8 @@ final widgetSchedulerProvider = Provider<WidgetScheduler>(
 
 /// The price the widget shows: the app's own quote while fiat display
 /// is on, otherwise one fetched for the widget alone, in the currency
-/// and from the source the settings name. Placing the widget is the
-/// opt-in; nothing is fetched while none is placed.
+/// the settings name. Placing the widget is the opt-in; nothing is
+/// fetched while none is placed.
 class WidgetPriceNotifier extends AsyncNotifier<PriceQuote?> {
   Timer? _timer;
   int _builds = 0;
@@ -476,9 +470,8 @@ class WidgetPriceNotifier extends AsyncNotifier<PriceQuote?> {
     final build = ++_builds;
     final fiatOn = ref.watch(fiatEnabledProvider);
     final appQuote = ref.watch(priceProvider);
-    // Asked again when the pair changes: the core prices by it.
+    // Asked again when the currency changes: the core prices by it.
     ref.watch(fiatCurrencyProvider);
-    ref.watch(fiatSourceProvider);
     final inFront = ref.watch(appInFrontProvider);
     final installed = await ref.watch(installedWidgetsProvider.future);
     // A newer build began during a wait: it alone sets the clock, and
@@ -610,8 +603,6 @@ class WidgetFeed {
     // Each wait is a chance for the app to have closed meanwhile.
     if (!_ref.mounted) return;
     final quote = _ref.read(widgetPriceProvider).value;
-    final table = await _ref.read(priceTableProvider.future);
-    if (!_ref.mounted) return;
     // The core's count once it has settled; the wallets' own figures,
     // added up, stand in meanwhile, and the count landing writes again.
     // Never awaited: it waits for the wallets being read again, which
@@ -627,8 +618,7 @@ class WidgetFeed {
     await write(
       _ref.read(widgetBoardProvider),
       installed: installed,
-      price: quote == null ? null : PricePayload.of(quote, table),
-      table: table,
+      price: quote == null ? null : PricePayload.of(quote),
       balance: BalancePayload.of(
         wallets,
         unit: _ref.read(unitProvider),
@@ -650,13 +640,11 @@ class WidgetFeed {
   /// Writes each placed widget's data and asks it to redraw. The keys
   /// of a widget nobody placed are cleared, so the store holds only
   /// what is on a home screen. A missing [price] leaves the last quote
-  /// standing: it carries its own time, and a dash would say less; its
-  /// source's credit stands with it, written again from [table].
+  /// standing: it carries its own time, and a dash would say less.
   static Future<void> write(
     WidgetBoard board, {
     required Set<String> installed,
     PricePayload? price,
-    PriceTable? table,
     required BalancePayload balance,
     required NetworkPayload network,
     DateTime? now,
@@ -689,9 +677,9 @@ class WidgetFeed {
         await board.readWidgetData(WidgetKeys.priceSource),
       );
       if (at != null && source == null) {
-        // A price from a build that kept no source: CoinGecko may have
-        // priced it, and it would stand without the credit its terms
-        // ask for. It goes, until a fresh one comes.
+        // A price from a source the app no longer asks, or from a build
+        // that kept none: it would stand without the credit its source
+        // may ask for. It goes, until a fresh one comes.
         await clear(PricePayload.keys);
         await board.updateWidget(HomeWidgets.price);
       } else if (at != null) {
@@ -699,8 +687,6 @@ class WidgetFeed {
         await put(HomeWidgets.price, {
           WidgetKeys.priceAsOf: asOf.full,
           WidgetKeys.priceAsOfNarrow: asOf.narrow,
-          if (table != null)
-            WidgetKeys.priceCredit: table.creditOf(source!)?.text,
         });
       }
     }
@@ -761,7 +747,6 @@ Future<bool> refreshWidgets({
     if (installed.isEmpty) return true;
     await bootstrap();
     PriceQuote? quote;
-    final table = await bridge.priceTable();
     if (installed.contains(HomeWidgets.price)) {
       try {
         if (await priceWithoutStartingTor(bridge)) {
@@ -790,8 +775,7 @@ Future<bool> refreshWidgets({
     await WidgetFeed.write(
       board,
       installed: installed,
-      price: quote == null ? null : PricePayload.of(quote, table, now: now),
-      table: table,
+      price: quote == null ? null : PricePayload.of(quote, now: now),
       balance: BalancePayload.of(
         wallets,
         unit: shared.unit,

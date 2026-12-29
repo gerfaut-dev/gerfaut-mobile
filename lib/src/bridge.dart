@@ -353,23 +353,21 @@ abstract class GerfautBridge {
   Future<void> setAppPref(String key, String value);
 
   /// Changes some of the preferences both apps keep, and answers them
-  /// all as the vault stored them: the currency wins, the source
-  /// follows.
+  /// all as the vault stored them.
   Future<Preferences> setPreferences(PreferencesChange change);
 
   /// The currencies and price sources on offer, and how often the price
   /// is asked.
   Future<PriceTable> priceTable();
 
-  /// The current BTC price, in the currency and from the source of the
-  /// preferences: fresh, kept while the source fails, or missing. A
-  /// source that fails is in the reading; only an internal failure
-  /// throws.
+  /// The current BTC price, in the currency of the preferences: fresh,
+  /// kept while the sources fail, or missing. Their failure is in the
+  /// reading; only an internal one throws.
   Future<PriceReading> fetchPrice();
 
-  /// [fetchPrice] at a person's request: the source is asked now,
-  /// unless it asked to be left alone, and the reading in hand comes
-  /// back then.
+  /// [fetchPrice] at a person's request: the sources are asked now, but
+  /// for one that asked to be left alone. With none left to ask, the
+  /// reading in hand comes back.
   Future<PriceReading> retryPrice();
 
   /// What to say about releases to someone running [currentVersion].
