@@ -92,6 +92,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Once you leave the welcome tour opened from Settings › About, it no longer opens again when you go back to the home screen.
 - In Settings › Network, what a save or a scan said about the server of one network no longer shows under the server of another. When a save is refused after you switched networks, a message names the network it was for.
 - In the preview of a restore, a network the backup sets to "Automatic" reads "Automatic · public servers, tried in turn", with "through Tor" when that is the route.
+- When a descriptor counts the same key twice, the sentence at the top of the Policy screen says which key is counted twice.
 
 ### Security
 
