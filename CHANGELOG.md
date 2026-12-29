@@ -85,6 +85,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On such a server, Live no longer drops a working connection when looking up your transactions takes long. All your wallets used to sync again each time.
 - The details of an old mining reward could name the wrong block, such as block 486,604,799 for a transaction from 2012. The height now shows only when it is the one of its block.
 - In Settings › Network, a Bitcoin address or an extended public key typed as a server and followed by a port is refused for what it is. The message used to repeat it as a wrong host name.
+- In Settings › Network, a private key with a typo, or in hexadecimal, is refused as a server, and so is a seed phrase with dots or dashes between its words. They used to pass for the name of a server, which was saved and looked up. The message doesn't repeat them.
 - While Live has no server to follow your wallets on, such as when Tor is not ready, the background check syncs them, as it does with Live off.
 - An Electrum server saved with an IPv6 address no longer comes back in Settings › Network with its address cut in two, and an IPv6 address typed without brackets can be saved.
 - In the preview of a transaction, a long wallet name now ends with "…" inside its label instead of running off the screen.
