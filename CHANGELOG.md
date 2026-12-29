@@ -43,6 +43,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When one wallet cannot be read, the total on the balance widget still adds up the others, without saying that one is left out. The home screen says it, as a wallet not synced yet.
 - Over Electrum, a first sync on mainnet downloads much less. Proving an old transaction now takes 63 block headers at most, where it could take 2,016. A wallet with transactions in 149 old blocks reads 0.64 MB of headers instead of 12 MB.
 - When all your wallets sync with the same Electrum server, they share one connection instead of opening one each. The more wallets you have, the more time this saves, especially through Tor. The server can then tell that these wallets belong to one person, which it could already guess from connections that followed one another.
+- In Settings › About, the update check has a card of its own, "Updates".
+- With a large text size, Settings › Network shows one network per line, and the name of a wallet or the summary of a settings section can take two lines.
 
 ### Removed
 
@@ -97,6 +99,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When a restore worked but Gerfaut cannot then switch to the network of the restored wallets, it says they are restored, and on which network.
 - In Settings › Network, "This is my node" turns off when you type or scan the address of another server, and comes back with the address you set it for.
 - When the PIN or the password could not be checked, the lock screen empties the field, as after a wrong one.
+- When you spend several times in a row from another device, the next sync reads all of these transactions at once.
+- A coin you spent leaves the balance at the next sync even when more than 50 unconfirmed transactions wait on its address, and a watched address lists the spend.
+- On a watched address, a spend shows what it sends, even when an Esplora server leaves out the value of its coins.
+- On a watched address, a sync fails when the server is behind what the wallet already holds, and the wallet stays as it was.
+- On a watched address, "Load older transactions" stays there until the list holds every confirmed transaction the server counts.
+- When one transaction replaces several pending payments and pays for only some of them, Gerfaut says that each of the others is no longer coming.
+- When a restore fails after you left its screen, a message says that the backup was not restored.
 
 ### Security
 
