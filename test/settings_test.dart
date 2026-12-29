@@ -2813,6 +2813,103 @@ void main() {
       expect(saved.ownNode, isTrue);
     });
 
+    testWidgets('the declaration does not follow a typed server', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = withBackend(
+        const CustomElectrum(url: 'ssl://node.local:50002', ownNode: true),
+      );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+      final host = find
+          .descendant(
+            of: find.byType(MonoField),
+            matching: find.byType(TextField),
+          )
+          .first;
+      bool declared() => tester.widget<GerfautSwitch>(ownNodeSwitch()).value;
+
+      await tester.enterText(host, 'electrum.example.org');
+      await tester.pumpAndSettle();
+      expect(declared(), isFalse);
+      // Its own address typed back: it was declared for that one.
+      await tester.enterText(host, 'node.local');
+      await tester.pumpAndSettle();
+      expect(declared(), isTrue);
+
+      await tester.enterText(host, 'electrum.example.org');
+      await tester.pumpAndSettle();
+      await save(tester);
+      final saved = bridge.savedBackends[Network.mainnet]! as CustomElectrum;
+      expect(saved.url, 'ssl://electrum.example.org:50002');
+      expect(saved.ownNode, isFalse);
+    });
+
+    testWidgets('an Esplora typed elsewhere is not the own node', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = withBackend(
+        const CustomEsplora(url: 'https://node.local:3002/api', ownNode: true),
+      );
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find
+            .descendant(
+              of: find.byType(MonoField),
+              matching: find.byType(TextField),
+            )
+            .first,
+        'https://esplora.example.org/api',
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GerfautSwitch>(ownNodeSwitch()).value, isFalse);
+      await save(tester);
+      final saved = bridge.savedBackends[Network.mainnet]! as CustomEsplora;
+      expect(saved.ownNode, isFalse);
+    });
+
+    testWidgets('declared before its address is typed, then saved with it', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = withBackend(const PublicEsplora());
+      await tester.pumpWidget(
+        settingsApp(bridge, section: SettingsSection.network),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('My own Electrum server'));
+      await tester.pumpAndSettle();
+      final host = find
+          .descendant(
+            of: find.byType(MonoField),
+            matching: find.byType(TextField),
+          )
+          .first;
+      bool declared() => tester.widget<GerfautSwitch>(ownNodeSwitch()).value;
+
+      await tester.ensureVisible(ownNodeSwitch());
+      await tester.tap(ownNodeSwitch());
+      await tester.enterText(host, 'node.local');
+      await tester.pumpAndSettle();
+      expect(declared(), isTrue);
+      await save(tester);
+      final saved = bridge.savedBackends[Network.mainnet]! as CustomElectrum;
+      expect(saved.ownNode, isTrue);
+
+      // Saved, the declaration is that server's alone.
+      await tester.enterText(host, 'electrum.example.org');
+      await tester.pumpAndSettle();
+      expect(declared(), isFalse);
+    });
+
     testWidgets("a public server is never anyone's node", (tester) async {
       useTallSurface(tester);
       final bridge = withBackend(
