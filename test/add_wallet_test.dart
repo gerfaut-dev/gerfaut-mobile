@@ -988,6 +988,78 @@ void main() {
     expect(parsed, [material]);
   });
 
+  testWidgets('a file that holds a key is never shown', (tester) async {
+    final answer = Completer<ParsedInput>();
+    final bridge = FakeBridge()..onParseWithOptions = (_, _) => answer.future;
+    await tester.pumpWidget(
+      screen(
+        bridge,
+        filePicker: () async => XFile.fromData(
+          Uint8List.fromList(utf8.encode('xprv9s21ZrQH...')),
+          path: 'wallet.txt',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import a file'));
+    await tester.pumpAndSettle();
+    // Not shown while the answer is awaited either.
+    expect(bridge.parseOptions, hasLength(1));
+    expect(find.textContaining('xprv'), findsNothing);
+
+    answer.completeError(
+      coreFailure(
+        'private_material',
+        'input contains private key material and was rejected',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('xprv'), findsNothing);
+    expect(find.text(privateMaterialMessage), findsOneWidget);
+  });
+
+  testWidgets('a file refused for something else stays in the field', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      screen(
+        FakeBridge(
+          onParse: (_) =>
+              throw coreFailure('unrecognized_input', 'unrecognized input'),
+        ),
+        filePicker: () async => XFile.fromData(
+          Uint8List.fromList(utf8.encode('shopping list')),
+          path: 'notes.txt',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import a file'));
+    await tester.pumpAndSettle();
+    expect(find.text('shopping list'), findsOneWidget);
+    expect(find.text('unrecognized input'), findsOneWidget);
+  });
+
+  testWidgets('a file that is taken is in the field on the way back', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      screen(
+        FakeBridge(onParse: (_) => makeParsedInput()),
+        filePicker: () async => XFile.fromData(
+          Uint8List.fromList(utf8.encode('wpkh(tpub.../0/*)')),
+          path: 'wallet.txt',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import a file'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('wpkh(tpub.../0/*)'), findsOneWidget);
+  });
+
   testWidgets('a file that is not text says so', (tester) async {
     final parsed = <String>[];
     final bridge = FakeBridge(

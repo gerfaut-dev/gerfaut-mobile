@@ -107,6 +107,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Before a broadcast, a coin already spent in a block only holds the transaction back once that block is proven. Without the proof, the caution gives it as the word of the server, and you can still broadcast. That word used to be enough.
 - On mainnet, when a server replaces a block your wallet already holds, below its latest blocks, it must now prove the height of the new block too.
 - On a phone set to hide sensitive notifications on its lock screen, the notice that Live stopped is hidden like those of transactions.
+- When Gerfaut refuses a file in "Add a wallet" because it holds a private key or a recovery phrase, the text of the file stays out of the field.
 
 ## [0.1.1] - 2026-12-06
 
