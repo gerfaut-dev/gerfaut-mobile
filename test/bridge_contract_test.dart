@@ -476,6 +476,7 @@ final Map<String, _Entry> _contract = {
   'TorVia': _enum(TorVia.values, (v) => v.id, TorVia.fromId),
   'TotalBalance': _reads(TotalBalance.fromJson),
   'TroubleKind': _enum(TroubleKind.values, (v) => v.id, TroubleKind.fromId),
+  'Lacking': _enum(Lacking.values, (v) => v.id, Lacking.fromId),
   'TxDetail': _reads(TxDetail.fromJson),
   'TxExtras': _reads(TxExtras.fromJson),
   'TxInputPreview': _reads(TxInputPreview.fromJson),

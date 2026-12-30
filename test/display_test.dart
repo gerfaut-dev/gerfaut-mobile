@@ -119,9 +119,11 @@ void main() {
         kept.quote,
         const PriceTrouble(
           kind: TroubleKind.unreachable,
+          lacks: Lacking.price,
           since: 1750000060,
           nextTry: 1750000900,
           lasting: true,
+          retry: true,
         ),
       ),
     );

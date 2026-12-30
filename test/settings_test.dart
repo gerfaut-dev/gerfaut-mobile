@@ -50,13 +50,17 @@ Widget settingsApp(FakeBridge bridge, {SettingsSection? section}) {
 /// A lasting trouble of [kind], unless said otherwise.
 PriceTrouble _trouble(
   TroubleKind kind, {
+  Lacking lacks = Lacking.price,
   bool lasting = true,
   int nextTry = 1750000900,
+  bool retry = true,
 }) => PriceTrouble(
   kind: kind,
+  lacks: lacks,
   since: 1750000060,
   nextTry: nextTry,
   lasting: lasting,
+  retry: retry,
 );
 
 /// The General section with fiat on, its price read from [bridge].
@@ -274,8 +278,10 @@ void main() {
         'to try', (tester) async {
       final soon = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 5 * 60;
       final bridge = FakeBridge()
-        ..onReadPrice = (_) =>
-            PriceKept(quote, _trouble(TroubleKind.rateLimited, nextTry: soon));
+        ..onReadPrice = (_) => PriceKept(
+          quote,
+          _trouble(TroubleKind.rateLimited, nextTry: soon, retry: false),
+        );
       await _showRate(tester, bridge);
       expect(
         find.text(
@@ -288,13 +294,42 @@ void main() {
       expect(find.text('Try again'), findsNothing);
     });
 
-    testWidgets('a rate limit about to end says a minute', (tester) async {
+    testWidgets('a wait about to end says a minute', (tester) async {
+      // A server error may name its wait too.
       final bridge = FakeBridge()
-        ..onReadPrice = (_) =>
-            PriceMissing(_trouble(TroubleKind.rateLimited, nextTry: 0));
+        ..onReadPrice = (_) => PriceMissing(
+          _trouble(TroubleKind.unreachable, nextTry: 0, retry: false),
+        );
       await _showRate(tester, bridge);
       expect(
         find.textContaining('Gerfaut asks again in a minute.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('while one source can be asked, there is a try', (
+      tester,
+    ) async {
+      final bridge = FakeBridge()
+        ..onReadPrice = (_) => PriceMissing(_trouble(TroubleKind.rateLimited));
+      await _showRate(tester, bridge);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.textContaining('Gerfaut asks again'), findsNothing);
+    });
+
+    testWidgets('a missing exchange rate is not blamed on the price sources', (
+      tester,
+    ) async {
+      final bridge = FakeBridge()
+        ..onReadPrice = (_) => PriceMissing(
+          _trouble(TroubleKind.unreachable, lacks: Lacking.exchangeRate),
+        );
+      await _showRate(tester, bridge);
+      expect(
+        find.text(
+          'The exchange rate source is not answering. Amounts show without '
+          'fiat until it answers.',
+        ),
         findsOneWidget,
       );
     });

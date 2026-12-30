@@ -216,9 +216,8 @@ class _RatePreviewState extends ConsumerState<_RatePreview> {
     final note = GerfautNotice(
       tone: NoticeTone.info,
       message: _troubleText(trouble, kept: quote != null),
-      // A rate limit is the sources' own wait: asking sooner only
-      // prolongs it, so there is nothing to try.
-      action: trouble.kind == TroubleKind.rateLimited
+      // When they asked for the wait, a button would send nothing.
+      action: !trouble.retry
           ? null
           : SecondaryButton(
               label: _trying ? 'Trying…' : 'Try again',
@@ -243,22 +242,43 @@ class _RatePreviewState extends ConsumerState<_RatePreview> {
 }
 
 /// What the note says of a lasting [trouble]: what is wrong, what the
-/// amounts do meanwhile, and what comes next.
+/// amounts do meanwhile, and what comes next. Without an exchange rate
+/// the price sources may well answer: they are not the ones blamed.
 String _troubleText(PriceTrouble trouble, {required bool kept}) {
-  final what = switch (trouble.kind) {
-    TroubleKind.rateLimited =>
+  final (what, until) = switch ((trouble.kind, trouble.lacks)) {
+    (TroubleKind.tor, _) => (
+      'Tor is not available, so no price was asked.',
+      'until Tor is back.',
+    ),
+    (TroubleKind.rateLimited, Lacking.price) => (
       'The price sources are limiting requests from this connection.',
-    TroubleKind.unreachable => 'The price sources are not answering.',
-    TroubleKind.refused => 'The price sources refused the request.',
-    TroubleKind.tor => 'Tor is not available, so no price was asked.',
+      'until one answers.',
+    ),
+    (TroubleKind.unreachable, Lacking.price) => (
+      'The price sources are not answering.',
+      'until one answers.',
+    ),
+    (TroubleKind.refused, Lacking.price) => (
+      'The price sources refused the request.',
+      'until one answers.',
+    ),
+    (TroubleKind.rateLimited, Lacking.exchangeRate) => (
+      'The exchange rate source is limiting requests from this connection.',
+      'until it answers.',
+    ),
+    (TroubleKind.unreachable, Lacking.exchangeRate) => (
+      'The exchange rate source is not answering.',
+      'until it answers.',
+    ),
+    (TroubleKind.refused, Lacking.exchangeRate) => (
+      'The exchange rate source refused the request.',
+      'until it answers.',
+    ),
   };
-  final until = trouble.kind == TroubleKind.tor
-      ? 'until Tor is back.'
-      : 'until one answers.';
   final meanwhile = kept
       ? 'Amounts use the last price $until'
       : 'Amounts show without fiat $until';
-  if (trouble.kind != TroubleKind.rateLimited) return '$what $meanwhile';
+  if (trouble.retry) return '$what $meanwhile';
   final nowSecs = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   final wait = trouble.nextTry - nowSecs;
   final next = wait < 60 ? 'in a minute' : 'in ${(wait + 59) ~/ 60} min';

@@ -1094,9 +1094,11 @@ void main() {
         'leaves the last one up', () async {
       const lasting = PriceTrouble(
         kind: TroubleKind.unreachable,
+        lacks: Lacking.price,
         since: _syncedAt,
         nextTry: _syncedAt,
         lasting: true,
+        retry: true,
       );
       Future<String?> run(PriceReading reading) async {
         final bridge = _bridge()..onReadPrice = (_) => reading;

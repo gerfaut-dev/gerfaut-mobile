@@ -3113,14 +3113,35 @@ enum TroubleKind {
   }
 }
 
-/// What keeps the price source from giving a fresh quote, as the core
-/// tracks it.
+/// What a price on screen is short of.
+enum Lacking {
+  /// The price itself: no source gives one.
+  price('price'),
+
+  /// The exchange rate of a currency no source quotes.
+  exchangeRate('exchange_rate');
+
+  const Lacking(this.id);
+
+  final String id;
+
+  static Lacking? fromId(String? id) {
+    for (final part in Lacking.values) {
+      if (part.id == id) return part;
+    }
+    return null;
+  }
+}
+
+/// Why no source gives a price, as the core tracks it.
 class PriceTrouble {
   const PriceTrouble({
     required this.kind,
+    required this.lacks,
     required this.since,
     required this.nextTry,
     required this.lasting,
+    required this.retry,
   });
 
   factory PriceTrouble.fromJson(Map<String, dynamic> json) {
@@ -3129,13 +3150,16 @@ class PriceTrouble {
       // nothing: said as one that did not answer, not as a crash.
       kind:
           TroubleKind.fromId(json['kind'] as String) ?? TroubleKind.unreachable,
+      lacks: Lacking.fromId(json['lacks'] as String) ?? Lacking.price,
       since: json['since'] as int,
       nextTry: json['next_try'] as int,
       lasting: json['lasting'] as bool,
+      retry: json['retry'] as bool,
     );
   }
 
   final TroubleKind kind;
+  final Lacking lacks;
 
   /// Unix seconds of the first failure in the row.
   final int since;
@@ -3146,6 +3170,10 @@ class PriceTrouble {
   /// Whether the screens say it: false after a single failure, which
   /// the next ask usually mends; true once it repeats, or for Tor.
   final bool lasting;
+
+  /// Whether "Try again" reaches anyone before [nextTry]: not when every
+  /// host it needs asked for its wait.
+  final bool retry;
 }
 
 /// The price as the core reads it: a quote, fresh or kept from before
