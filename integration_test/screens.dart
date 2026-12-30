@@ -151,7 +151,7 @@ FakeBridge _vault() => FakeBridge(
 Widget _alone(Widget screen) => ProviderScope(
   retry: noRetry,
   overrides: [bridgeProvider.overrideWithValue(_vault())],
-  child: creditedApp(
+  child: MaterialApp(
     theme: themeFrom(GerfautTokens.light, Brightness.light),
     home: screen,
   ),

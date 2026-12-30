@@ -19,7 +19,6 @@ import 'package:gerfaut/src/home_widgets.dart';
 import 'package:gerfaut/src/live.dart';
 import 'package:gerfaut/src/lock.dart';
 import 'package:gerfaut/src/models.dart';
-import 'package:gerfaut/widgets/price_credit.dart';
 import 'package:gerfaut/src/screen.dart';
 import 'package:gerfaut/src/screen_off.dart';
 import 'package:gerfaut/src/state.dart';
@@ -36,7 +35,6 @@ const kPreferences = Preferences(
   masked: false,
   fiat: false,
   fiatCurrency: FiatCurrency('eur'),
-  priceSource: PriceSource.mempoolSpace,
   notifyNewTx: false,
   notifyTimelocks: false,
   explorerAck: false,
@@ -79,57 +77,34 @@ const kSeenSettings = Settings(
   appPrefs: {'onboarding.seen': '1'},
 );
 
-const _everySource = [PriceSource.mempoolSpace, PriceSource.coingecko];
-
-CurrencyEntry _currency(String id, String name, {bool everySource = true}) {
+CurrencyEntry _currency(String id, String name, {bool converted = false}) {
   return CurrencyEntry(
     currency: FiatCurrency(id),
     name: name,
-    reach: everySource ? CurrencyReach.every : CurrencyReach.coingeckoOnly,
-    sources: everySource ? _everySource : const [PriceSource.coingecko],
+    converted: converted,
   );
 }
 
-/// Part of the core's table, in its order: four currencies every source
-/// quotes, three only CoinGecko does.
+/// Part of the core's table, in its order: four currencies the sources
+/// quote, three converted from the dollar.
 final kPriceTable = PriceTable(
   currencies: [
     _currency('eur', 'Euro'),
     _currency('usd', 'US dollar'),
     _currency('chf', 'Swiss franc'),
     _currency('jpy', 'Japanese yen'),
-    _currency('inr', 'Indian rupee', everySource: false),
-    _currency('ngn', 'Nigerian naira', everySource: false),
-    _currency('try', 'Turkish lira', everySource: false),
+    _currency('inr', 'Indian rupee', converted: true),
+    _currency('ngn', 'Nigerian naira', converted: true),
+    _currency('try', 'Turkish lira', converted: true),
   ],
   sources: const [
     SourceEntry(source: PriceSource.mempoolSpace, label: 'mempool.space'),
-    SourceEntry(
-      source: PriceSource.coingecko,
-      label: 'CoinGecko',
-      credit: Credit(
-        text: 'Powered by CoinGecko',
-        url: 'https://www.coingecko.com',
-      ),
-    ),
+    SourceEntry(source: PriceSource.mempoolEmzy, label: 'mempool.emzy.de'),
   ],
+  ratesLabel: 'Frankfurter',
   refresh: const Duration(seconds: 60),
   keep: const Duration(hours: 6),
 );
-
-/// What GerfautApp puts around every screen for the credit of the
-/// price, its observer and its slot, for a test that builds a screen
-/// in a MaterialApp of its own.
-Widget creditedApp({required ThemeData theme, required Widget home}) {
-  return Consumer(
-    builder: (context, ref, _) => MaterialApp(
-      theme: theme,
-      navigatorObservers: [CreditObserver(ref.read(creditBoardProvider))],
-      builder: (context, child) => CreditFrame(child: child!),
-      home: home,
-    ),
-  );
-}
 
 /// Puts [change] in what the screens hold, as hydration does with the
 /// preferences a vault stored.
@@ -139,14 +114,14 @@ void holdPreferences(ProviderContainer container, PreferencesChange change) {
       .hydrate(change.applyTo(container.read(preferencesProvider)));
 }
 
-/// The core's answer to a change of the preferences: the change made,
-/// and the currency winning, by [kPriceTable].
-Preferences coreChange(Preferences stored, PreferencesChange change) {
-  final next = change.applyTo(stored);
-  final entry = kPriceTable.entryOf(next.fiatCurrency);
-  if (entry == null || entry.sources.contains(next.priceSource)) return next;
-  return next.copyWith(priceSource: PriceSource.coingecko);
-}
+/// The core's answer to a change of the preferences: the change made.
+Preferences coreChange(Preferences stored, PreferencesChange change) =>
+    change.applyTo(stored);
+
+/// Any word on who gives the price: only the settings name them.
+Finder findPriceSource() => find.textContaining(
+  RegExp('mempool|frankfurter|coingecko|powered by', caseSensitive: false),
+);
 
 /// Captures external launches instead of touching the platform.
 /// Install with `UrlLauncherPlatform.instance = FakeUrlLauncher()`.
@@ -1594,14 +1569,14 @@ class FakeBridge implements GerfautBridge {
   @override
   Future<PriceTable> priceTable() async => kPriceTable;
 
-  /// Price hook, handed the pair the preferences name; throw a
-  /// [BridgeException] to simulate an unreachable source. The default
+  /// Price hook, handed the currency the preferences name; throw a
+  /// [BridgeException] to simulate a bridge that fails. The default
   /// rate keeps fiat lines deterministic in tests.
-  PriceQuote Function(PriceSource source, FiatCurrency currency)? onFetchPrice;
+  PriceQuote Function(FiatCurrency currency)? onFetchPrice;
 
-  /// Reading hook, for a source in trouble: takes the place of
+  /// Reading hook, for sources in trouble: takes the place of
   /// [onFetchPrice], whose quote reads as fresh.
-  PriceReading Function(PriceSource source, FiatCurrency currency)? onReadPrice;
+  PriceReading Function(FiatCurrency currency)? onReadPrice;
 
   /// The "Try again" hook; without it, a retry reads as [fetchPrice].
   /// Throw a [BridgeException] to simulate an internal failure.
@@ -1610,17 +1585,16 @@ class FakeBridge implements GerfautBridge {
 
   @override
   Future<PriceReading> fetchPrice() async {
-    final source = settings.preferences.priceSource;
     final currency = settings.preferences.fiatCurrency;
     final read = onReadPrice;
-    if (read != null) return read(source, currency);
+    if (read != null) return read(currency);
     final fetch = onFetchPrice;
-    if (fetch != null) return PriceFresh(fetch(source, currency));
+    if (fetch != null) return PriceFresh(fetch(currency));
     return PriceFresh(
       PriceQuote(
         rate: 50000,
         currency: currency,
-        source: source,
+        source: PriceSource.mempoolSpace,
         at: 1755000000,
       ),
     );

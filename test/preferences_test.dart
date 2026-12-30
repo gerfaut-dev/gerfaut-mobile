@@ -29,21 +29,16 @@ void main() {
         unit: AmountUnit.sats,
         masked: true,
         fiatCurrency: const FiatCurrency('usd'),
-        priceSource: PriceSource.coingecko,
       );
     final container = screens(bridge);
     expect(container.read(unitProvider), AmountUnit.sats);
     expect(container.read(maskedProvider), isTrue);
     expect(container.read(fiatCurrencyProvider), const FiatCurrency('usd'));
-    expect(container.read(fiatSourceProvider), PriceSource.coingecko);
   });
 
-  test('the pair the price is asked by is shown as the core kept it', () async {
-    // mempool.space, the default, does not quote the rupee.
+  test('a currency shows once the vault stored it', () async {
     final bridge = FakeBridge();
     final container = screens(bridge);
-    expect(container.read(fiatSourceProvider), PriceSource.mempoolSpace);
-
     final setting = container
         .read(fiatCurrencyProvider.notifier)
         .set(const FiatCurrency('inr'));
@@ -51,20 +46,18 @@ void main() {
     expect(container.read(fiatCurrencyProvider), const FiatCurrency('eur'));
     await setting;
     expect(container.read(fiatCurrencyProvider), const FiatCurrency('inr'));
-    // Only the currency was asked for; the core moved the source.
     expect(bridge.preferencesChanges.single.toJson(), {'fiat_currency': 'inr'});
-    expect(container.read(fiatSourceProvider), PriceSource.coingecko);
   });
 
-  test('a pair the vault refuses leaves the screen as it was', () async {
+  test('a currency the vault refuses leaves the screen as it was', () async {
     final bridge = FakeBridge()
       ..onSetPreferences = (_, _) =>
           throw const BridgeException('vault', 'disk full');
     final container = screens(bridge);
     await container
-        .read(fiatSourceProvider.notifier)
-        .set(PriceSource.coingecko);
-    expect(container.read(fiatSourceProvider), PriceSource.mempoolSpace);
+        .read(fiatCurrencyProvider.notifier)
+        .set(const FiatCurrency('inr'));
+    expect(container.read(fiatCurrencyProvider), const FiatCurrency('eur'));
   });
 
   test(
@@ -165,9 +158,9 @@ void main() {
     final container = screens(gate);
 
     container.read(unitProvider.notifier).set(AmountUnit.sats);
-    final source = container
-        .read(fiatSourceProvider.notifier)
-        .set(PriceSource.coingecko);
+    final currency = container
+        .read(fiatCurrencyProvider.notifier)
+        .set(const FiatCurrency('inr'));
     await pumpEventQueue();
     // The second waits for the first to be answered.
     expect(gate.asked.map((change) => change.toJson()), [
@@ -177,11 +170,11 @@ void main() {
     await pumpEventQueue();
     expect(gate.asked.map((change) => change.toJson()), [
       {'unit': 'sats'},
-      {'price_source': 'coingecko'},
+      {'fiat_currency': 'inr'},
     ]);
     gate.release();
-    await source;
-    expect(container.read(fiatSourceProvider), PriceSource.coingecko);
+    await currency;
+    expect(container.read(fiatCurrencyProvider), const FiatCurrency('inr'));
     expect(container.read(unitProvider), AmountUnit.sats);
     expect(gate.preferences.unit, AmountUnit.sats);
   });

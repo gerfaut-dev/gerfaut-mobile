@@ -61,10 +61,7 @@ class _HostState extends State<_Host> {
                     value: _value,
                     groups: const [
                       GerfautSelectGroup(label: 'Every source', items: first),
-                      GerfautSelectGroup(
-                        label: 'CoinGecko only',
-                        items: second,
-                      ),
+                      GerfautSelectGroup(label: 'Other sources', items: second),
                     ],
                     onChanged: onChanged,
                   )
@@ -168,7 +165,7 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('Above'), findsOneWidget);
     expect(find.text('EVERY SOURCE'), findsOneWidget);
-    expect(find.text('COINGECKO ONLY'), findsOneWidget);
+    expect(find.text('OTHER SOURCES'), findsOneWidget);
     expect(find.byType(Divider), findsOneWidget);
     expect(find.text('US dollar'), findsOneWidget);
 

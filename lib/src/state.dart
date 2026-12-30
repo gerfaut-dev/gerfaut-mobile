@@ -242,7 +242,6 @@ const _untilTheVaultAnswers = Preferences(
   masked: false,
   fiat: false,
   fiatCurrency: FiatCurrency('eur'),
-  priceSource: PriceSource.mempoolSpace,
   notifyNewTx: false,
   notifyTimelocks: false,
   explorerAck: false,
@@ -380,24 +379,19 @@ class PreferencesNotifier extends Notifier<Preferences> {
     return shown;
   }
 
-  /// Changes what the price is asked by, the currency or the source, and
-  /// shows the pair once the vault answered with it. The core asks the
-  /// price by what it stored, and stores a currency with a source that
-  /// quotes it: shown before, a currency would sit for a moment beside
-  /// a source the core has already moved, and the price be asked by a
-  /// pair the core never had. A refusal leaves the screen as it was,
-  /// which is what the vault still holds.
-  Future<void> setPair(PreferencesChange change) async {
+  /// Changes the currency amounts show in, and shows it once the vault
+  /// stored it. The core prices in the currency it stored: shown
+  /// before, a currency would ask for a price the core still answers in
+  /// the old one. A refusal leaves the screen as it was, which is what
+  /// the vault still holds.
+  Future<void> setCurrency(FiatCurrency currency) async {
     final Preferences stored;
     try {
-      stored = await write(change);
+      stored = await write(PreferencesChange(fiatCurrency: currency));
     } catch (_) {
       return;
     }
-    state = state.copyWith(
-      fiatCurrency: stored.fiatCurrency,
-      priceSource: stored.priceSource,
-    );
+    state = state.copyWith(fiatCurrency: stored.fiatCurrency);
   }
 }
 
@@ -535,10 +529,9 @@ class FiatCurrencyNotifier extends Notifier<FiatCurrency> {
   FiatCurrency build() =>
       ref.watch(preferencesProvider.select((p) => p.fiatCurrency));
 
-  /// Shown once the vault stored it, with the source it kept beside it.
-  Future<void> set(FiatCurrency currency) => ref
-      .read(preferencesProvider.notifier)
-      .setPair(PreferencesChange(fiatCurrency: currency));
+  /// Shown once the vault stored it.
+  Future<void> set(FiatCurrency currency) =>
+      ref.read(preferencesProvider.notifier).setCurrency(currency);
 }
 
 /// Fiat currency.
@@ -546,23 +539,6 @@ final fiatCurrencyProvider =
     NotifierProvider<FiatCurrencyNotifier, FiatCurrency>(
       FiatCurrencyNotifier.new,
     );
-
-class FiatSourceNotifier extends Notifier<PriceSource> {
-  @override
-  PriceSource build() =>
-      ref.watch(preferencesProvider.select((p) => p.priceSource));
-
-  /// Shown once the vault stored it: always one that quotes the
-  /// currency.
-  Future<void> set(PriceSource source) => ref
-      .read(preferencesProvider.notifier)
-      .setPair(PreferencesChange(priceSource: source));
-}
-
-/// Price source.
-final fiatSourceProvider = NotifierProvider<FiatSourceNotifier, PriceSource>(
-  FiatSourceNotifier.new,
-);
 
 class ExplorerAckNotifier extends Notifier<bool> {
   @override
@@ -579,8 +555,8 @@ final explorerAckProvider = NotifierProvider<ExplorerAckNotifier, bool>(
   ExplorerAckNotifier.new,
 );
 
-/// The currencies and price sources the settings offer, and how often
-/// the price is asked. The core's table: it only changes with the app.
+/// The currencies the settings offer, who gives the price, and how
+/// often it is asked. The core's table: it only changes with the app.
 final priceTableProvider = FutureProvider<PriceTable>((ref) {
   return ref.watch(bridgeProvider).priceTable();
 });
@@ -623,11 +599,11 @@ final relativeClockProvider = NotifierProvider.autoDispose<RelativeClock, int>(
   RelativeClock.new,
 );
 
-/// Current BTC price, in the currency and from the source of the
-/// preferences, asked again at the core's cadence while fiat display is
-/// on and the app is on screen. A source that fails is in the reading,
-/// which keeps the last quote for a while: the core decides how long,
-/// and how often the source is really asked, so asking it every minute
+/// Current BTC price, in the currency of the preferences, asked again
+/// at the core's cadence while fiat display is on and the app is on
+/// screen. A failure is in the reading, which keeps the last quote for
+/// a while: the core decides how long, which source is asked and how
+/// often it really is, so asking it every minute
 /// costs nothing. Only an internal failure is an error state, and
 /// amounts show no fiat then: nothing vouches for the quote in hand.
 class PriceNotifier extends AsyncNotifier<PriceReading?> {
@@ -646,7 +622,7 @@ class PriceNotifier extends AsyncNotifier<PriceReading?> {
     } on BridgeException {
       return;
     }
-    // A build began meanwhile, for a new pair or on the clock: its
+    // A build began meanwhile, for a new currency or on the clock: its
     // reading is the one that holds.
     if (build != _builds) return;
     state = AsyncData(reading);
@@ -657,10 +633,9 @@ class PriceNotifier extends AsyncNotifier<PriceReading?> {
     _timer?.cancel();
     final build = ++_builds;
     final enabled = ref.watch(fiatEnabledProvider);
-    // Asked again when the pair changes, which the screens only take
-    // once the vault stored it: the core prices by what it stored.
+    // Asked again when the currency changes, which the screens only
+    // take once the vault stored it: the core prices by what it stored.
     ref.watch(fiatCurrencyProvider);
-    ref.watch(fiatSourceProvider);
     final inFront = ref.watch(appInFrontProvider);
     if (!enabled) return null;
     // Out of sight nothing is asked, and no clock runs: the reading in

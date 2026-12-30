@@ -40,7 +40,7 @@ Widget settingsApp(FakeBridge bridge, {SettingsSection? section}) {
       bridgeProvider.overrideWithValue(bridge),
       disguiseServiceProvider.overrideWithValue(FakeDisguise()),
     ],
-    child: creditedApp(
+    child: MaterialApp(
       theme: themeFrom(GerfautTokens.light, Brightness.light),
       home: SettingsScreen(section: section),
     ),
@@ -50,13 +50,17 @@ Widget settingsApp(FakeBridge bridge, {SettingsSection? section}) {
 /// A lasting trouble of [kind], unless said otherwise.
 PriceTrouble _trouble(
   TroubleKind kind, {
+  Lacking lacks = Lacking.price,
   bool lasting = true,
   int nextTry = 1750000900,
+  bool retry = true,
 }) => PriceTrouble(
   kind: kind,
+  lacks: lacks,
   since: 1750000060,
   nextTry: nextTry,
   lasting: lasting,
+  retry: retry,
 );
 
 /// The General section with fiat on, its price read from [bridge].
@@ -171,7 +175,7 @@ void main() {
     // nothing at all while Tor cannot be had: not a source that failed
     // to answer, and no other source to switch to would help.
     final bridge = FakeBridge()
-      ..onReadPrice = (_, _) => PriceMissing(_trouble(TroubleKind.tor));
+      ..onReadPrice = (_) => PriceMissing(_trouble(TroubleKind.tor));
     await _showRate(tester, bridge);
 
     expect(
@@ -197,7 +201,7 @@ void main() {
       // The report this answers: the price went missing on a single
       // failed request, and an amber line came up at once.
       var now = reading('fresh');
-      final bridge = FakeBridge()..onReadPrice = (_, _) => now;
+      final bridge = FakeBridge()..onReadPrice = (_) => now;
       final container = await _showRate(tester, bridge);
       expect(
         find.textContaining('1 BTC = €92\u00A0034 · updated'),
@@ -226,8 +230,8 @@ void main() {
       expect(note.tone, NoticeTone.info);
       expect(
         note.message,
-        'mempool.space is not answering. Amounts use the last price until '
-        'it answers. You can also switch to CoinGecko.',
+        'The price sources are not answering. Amounts use the last price '
+        'until one answers.',
       );
       expect(find.text('Try again'), findsOneWidget);
     });
@@ -236,7 +240,7 @@ void main() {
       tester,
     ) async {
       final bridge = FakeBridge()
-        ..onReadPrice = (_, _) =>
+        ..onReadPrice = (_) =>
             PriceMissing(_trouble(TroubleKind.unreachable, lasting: false));
       await _showRate(tester, bridge);
       expect(find.text('Fetching the current price…'), findsOneWidget);
@@ -245,36 +249,26 @@ void main() {
 
     testWidgets('with no quote, a lasting failure says amounts go without '
         'fiat', (tester) async {
-      final bridge = FakeBridge()..onReadPrice = (_, _) => reading('missing');
+      final bridge = FakeBridge()..onReadPrice = (_) => reading('missing');
       await _showRate(tester, bridge);
       expect(find.textContaining('1 BTC'), findsNothing);
       expect(
         find.text(
-          'mempool.space is not answering. Amounts show without fiat until '
-          'it answers. You can also switch to CoinGecko.',
+          'The price sources are not answering. Amounts show without fiat '
+          'until one answers.',
         ),
         findsOneWidget,
       );
     });
 
-    testWidgets('a refusal says so, and a currency one source quotes '
-        'offers no other', (tester) async {
+    testWidgets('a refusal says so', (tester) async {
       final bridge = FakeBridge()
-        ..onReadPrice = (_, _) => PriceMissing(_trouble(TroubleKind.refused));
-      final container = await _showRate(tester, bridge);
-      // The pair the vault stored, as hydration puts it on the screens.
-      holdPreferences(
-        container,
-        const PreferencesChange(
-          fiatCurrency: FiatCurrency('inr'),
-          priceSource: PriceSource.coingecko,
-        ),
-      );
-      await tester.pumpAndSettle();
+        ..onReadPrice = (_) => PriceMissing(_trouble(TroubleKind.refused));
+      await _showRate(tester, bridge);
       expect(
         find.text(
-          'CoinGecko refused the request. Amounts show without fiat until it '
-          'answers.',
+          'The price sources refused the request. Amounts show without fiat '
+          'until one answers.',
         ),
         findsOneWidget,
       );
@@ -284,26 +278,58 @@ void main() {
         'to try', (tester) async {
       final soon = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 5 * 60;
       final bridge = FakeBridge()
-        ..onReadPrice = (_, _) =>
-            PriceKept(quote, _trouble(TroubleKind.rateLimited, nextTry: soon));
+        ..onReadPrice = (_) => PriceKept(
+          quote,
+          _trouble(TroubleKind.rateLimited, nextTry: soon, retry: false),
+        );
       await _showRate(tester, bridge);
       expect(
         find.text(
-          'mempool.space is limiting requests from this connection. Amounts '
-          'use the last price until it answers. Gerfaut asks again in 5 min.',
+          'The price sources are limiting requests from this connection. '
+          'Amounts use the last price until one answers. Gerfaut asks again '
+          'in 5 min.',
         ),
         findsOneWidget,
       );
       expect(find.text('Try again'), findsNothing);
     });
 
-    testWidgets('a rate limit about to end says a minute', (tester) async {
+    testWidgets('a wait about to end says a minute', (tester) async {
+      // A server error may name its wait too.
       final bridge = FakeBridge()
-        ..onReadPrice = (_, _) =>
-            PriceMissing(_trouble(TroubleKind.rateLimited, nextTry: 0));
+        ..onReadPrice = (_) => PriceMissing(
+          _trouble(TroubleKind.unreachable, nextTry: 0, retry: false),
+        );
       await _showRate(tester, bridge);
       expect(
         find.textContaining('Gerfaut asks again in a minute.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('while one source can be asked, there is a try', (
+      tester,
+    ) async {
+      final bridge = FakeBridge()
+        ..onReadPrice = (_) => PriceMissing(_trouble(TroubleKind.rateLimited));
+      await _showRate(tester, bridge);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.textContaining('Gerfaut asks again'), findsNothing);
+    });
+
+    testWidgets('a missing exchange rate is not blamed on the price sources', (
+      tester,
+    ) async {
+      final bridge = FakeBridge()
+        ..onReadPrice = (_) => PriceMissing(
+          _trouble(TroubleKind.unreachable, lacks: Lacking.exchangeRate),
+        );
+      await _showRate(tester, bridge);
+      expect(
+        find.text(
+          'The exchange rate source is not answering. Amounts show without '
+          'fiat until it answers.',
+        ),
         findsOneWidget,
       );
     });
@@ -312,7 +338,7 @@ void main() {
         'brings', (tester) async {
       final answer = Completer<PriceReading>();
       final bridge = FakeBridge()
-        ..onReadPrice = ((_, _) => reading('missing'))
+        ..onReadPrice = ((_) => reading('missing'))
         ..onRetryPrice = (() => answer.future);
       await _showRate(tester, bridge);
 
@@ -340,21 +366,21 @@ void main() {
 
     testWidgets('a try that fails leaves the note as it was', (tester) async {
       final bridge = FakeBridge()
-        ..onReadPrice = ((_, _) => reading('missing'))
+        ..onReadPrice = ((_) => reading('missing'))
         ..onRetryPrice = (() async => throw coreFailure('internal', 'boom'));
       await _showRate(tester, bridge);
 
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(bridge.retryPriceCalls, 1);
-      expect(find.textContaining('is not answering'), findsOneWidget);
+      expect(find.textContaining('are not answering'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
     });
 
     testWidgets('a try leaves the minute clock running', (tester) async {
       var asked = 0;
       final bridge = FakeBridge()
-        ..onReadPrice = (_, _) {
+        ..onReadPrice = (_) {
           asked++;
           return reading('missing');
         }
@@ -419,17 +445,12 @@ void main() {
     );
     expect(find.textContaining('IP address'), findsNothing);
 
-    // The price source hint only shows once fiat is on.
-    expect(
-      find.text('Serves the fiat value and the overview price.'),
-      findsNothing,
-    );
+    // Who gives the price is said before the fiat value is on: that is
+    // what asks them, and the price widget does without it.
+    expect(findPriceSource(), findsOneWidget);
     await tester.tap(find.byType(GerfautSwitch).first);
     await tester.pumpAndSettle();
-    expect(
-      find.text('Serves the fiat value and the overview price.'),
-      findsOneWidget,
-    );
+    expect(findPriceSource(), findsOneWidget);
     expect(find.textContaining('One request per minute'), findsNothing);
   });
 
@@ -1076,15 +1097,7 @@ void main() {
       );
     }
 
-    InkWell sourcePill(WidgetTester tester, String label) {
-      return tester.widget<InkWell>(
-        find.ancestor(of: find.text(label), matching: find.byType(InkWell)),
-      );
-    }
-
-    testWidgets('every currency is offered, grouped by what quotes it', (
-      tester,
-    ) async {
+    testWidgets('every currency is offered, in one list', (tester) async {
       useTallSurface(tester);
       await tester.pumpWidget(
         settingsApp(FakeBridge(), section: SettingsSection.general),
@@ -1092,44 +1105,17 @@ void main() {
       await tester.pumpAndSettle();
       await enableFiat(tester);
 
-      final groups = currencyField(tester).groups;
-      // Every currency the core lists, in its order, in two named groups.
-      expect(groups, hasLength(2));
-      expect([
-        for (final group in groups) ...group.items.map((i) => i.value),
-      ], kPriceTable.currencies.map((entry) => entry.currency));
-      // The ones every source quotes come first, then the ones
-      // CoinGecko alone serves, each with its name beside the code.
-      expect(groups.first.label, 'Every source');
-      expect(groups.first.items, hasLength(4));
-      expect(groups.first.items.first.subtitle, 'Euro');
-      expect(groups.last.label, 'CoinGecko only');
-      expect(groups.last.items, hasLength(3));
-    });
-
-    testWidgets('the currency list reads group by group', (tester) async {
-      useTallSurface(tester);
-      await tester.pumpWidget(
-        settingsApp(FakeBridge(), section: SettingsSection.general),
+      // Every currency the core lists, in its order, each with its name
+      // beside the code: none is set apart by who quotes it.
+      final group = currencyField(tester).groups.single;
+      expect(group.label, isNull);
+      expect(
+        [for (final item in group.items) (item.value, item.subtitle)],
+        [
+          for (final entry in kPriceTable.currencies)
+            (entry.currency, entry.name),
+        ],
       );
-      await tester.pumpAndSettle();
-      await enableFiat(tester);
-
-      await tester.tap(find.byType(GerfautSelect<FiatCurrency>));
-      await tester.pumpAndSettle();
-
-      expect(find.text('EVERY SOURCE'), findsOneWidget);
-      expect(find.text('Euro'), findsWidgets);
-      expect(find.text('US dollar'), findsOneWidget);
-
-      // The second group sits below the fold of a phone-sized menu.
-      await tester.scrollUntilVisible(
-        find.text('COINGECKO ONLY'),
-        120,
-        scrollable: find.byType(Scrollable).last,
-      );
-      expect(find.text('COINGECKO ONLY'), findsOneWidget);
-      expect(find.text('Indian rupee'), findsOneWidget);
     });
 
     testWidgets('picking a currency saves it', (tester) async {
@@ -1150,7 +1136,7 @@ void main() {
       expect(bridge.preferences.fiatCurrency, FiatCurrency('usd'));
     });
 
-    testWidgets('a CoinGecko-only currency moves the source over', (
+    testWidgets('who gives the price is said, with nothing to choose', (
       tester,
     ) async {
       useTallSurface(tester);
@@ -1161,97 +1147,22 @@ void main() {
       await tester.pumpAndSettle();
       await enableFiat(tester);
 
-      // mempool.space by default, first, as the core lists it.
-      expect(bridge.preferences.priceSource, PriceSource.mempoolSpace);
-      expect(
-        tester.getTopLeft(find.text('mempool.space')).dx,
-        lessThan(tester.getTopLeft(find.text('CoinGecko')).dx),
-      );
-      expect(sourcePill(tester, 'mempool.space').onTap, isNotNull);
+      const asked =
+          'mempool.space, then mempool.emzy.de if it does not answer.';
+      expect(find.text('PRICE SOURCE'), findsOneWidget);
+      expect(find.text(asked), findsOneWidget);
 
-      currencyField(tester).onChanged!(FiatCurrency('ngn'));
+      // Neither quotes the naira: who gives its exchange rate is named.
+      currencyField(tester).onChanged!(const FiatCurrency('ngn'));
       await tester.pumpAndSettle();
-
-      // Only the currency is asked for: the core moves the source, and
-      // the screen shows the one it kept.
-      expect(bridge.preferencesChanges.last.toJson(), {'fiat_currency': 'ngn'});
-      expect(bridge.preferences.fiatCurrency, FiatCurrency('ngn'));
-      expect(bridge.preferences.priceSource, PriceSource.coingecko);
+      expect(bridge.preferences.fiatCurrency, const FiatCurrency('ngn'));
       expect(
-        find.text('CoinGecko is the only source that quotes NGN.'),
+        find.text(
+          '$asked NGN is converted from US dollars at the daily rate from '
+          'Frankfurter.',
+        ),
         findsOneWidget,
       );
-      // The source that cannot quote it is out of reach, not silently
-      // wrong.
-      expect(sourcePill(tester, 'mempool.space').onTap, isNull);
-      expect(sourcePill(tester, 'CoinGecko').onTap, isNotNull);
-      expect(
-        tester.widget<Text>(find.text('mempool.space')).style!.color,
-        GerfautTokens.light.textMuted,
-      );
-
-      // Back to a currency everyone quotes: the sources return, and
-      // the one the core kept stays.
-      currencyField(tester).onChanged!(FiatCurrency('chf'));
-      await tester.pumpAndSettle();
-      expect(sourcePill(tester, 'mempool.space').onTap, isNotNull);
-      expect(bridge.preferences.priceSource, PriceSource.coingecko);
-      expect(find.textContaining('the only source that quotes'), findsNothing);
-    });
-
-    testWidgets('CoinGecko is credited while it serves the price', (
-      tester,
-    ) async {
-      useTallSurface(tester);
-      await tester.pumpWidget(
-        settingsApp(FakeBridge(), section: SettingsSection.general),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Powered by CoinGecko'), findsNothing);
-
-      await enableFiat(tester);
-      // mempool.space, the default, asks for no credit.
-      expect(find.text('Powered by CoinGecko'), findsNothing);
-
-      await tester.tap(find.text('CoinGecko'));
-      await tester.pumpAndSettle();
-      expect(find.text('Powered by CoinGecko'), findsOneWidget);
-      // The API terms ask for a legible line, not a hidden one: 12 px,
-      // under the page, after the rate it comes with.
-      expect(
-        tester.widget<Text>(find.text('Powered by CoinGecko')).style!.fontSize!,
-        greaterThanOrEqualTo(12),
-      );
-      expect(
-        tester.getTopLeft(find.text('Powered by CoinGecko')).dy,
-        greaterThan(tester.getTopLeft(find.textContaining('1 BTC =')).dy),
-      );
-
-      // Back to mempool.space: the credit goes.
-      await tester.tap(find.text('mempool.space'));
-      await tester.pumpAndSettle();
-      expect(find.text('Powered by CoinGecko'), findsNothing);
-    });
-
-    testWidgets('a disabled source announces itself as such', (tester) async {
-      useTallSurface(tester);
-      final handle = tester.ensureSemantics();
-      await tester.pumpWidget(
-        settingsApp(FakeBridge(), section: SettingsSection.general),
-      );
-      await tester.pumpAndSettle();
-      await enableFiat(tester);
-
-      currencyField(tester).onChanged!(FiatCurrency('inr'));
-      await tester.pumpAndSettle();
-
-      final mempool = tester.getSemantics(find.text('mempool.space'));
-      expect(mempool.label, 'mempool.space');
-      expect(mempool.flagsCollection.isEnabled, Tristate.isFalse);
-      final coingecko = tester.getSemantics(find.text('CoinGecko'));
-      expect(coingecko.flagsCollection.isEnabled, Tristate.isTrue);
-      expect(coingecko.flagsCollection.isSelected, Tristate.isTrue);
-      handle.dispose();
     });
   });
 

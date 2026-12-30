@@ -27,7 +27,6 @@ import 'theme/page_transition.dart';
 import 'theme/tokens.dart';
 import 'widgets/buttons.dart';
 import 'widgets/notice.dart';
-import 'widgets/price_credit.dart';
 import 'src/prefs.dart';
 import 'src/share.dart';
 import 'widgets/readable_width.dart';
@@ -59,10 +58,6 @@ class _GerfautAppState extends ConsumerState<GerfautApp> {
   /// bootstrap itself pushes: the restore page after a vault was set
   /// aside.
   final _navigator = GlobalKey<NavigatorState>();
-
-  /// Tells the credit slot which routes are in view: only their
-  /// figures are credited.
-  late final _credits = CreditObserver(ref.read(creditBoardProvider));
 
   /// A quiet retry is already running behind the calculator.
   bool _retryingBehind = false;
@@ -135,12 +130,9 @@ class _GerfautAppState extends ConsumerState<GerfautApp> {
     return MaterialApp(
       title: 'Gerfaut',
       navigatorKey: _navigator,
-      navigatorObservers: [_credits],
-      // One slot for the credit a price source asks for, under every
-      // screen: see widgets/price_credit.dart. The toasts of every
-      // screen show over the navigator, never over the lock.
-      builder: (context, child) =>
-          CreditFrame(child: _ToastsOffTheLock(child: child!)),
+      // The toasts of every screen show over the navigator, never over
+      // the lock.
+      builder: (context, child) => _ToastsOffTheLock(child: child!),
       theme: themeFrom(GerfautTokens.light, Brightness.light),
       darkTheme: themeFrom(GerfautTokens.dark, Brightness.dark),
       themeMode: themeMode,

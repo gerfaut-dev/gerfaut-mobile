@@ -6,7 +6,6 @@ import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
-import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'core_fixtures.dart';
 import 'fakes.dart';
@@ -98,7 +97,7 @@ void main() {
         backends: const {},
         appPrefs: const {},
       ),
-    )..onReadPrice = (_, _) => now;
+    )..onReadPrice = (_) => now;
     await tester.pumpWidget(app(bridge));
     await tester.pumpAndSettle();
     final container = ProviderScope.containerOf(
@@ -120,9 +119,11 @@ void main() {
         kept.quote,
         const PriceTrouble(
           kind: TroubleKind.unreachable,
+          lacks: Lacking.price,
           since: 1750000060,
           nextTry: 1750000900,
           lasting: true,
+          retry: true,
         ),
       ),
     );
@@ -138,12 +139,12 @@ void main() {
   ) async {
     var asked = 0;
     final bridge = FakeBridge()
-      ..onFetchPrice = (source, currency) {
+      ..onFetchPrice = (currency) {
         asked++;
         return PriceQuote(
           rate: 50000,
           currency: currency,
-          source: source,
+          source: PriceSource.mempoolSpace,
           at: 1755000000,
         );
       };
@@ -176,14 +177,14 @@ void main() {
   testWidgets('a failure out of sight stays a failure', (tester) async {
     var answering = true;
     final bridge = FakeBridge()
-      ..onFetchPrice = (source, currency) {
+      ..onFetchPrice = (currency) {
         if (!answering) {
           throw const BridgeException('backend', 'the source is down');
         }
         return PriceQuote(
           rate: 50000,
           currency: currency,
-          source: source,
+          source: PriceSource.mempoolSpace,
           at: 1755000000,
         );
       };
@@ -221,14 +222,14 @@ void main() {
               appPrefs: const {'onboarding.seen': '1'},
             ),
           )
-          ..onFetchPrice = (source, currency) {
+          ..onFetchPrice = (currency) {
             if (!answering) {
               throw const BridgeException('sync', 'price: http 503');
             }
             return PriceQuote(
               rate: 50000,
               currency: currency,
-              source: source,
+              source: PriceSource.mempoolSpace,
               at: 1755000000,
             );
           };
@@ -255,10 +256,10 @@ void main() {
               appPrefs: const {'onboarding.seen': '1'},
             ),
           )
-          ..onFetchPrice = (source, currency) => PriceQuote(
+          ..onFetchPrice = (currency) => PriceQuote(
             rate: 50000,
             currency: currency,
-            source: source,
+            source: PriceSource.mempoolSpace,
             at: 1755000000,
           );
     await tester.pumpWidget(app(bridge));
@@ -377,75 +378,16 @@ void main() {
       expect(find.text('-€1.00'), findsOneWidget);
     });
 
-    // CoinGecko's terms ask for its credit close to its data, as a link
-    // to its site: one slot under every screen shows it once while the
-    // screen on top shows a figure it priced. mempool.space asks for
-    // none, and a test coin's zero was priced by nobody.
-    testWidgets('CoinGecko is credited once a screen, as a link', (
-      tester,
-    ) async {
-      final launcher = FakeUrlLauncher();
-      UrlLauncherPlatform.instance = launcher;
-      final bridge = testCoins(Network.mainnet);
-      bridge.preferences = bridge.preferences.copyWith(
-        priceSource: PriceSource.coingecko,
-      );
-      await tester.pumpWidget(app(bridge));
-      await tester.pumpAndSettle();
-
-      // Under the wallet cards, at 12 px.
-      expect(find.text('Powered by CoinGecko'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Powered by CoinGecko')).dy,
-        greaterThan(tester.getBottomLeft(find.text('€61.73')).dy),
-      );
-      expect(
-        tester.widget<Text>(find.text('Powered by CoinGecko')).style!.fontSize,
-        greaterThanOrEqualTo(12),
-      );
-
-      // The wallet, over the list: once, for its own figures.
-      await tester.tap(find.text('Cold storage'));
-      await tester.pumpAndSettle();
-      expect(find.text('Powered by CoinGecko'), findsOneWidget);
-
-      // A tap opens CoinGecko's site in the browser.
-      await tester.tap(find.text('Powered by CoinGecko'));
-      await tester.pumpAndSettle();
-      expect(launcher.launched, ['https://www.coingecko.com']);
-    });
-
-    testWidgets('hidden amounts are no figure to credit', (tester) async {
-      final bridge = testCoins(Network.mainnet);
-      bridge.preferences = bridge.preferences.copyWith(
-        priceSource: PriceSource.coingecko,
-        masked: true,
-      );
-      await tester.pumpWidget(app(bridge));
-      await tester.pumpAndSettle();
-      expect(findMasked(), findsWidgets);
-      expect(find.text('Powered by CoinGecko'), findsNothing);
-    });
-
-    testWidgets('mempool.space and a test coin are credited nowhere', (
-      tester,
-    ) async {
+    testWidgets('no screen names who gives the price', (tester) async {
       await tester.pumpWidget(app(testCoins(Network.mainnet)));
       await tester.pumpAndSettle();
       expect(find.text('€61.73'), findsOneWidget);
-      expect(find.text('Powered by CoinGecko'), findsNothing);
+      expect(findPriceSource(), findsNothing);
+
       await tester.tap(find.text('Cold storage'));
       await tester.pumpAndSettle();
-      expect(find.text('Powered by CoinGecko'), findsNothing);
-
-      final signet = testCoins(Network.signet);
-      signet.preferences = signet.preferences.copyWith(
-        priceSource: PriceSource.coingecko,
-      );
-      await tester.pumpWidget(app(signet));
-      await tester.pumpAndSettle();
-      expect(find.text('€0.00'), findsWidgets);
-      expect(find.text('Powered by CoinGecko'), findsNothing);
+      expect(find.textContaining('€'), findsWidgets);
+      expect(findPriceSource(), findsNothing);
     });
 
     testWidgets('hidden amounts stay hidden off mainnet', (tester) async {

@@ -6,7 +6,6 @@ import '../../src/format.dart';
 import '../../src/models.dart';
 import '../../src/state.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/price_credit.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/choice_group.dart';
 import '../../widgets/facts.dart';
@@ -24,10 +23,8 @@ class GeneralSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final currency = ref.watch(fiatCurrencyProvider);
-    // What is on offer, in the core's order: the currencies with the
-    // sources that quote each, and the sources by name.
+    // What is on offer, in the core's order.
     final table = ref.watch(priceTableProvider).value;
-    final chosen = table?.entryOf(currency);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -59,50 +56,27 @@ class GeneralSection extends ConsumerWidget {
               onChanged: (value) =>
                   ref.read(fiatEnabledProvider.notifier).set(value),
             ),
-            if (ref.watch(fiatEnabledProvider)) ...[
-              const SizedBox(height: GerfautSpacing.md),
-              FieldLabel('Currency', tokens: tokens),
-              const SizedBox(height: GerfautSpacing.sm),
-              _CurrencyField(
-                table: table,
-                selected: currency,
-                // The core keeps the source able to quote it: only
-                // CoinGecko serves the currencies past the common seven.
-                onChanged: (currency) =>
-                    ref.read(fiatCurrencyProvider.notifier).set(currency),
-              ),
+            // Both there while the fiat value is off: the price widget
+            // follows the currency, and asks the same sources.
+            const SizedBox(height: GerfautSpacing.md),
+            FieldLabel('Currency', tokens: tokens),
+            const SizedBox(height: GerfautSpacing.sm),
+            _CurrencyField(
+              table: table,
+              selected: currency,
+              onChanged: (currency) =>
+                  ref.read(fiatCurrencyProvider.notifier).set(currency),
+            ),
+            if (table != null) ...[
               const SizedBox(height: GerfautSpacing.md),
               FieldLabel('Price source', tokens: tokens),
               const SizedBox(height: GerfautSpacing.xs),
               Text(
-                'Serves the fiat value and the overview price.',
+                _sourceText(table, table.entryOf(currency)),
                 style: tokens.bodySmall.copyWith(color: tokens.textMuted),
               ),
-              const SizedBox(height: GerfautSpacing.sm),
-              ChoiceGroup<PriceSource>(
-                label: 'Price source',
-                value: ref.watch(fiatSourceProvider),
-                options: [
-                  for (final entry in table?.sources ?? const <SourceEntry>[])
-                    ChoiceOption(
-                      value: entry.source,
-                      label: entry.label,
-                      // A source that does not quote the currency is
-                      // shown as unavailable, never silently broken.
-                      enabled: chosen?.sources.contains(entry.source) ?? false,
-                    ),
-                ],
-                onChanged: (source) =>
-                    ref.read(fiatSourceProvider.notifier).set(source),
-              ),
-              if (chosen?.reach == CurrencyReach.coingeckoOnly) ...[
-                const SizedBox(height: GerfautSpacing.sm),
-                Text(
-                  'CoinGecko is the only source that quotes '
-                  '${currency.code}.',
-                  style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-                ),
-              ],
+            ],
+            if (ref.watch(fiatEnabledProvider)) ...[
               const SizedBox(height: GerfautSpacing.sm),
               _RatePreview(tokens: tokens),
             ],
@@ -142,9 +116,18 @@ const Map<ThemePref, IconData> _themeIcons = {
   ThemePref.system: LucideIcons.monitor,
 };
 
-/// The display currency, every one the core lists: the ones every
-/// source quotes first, then the ones CoinGecko alone serves, each group
-/// announced.
+/// Who gives the price, in the order they are asked, and for a currency
+/// they do not quote who gives its exchange rate: whoever is named here
+/// is who a request goes to.
+String _sourceText(PriceTable table, CurrencyEntry? chosen) {
+  final sources = table.sources.map((entry) => entry.label).join(', then ');
+  final asked = '$sources if it does not answer.';
+  if (chosen == null || !chosen.converted) return asked;
+  return '$asked ${chosen.currency.code} is converted from US dollars at '
+      'the daily rate from ${table.ratesLabel}.';
+}
+
+/// The display currency, every one the core lists.
 class _CurrencyField extends StatelessWidget {
   const _CurrencyField({
     required this.table,
@@ -159,26 +142,16 @@ class _CurrencyField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GerfautSelect<FiatCurrency>(
+    return GerfautSelect<FiatCurrency>.items(
       label: 'Display currency',
       value: selected,
-      groups: [
-        for (final reach in CurrencyReach.values)
-          GerfautSelectGroup(
-            label: reach == CurrencyReach.every
-                ? 'Every source'
-                : 'CoinGecko only',
-            items: [
-              for (final entry in table?.currencies ?? const <CurrencyEntry>[])
-                if (entry.reach == reach)
-                  // The ISO code, then its name so thirty codes stay
-                  // readable.
-                  GerfautSelectItem(
-                    value: entry.currency,
-                    title: entry.currency.code,
-                    subtitle: entry.name,
-                  ),
-            ],
+      items: [
+        for (final entry in table?.currencies ?? const <CurrencyEntry>[])
+          // The ISO code, then its name so thirty codes stay readable.
+          GerfautSelectItem(
+            value: entry.currency,
+            title: entry.currency.code,
+            subtitle: entry.name,
           ),
       ],
       onChanged: onChanged,
@@ -186,9 +159,9 @@ class _CurrencyField extends StatelessWidget {
   }
 }
 
-/// The price under the source picker: the rate and its age, and, once
-/// the source keeps failing, a note that says why and what happens to
-/// the amounts meanwhile.
+/// The price under its sources: the rate and its age, and, once they
+/// keep failing, a note that says why and what happens to the amounts
+/// meanwhile.
 class _RatePreview extends ConsumerStatefulWidget {
   const _RatePreview({required this.tokens});
 
@@ -220,21 +193,17 @@ class _RatePreviewState extends ConsumerState<_RatePreview> {
     // A failure of the bridge itself vouches for no reading: said as
     // the wait for one, which the next minute asks again.
     final reading = price.hasError ? null : price.value;
-    // In the currency chosen, like the amounts: while a new pair is
-    // asked, the reading in hand is still the old one's.
+    // In the currency chosen, like the amounts: while a new one is
+    // asked for, the reading in hand is still the old one's.
     final chosen = ref.watch(fiatCurrencyProvider);
     final quote = reading?.quote?.currency == chosen ? reading?.quote : null;
     final trouble = reading?.trouble;
     final Widget? rate = quote == null
-        // The rate on screen is the source's: the screen credits it.
         ? null
-        : CreditMark(
-            source: quote.source,
-            child: Text(
-              '1 BTC = ${formatFiatPrice(quote.rate, quote.currency)} · '
-              'updated ${relativeTime(quote.at)}',
-              style: tokens.figureOf(color: tokens.textMuted),
-            ),
+        : Text(
+            '1 BTC = ${formatFiatPrice(quote.rate, quote.currency)} · '
+            'updated ${relativeTime(quote.at)}',
+            style: tokens.figureOf(color: tokens.textMuted),
           );
     // A single failure is not said: the next ask usually mends it.
     if (trouble == null || !trouble.lasting) {
@@ -246,16 +215,9 @@ class _RatePreviewState extends ConsumerState<_RatePreview> {
     }
     final note = GerfautNotice(
       tone: NoticeTone.info,
-      message: _troubleText(
-        trouble,
-        kept: quote != null,
-        table: ref.watch(priceTableProvider).value,
-        source: ref.watch(fiatSourceProvider),
-        currency: ref.watch(fiatCurrencyProvider),
-      ),
-      // A rate limit is the source's own wait: asking sooner only
-      // prolongs it, so there is nothing to try.
-      action: trouble.kind == TroubleKind.rateLimited
+      message: _troubleText(trouble, kept: quote != null),
+      // When they asked for the wait, a button would send nothing.
+      action: !trouble.retry
           ? null
           : SecondaryButton(
               label: _trying ? 'Trying…' : 'Try again',
@@ -280,52 +242,45 @@ class _RatePreviewState extends ConsumerState<_RatePreview> {
 }
 
 /// What the note says of a lasting [trouble]: what is wrong, what the
-/// amounts do meanwhile, and what comes next.
-String _troubleText(
-  PriceTrouble trouble, {
-  required bool kept,
-  required PriceTable? table,
-  required PriceSource source,
-  required FiatCurrency currency,
-}) {
-  String labelOf(PriceSource of) {
-    for (final entry in table?.sources ?? const <SourceEntry>[]) {
-      if (entry.source == of) return entry.label;
-    }
-    return 'The price source';
-  }
-
-  final name = labelOf(source);
-  final what = switch (trouble.kind) {
-    TroubleKind.rateLimited =>
-      '$name is limiting requests from this '
-          'connection.',
-    TroubleKind.unreachable => '$name is not answering.',
-    TroubleKind.refused => '$name refused the request.',
-    TroubleKind.tor => 'Tor is not available, so no price was asked.',
+/// amounts do meanwhile, and what comes next. Without an exchange rate
+/// the price sources may well answer: they are not the ones blamed.
+String _troubleText(PriceTrouble trouble, {required bool kept}) {
+  final (what, until) = switch ((trouble.kind, trouble.lacks)) {
+    (TroubleKind.tor, _) => (
+      'Tor is not available, so no price was asked.',
+      'until Tor is back.',
+    ),
+    (TroubleKind.rateLimited, Lacking.price) => (
+      'The price sources are limiting requests from this connection.',
+      'until one answers.',
+    ),
+    (TroubleKind.unreachable, Lacking.price) => (
+      'The price sources are not answering.',
+      'until one answers.',
+    ),
+    (TroubleKind.refused, Lacking.price) => (
+      'The price sources refused the request.',
+      'until one answers.',
+    ),
+    (TroubleKind.rateLimited, Lacking.exchangeRate) => (
+      'The exchange rate source is limiting requests from this connection.',
+      'until it answers.',
+    ),
+    (TroubleKind.unreachable, Lacking.exchangeRate) => (
+      'The exchange rate source is not answering.',
+      'until it answers.',
+    ),
+    (TroubleKind.refused, Lacking.exchangeRate) => (
+      'The exchange rate source refused the request.',
+      'until it answers.',
+    ),
   };
-  final until = trouble.kind == TroubleKind.tor
-      ? 'until Tor is back.'
-      : 'until it answers.';
   final meanwhile = kept
       ? 'Amounts use the last price $until'
       : 'Amounts show without fiat $until';
-  final String? next;
-  if (trouble.kind == TroubleKind.rateLimited) {
-    final nowSecs = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final wait = trouble.nextTry - nowSecs;
-    next = wait < 60
-        ? 'Gerfaut asks again in a minute.'
-        : 'Gerfaut asks again in ${(wait + 59) ~/ 60} min.';
-  } else if (trouble.kind != TroubleKind.tor) {
-    final other = table
-        ?.entryOf(currency)
-        ?.sources
-        .where((s) => s != source)
-        .firstOrNull;
-    next = other == null ? null : 'You can also switch to ${labelOf(other)}.';
-  } else {
-    next = null;
-  }
-  return [what, meanwhile, ?next].join(' ');
+  if (trouble.retry) return '$what $meanwhile';
+  final nowSecs = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  final wait = trouble.nextTry - nowSecs;
+  final next = wait < 60 ? 'in a minute' : 'in ${(wait + 59) ~/ 60} min';
+  return '$what $meanwhile Gerfaut asks again $next.';
 }
