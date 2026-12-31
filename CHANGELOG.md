@@ -25,16 +25,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The price no longer comes from CoinGecko, and "Powered by CoinGecko" is gone from every screen and from the price widget. It comes from mempool.space, then from mempool.emzy.de if mempool.space does not answer, each at its `.onion` address through Tor. For the 23 currencies they do not quote, such as the Indian rupee, Gerfaut converts the price in US dollars at the daily rate from Frankfurter. There is no source to choose anymore in Settings › General, where one line names them. Your currency and your other settings stay as they were.
-- The home screen shows the total of your wallets as its largest figure, above a single list with a row for each wallet. From two wallets on, a ruler under the total shows the share of each, over its name when there is room for it. It is blank while balances are hidden, and also when two wallets hold the same coin. A timelock alert or a failed sync is written under the wallet it concerns.
+- The home screen shows the total of your wallets as its largest figure, above a single list with a row for each wallet. From two wallets on, a bar under the total is cut into the share of each, with its icon, its percentage, and its name when there is room for it. Touch a part, or slide along the bar, and the name, the share and the balance of that wallet take the place of the total, while its row lights up in the list. Shares too small for a finger are gathered at the end of the bar, where each touch goes to the next one. Another touch brings the total back. The bar is blank while balances are hidden, and also when two wallets hold the same coin. A timelock alert or a failed sync is written under the wallet it concerns.
 - Transactions are grouped by month. The name of the month comes with a scale of its days, with a mark above the line for a day that received and below it for a day that spent.
 - The Receive screen writes the address in groups of four characters, so you can compare it with your signing device one group at a time. The enlarged QR code and its address stand on a white sheet. The address used to be written over the page, where it could not be read.
 - Amounts grow with the text size of your phone, and so do the tabs of a wallet and the icons beside words. An amount used to shrink until it fit on one line.
-- On the Policy screen, a ruler shows how much of the wait before a path opens is over, and an estimated date reads "Around Aug 15, 2027", without a time. On the Export screen, a ruler shows which part of the wallet's history the dates you pick cover.
+- On the Policy screen, a coloured bar shows how much of the wait before a path opens is over, with "Soon" once the end is under the limit of the timelock alerts, 30 days unless you change it, then "Very soon" for the last stretch, 7 days or your longest reminder up to a week. The bar goes from blue to amber, then orange, and turns green once every coin is unlocked. Near the end, if the wait can still be restarted, it says how: sweep your coins to an address of this wallet. An estimated date reads "Unlocks around Aug 15, 2027", without a time. A path that waits for a fixed date or block has the words and the date, without a bar. On the Export screen, a ruler shows which part of the wallet's history the dates you pick cover.
 - In "Add a wallet" and on the Broadcast screen, the text field, "Import a file" and "Scan a QR code" share one frame.
 - Before you add a first wallet, the home screen lists what Gerfaut can watch: a descriptor, an extended public key or an address. A network without a wallet, while you have some on another one, now says so in its own words.
 - In Settings › Wallets, Rename, Icon, Rescan and Remove share one bar under each wallet.
 - Long screens scroll under the system's navigation bar instead of stopping above it.
-- The Policy page and the UTXOs tab turn a timelock amber under the same limit as the timelock alerts, 30 days unless you change it.
+- The Policy screen, the UTXOs tab and the line under a wallet in the list turn a timelock amber under the same limit as the timelock alerts, 30 days unless you change it, then orange when the end is very near.
+- When Tor is required and cannot be reached, Settings › Network says what follows from it: "No sync, broadcast, price or update check goes out without Tor."
 - A backup that includes the settings carries the timelock alerts too, and the restore preview lists them. A wallet that has alerts of its own, or none, keeps them through any backup, and the preview says so under its name.
 - The background check and Live also run for the timelock alerts, and stop once both kinds of notification are off. The Android notification channel is now called "Transactions and timelocks"; what you set on it stays.
 - A backup whose wallets are all watched already can still bring their receive addresses up to where the other device went, with "Update receive addresses". No wallet is added twice, and nothing else about them changes. When there is nothing to update, the screen says so instead of showing a button that cannot be pressed.
@@ -107,6 +108,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a watched address, "Load older transactions" stays there until the list holds every confirmed transaction the server counts.
 - When one transaction replaces several pending payments and pays for only some of them, Gerfaut says that each of the others is no longer coming.
 - When a restore fails after you left its screen, a message says that the backup was not restored.
+- One block before a path opens, the Policy screen no longer says that 100% of the wait is over. It stops at 99% until the path is open.
+- On a path that mixes a delay and a fixed date, the Policy screen measures the wait that decides when the next coin opens. It could give the share of another one.
 
 ### Security
 
