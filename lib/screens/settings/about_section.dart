@@ -203,7 +203,10 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
             PrimaryButton(
               label: 'Get $newer',
               onPressed: () => launchUrl(
-                downloadPage(isCandidate: status.isCandidate),
+                downloadAddress(
+                  isCandidate: status.isCandidate,
+                  abi: ref.read(abiProvider),
+                ),
                 mode: LaunchMode.externalApplication,
               ),
             ),

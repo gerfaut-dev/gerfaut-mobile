@@ -1,3 +1,4 @@
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -24,6 +25,9 @@ import 'diagnostics_test.dart' show openAbout;
 import 'fakes.dart';
 
 const String _releases = 'https://gerfaut-wallet.com/download#android';
+const String _files = 'https://gerfaut-wallet.com/get/android';
+const String _candidateFiles =
+    'https://gerfaut-wallet.com/get/candidate/android';
 
 /// A vault with one wallet, whose core already knows of [known], a
 /// newer release, and finds [finds] when a session asks.
@@ -422,7 +426,23 @@ void main() {
       );
     });
 
-    testWidgets('its own button opens the download page and nothing else', (
+    test('the file is the one for the processor, or the page', () {
+      for (final (abi, release, candidate) in [
+        (Abi.androidArm64, '$_files/arm64-v8a', '$_candidateFiles/arm64-v8a'),
+        (Abi.androidArm, '$_files/armeabi-v7a', '$_candidateFiles/armeabi-v7a'),
+        (Abi.androidX64, '$_files/x86_64', '$_candidateFiles/x86_64'),
+        // No file is built for it.
+        (Abi.androidIA32, _releases, _candidate),
+        (Abi.androidRiscv64, _releases, _candidate),
+      ]) {
+        String address({required bool isCandidate}) =>
+            downloadAddress(isCandidate: isCandidate, abi: abi).toString();
+        expect(address(isCandidate: false), release, reason: '$abi');
+        expect(address(isCandidate: true), candidate, reason: '$abi');
+      }
+    });
+
+    testWidgets('its own button downloads the file and opens nothing else', (
       tester,
     ) async {
       final launcher = FakeUrlLauncher();
@@ -437,7 +457,7 @@ void main() {
       expect(find.text('You are up to date.'), findsNothing);
       await tester.tap(find.text('Get 0.2.0'));
       await tester.pumpAndSettle();
-      expect(launcher.launched, [_releases]);
+      expect(launcher.launched, ['$_files/arm64-v8a']);
     });
 
     testWidgets('release candidates are off until asked for, and asking '
@@ -471,7 +491,7 @@ void main() {
       );
       await tester.tap(find.text('Get 9.0.0-rc.1'));
       await tester.pumpAndSettle();
-      expect(launcher.launched, [_candidate]);
+      expect(launcher.launched, ['$_candidateFiles/arm64-v8a']);
 
       await tester.tap(_switchOf(title));
       await tester.pumpAndSettle();
@@ -496,7 +516,7 @@ void main() {
       expect(find.text('Gerfaut 0.2.0 is available.'), findsOneWidget);
       await tester.tap(find.text('Get 0.2.0'));
       await tester.pumpAndSettle();
-      expect(launcher.launched, [_releases]);
+      expect(launcher.launched, ['$_files/arm64-v8a']);
     });
 
     testWidgets('a 0.x version is marked Beta, with a way to report a '
