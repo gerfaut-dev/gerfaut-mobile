@@ -143,15 +143,15 @@ class _TorSectionState extends ConsumerState<TorSection> {
     // What the connections do now, as the home pill says it: from the
     // transport, never from a client that runs or a test that went
     // through. A built-in Tor still up after the backend left it says
-    // nothing of where the syncs go. Left out only where a line below
-    // already says it: the start being counted, or the failure of the
-    // test just run.
-    final said = switch (activity) {
-      TorConnecting() => startingPercent != null,
-      TorFailed() => _testFailed,
-      _ => false,
+    // nothing of where the syncs go. Left out where a line below already
+    // says it: the start being counted, or the failure of the test just
+    // run, beside which only what it holds back is left to say.
+    final now = switch (activity) {
+      null => null,
+      TorConnecting() when startingPercent != null => null,
+      TorFailed() when _testFailed => nothingWithoutTor,
+      _ => torActivityDetail(activity),
     };
-    final now = activity == null || said ? null : torActivityDetail(activity);
     // With a Tor of its own, the line under the choice says which one
     // each mode uses: the intro does not say it a second time.
     final intro = embedded

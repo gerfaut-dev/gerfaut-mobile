@@ -24,6 +24,7 @@ import 'package:gerfaut/widgets/notice.dart';
 import 'package:gerfaut/widgets/section_card.dart';
 import 'package:gerfaut/widgets/select_field.dart';
 import 'package:gerfaut/widgets/setting_switch.dart';
+import 'package:gerfaut/widgets/tor_pill.dart';
 import 'package:gerfaut/widgets/wallet_icon.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -3214,7 +3215,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.text('No Tor proxy answers at 127.0.0.1:9050.'),
+        find.text(
+          'No Tor proxy answers at 127.0.0.1:9050. No sync, broadcast, '
+          'price or update check goes out without Tor.',
+        ),
         findsOneWidget,
       );
 
@@ -3226,9 +3230,13 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('No Tor proxy answers at 127.0.0.1:9050.'),
-        findsNothing,
+        find.textContaining(
+          RegExp('no Tor proxy answers', caseSensitive: false),
+        ),
+        findsOneWidget,
       );
+      // What it holds back stays said.
+      expect(find.text(nothingWithoutTor), findsOneWidget);
     });
 
     testWidgets('a build without its own Tor says what to choose', (
