@@ -599,9 +599,22 @@ Future<String> updateSession({required String currentVersion}) =>
 Future<String> checkUpdate({required String currentVersion}) =>
     RustLib.instance.api.crateApiCheckUpdate(currentVersion: currentVersion);
 
-/// Closes the notice on the release it announced.
+/// Closes the window on the version it announced.
 Future<String> dismissUpdate({required String version}) =>
     RustLib.instance.api.crateApiDismissUpdate(version: version);
+
+/// Turns the system notification of a new version on or off.
+Future<String> setUpdateNotify({required bool notify}) =>
+    RustLib.instance.api.crateApiSetUpdateNotify(notify: notify);
+
+/// What the app takes for the user's choice about that notification,
+/// until they make one: kept the first time, ignored after.
+Future<String> settleUpdateNotify({required bool notify}) =>
+    RustLib.instance.api.crateApiSettleUpdateNotify(notify: notify);
+
+/// The notification of `version` is on its way: it is not said again.
+Future<String> updateNotified({required String version}) =>
+    RustLib.instance.api.crateApiUpdateNotified(version: version);
 
 /// Turns the daily check on or off.
 Future<String> setUpdateAutomatic({required bool automatic}) =>

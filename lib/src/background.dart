@@ -3,8 +3,9 @@
 // timelock in time. Android runs it at the cadence it is given.
 //
 // It talks to the backend already configured for the workspace network
-// and to nothing else. There is no Gerfaut server in this path, and the
-// isolate posts what it finds locally.
+// and, when the notification of a new version is on, to the site for the
+// latest version, once a day at most. There is no Gerfaut server in this
+// path, and the isolate posts what it finds locally.
 
 import 'package:workmanager/workmanager.dart';
 
@@ -14,6 +15,7 @@ import 'home_widgets.dart';
 import 'models.dart';
 import 'notifications.dart';
 import 'quiet_errors.dart';
+import 'updates.dart' show appVersion;
 import 'vault_key.dart';
 import 'prefs.dart';
 
@@ -72,14 +74,87 @@ Future<void> registerWidgetRefresh(bool wanted) async {
   );
 }
 
+/// The task that looks for a newer version while the app is closed.
+/// Registered only while the notification of a new version is on.
+const String updateTaskName = 'gerfaut.update';
+
+/// Registers the check for a newer version, or cancels it.
+///
+/// Twice a day, for a request once a day: the core holds the check to
+/// that, and a task that came a minute before the day was over would
+/// otherwise wait for the next one. The first turn waits too, since the
+/// session that registers it has just looked.
+Future<void> registerUpdateCheck(bool wanted) async {
+  final manager = Workmanager();
+  if (!wanted) {
+    await manager.cancelByUniqueName(updateTaskName);
+    return;
+  }
+  await manager.registerPeriodicTask(
+    updateTaskName,
+    updateTaskName,
+    frequency: const Duration(hours: 12),
+    initialDelay: const Duration(hours: 12),
+    constraints: Constraints(
+      networkType: NetworkType.connected,
+      requiresBatteryNotLow: true,
+    ),
+    // Registered again at every start, like the widgets' own.
+    existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+  );
+}
+
 /// The entry point the system calls in a fresh isolate. Top level and
 /// annotated, or the tree shaker drops it from a release build.
 @pragma('vm:entry-point')
 void callbackDispatcher() {
   quietErrorsInRelease();
   Workmanager().executeTask(
-    (task, _) =>
-        task == widgetsTaskName ? refreshWidgets() : runBackgroundCheck(),
+    (task, _) => switch (task) {
+      widgetsTaskName => refreshWidgets(),
+      updateTaskName => runUpdateCheck(),
+      _ => runBackgroundCheck(),
+    },
+  );
+}
+
+/// Asks the core for a newer version, if a day has gone by, and says the
+/// one it has to say. Nothing is sent while the check or its
+/// notification is off, nor while the app is disguised.
+Future<bool> runUpdateCheck({
+  GerfautBridge bridge = const RustBridge(),
+  NotificationService? service,
+  Future<void> Function() bootstrap = bootstrapGerfaut,
+  Future<bool> Function() isDisguised = isDisguisedFromDisk,
+}) async {
+  try {
+    await bootstrap();
+    await _lookForUpdate(
+      bridge,
+      service ?? LocalNotificationService(),
+      isDisguised,
+    );
+  } catch (_) {
+    // The vault is held by another opener, or the platform refused: the
+    // next turn is soon enough.
+  }
+  return true;
+}
+
+Future<void> _lookForUpdate(
+  GerfautBridge bridge,
+  NotificationService service,
+  Future<bool> Function() isDisguised,
+) async {
+  final known = await bridge.updateStatus(appVersion);
+  if (!known.automatic || !known.notify || await isDisguised()) return;
+  // Silenced in the system settings, it would ask the site for nothing.
+  if (!await service.updateDeliverable()) return;
+  await announceUpdate(
+    bridge,
+    service,
+    await bridge.updateSession(appVersion),
+    isDisguised: isDisguised,
   );
 }
 
@@ -145,6 +220,9 @@ Future<bool> runBackgroundCheck({
         isDisguised: isDisguised,
       );
     }
+    // A Tor the sync brought up is running now, and the check goes
+    // through it: on its own, that one never starts Tor.
+    await _lookForUpdate(bridge, notices, isDisguised);
     return true;
   } on VaultInUseException {
     // Another opener holds the vault. It is healthy, and whoever holds

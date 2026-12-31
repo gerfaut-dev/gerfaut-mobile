@@ -43,6 +43,16 @@ class _RecordingNotifications implements NotificationService {
     String? walletId,
   }) async => posted.add(body);
   @override
+  Future<void> showUpdate(
+    String title,
+    String body, {
+    required String open,
+  }) async => posted.add(title);
+  @override
+  Future<bool> updateDeliverable() async => true;
+  @override
+  Future<void> cancelUpdate() async {}
+  @override
   Future<void> cancelForWallet(String walletId) async {}
   @override
   Future<void> cancelAmounts() async {}

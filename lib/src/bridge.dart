@@ -374,15 +374,27 @@ abstract class GerfautBridge {
   /// Reads only.
   Future<UpdateStatus> updateStatus(String currentVersion);
 
-  /// The wallets came on screen, unlocked and not disguised: the core
-  /// asks for the latest release if a check is due.
+  /// The wallets came on screen, unlocked and not disguised, or the
+  /// background task of the update notification runs: the core asks for
+  /// the latest release if a check is due, once a day at most.
   Future<UpdateStatus> updateSession(String currentVersion);
 
   /// The button in About: asks for the latest release now, due or not.
   Future<UpdateStatus> checkUpdate(String currentVersion);
 
-  /// Closes the notice on the release it announced.
+  /// Closes the window on the version it announced.
   Future<void> dismissUpdate(String version);
+
+  /// Turns the system notification of a new version on or off.
+  Future<void> setUpdateNotify(bool notify);
+
+  /// What stands for the user's choice about that notification until
+  /// they make one: kept the first time, ignored after.
+  Future<void> settleUpdateNotify(bool notify);
+
+  /// The notification of [version] is on its way: the core does not
+  /// give it out again.
+  Future<void> updateNotified(String version);
 
   /// Turns the daily check on or off.
   Future<void> setUpdateAutomatic(bool automatic);
@@ -880,6 +892,21 @@ class RustBridge implements GerfautBridge {
   @override
   Future<void> dismissUpdate(String version) async {
     _ok(await rust.dismissUpdate(version: version));
+  }
+
+  @override
+  Future<void> setUpdateNotify(bool notify) async {
+    _ok(await rust.setUpdateNotify(notify: notify));
+  }
+
+  @override
+  Future<void> settleUpdateNotify(bool notify) async {
+    _ok(await rust.settleUpdateNotify(notify: notify));
+  }
+
+  @override
+  Future<void> updateNotified(String version) async {
+    _ok(await rust.updateNotified(version: version));
   }
 
   @override

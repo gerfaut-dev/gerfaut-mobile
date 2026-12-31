@@ -5,15 +5,19 @@
 // the site (gerfaut-wallet.com/releases/android.json) on its own (at
 // most once a day, never within a day of the first session, and a day
 // Tor is needed and not running does not count), which release is
-// worth announcing (a release candidate only to who asked for them) and
-// which one the user closed. The request is the same either way.
+// worth announcing (a release candidate only to who asked for them),
+// what is new in it, and which one the user closed. The request is the
+// same either way.
 // The request takes the route the syncs take: with a server reached
 // through Tor it goes through Tor, and with Tor out of reach it does not
 // go at all. The check of a session never starts the built-in Tor for
 // itself, as the price widget does not: it
 // waits for the one a sync or Live brought up, and the next return to
 // the screen asks again. The app says when the wallets come on screen,
-// never while it is locked or disguised, and shows what comes back.
+// never while it is locked or disguised, and shows what comes back in a
+// window on the home screen. With the notification of a new version on,
+// a background task (background.dart) opens the same session while the
+// app is closed, held by the core to the same once a day.
 // The About card can still ask on demand, and that one starts Tor.
 //
 // The addresses a version opens are constants of this file: nothing the
@@ -27,6 +31,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'bridge.dart';
 import 'disguise.dart';
 import 'models.dart';
+import 'notifications.dart';
 import 'state.dart';
 
 /// Application version shown in About, and the one the core compares
@@ -35,11 +40,11 @@ import 'state.dart';
 /// release never announces itself to the people already running it.
 const String appVersion = '0.2.0-rc.3';
 
-/// Where "View release" goes, and "Get" on a processor no file is for:
+/// Where a download goes on a processor no file is for:
 /// the Android card of the download page of the site.
 const String releasePageUrl = 'https://gerfaut-wallet.com/download#android';
 
-/// Where they go for a release candidate: the site leads to the files of
+/// Where it goes for a release candidate: the site leads to the files of
 /// the one being tested. An installed app keeps this address.
 const String candidatePageUrl = 'https://gerfaut-wallet.com/candidate/android';
 
@@ -54,14 +59,19 @@ const String issuesPageUrl = 'https://gerfaut-wallet.com/issues/android';
 /// the label goes away by itself at 1.0.0.
 bool isBetaVersion(String version) => version.startsWith('0.');
 
-/// A debug build can be told a version is out, to see the notice
+/// A debug build can be told a version is out, to see the window
 /// without publishing anything:
 /// `--dart-define=GERFAUT_DEBUG_LATEST=9.9.9`. Read only in debug mode,
 /// in place of asking the core, and named as it is written.
 const String _debugLatest = String.fromEnvironment('GERFAUT_DEBUG_LATEST');
 
-/// A version offered, and whether it is a release candidate.
-typedef Offer = ({String version, bool isCandidate});
+/// A version offered, whether it is a release candidate, and what is new
+/// in it, a line each.
+typedef Offer = ({String version, bool isCandidate, List<String> notes});
+
+/// How to check a file once it is downloaded: that section of the
+/// download page. An installed app keeps this address.
+final Uri verifyPage = Uri.parse('https://gerfaut-wallet.com/download#verify');
 
 /// The page [isCandidate] says a version is downloaded from.
 Uri downloadPage({required bool isCandidate}) =>
@@ -71,10 +81,11 @@ Uri downloadPage({required bool isCandidate}) =>
 /// always installs over it.
 final abiProvider = Provider<Abi>((_) => Abi.current());
 
-/// Where "Get" has the browser download a version: the file for [abi],
+/// Where "Download" and "Get" have the browser download a version: the file for [abi],
 /// or the page on a processor no file is for. The site leads each
 /// address to the file of the version it offers, so an installed app
-/// keeps them. The one place to change when the app is listed on a store.
+/// keeps them.
+/// The one place to change when the app is listed on a store.
 Uri downloadAddress({required bool isCandidate, required Abi abi}) =>
     switch ((abi, isCandidate)) {
       (Abi.androidArm64, false) => Uri.parse(
@@ -99,16 +110,16 @@ Uri downloadAddress({required bool isCandidate, required Abi abi}) =>
     };
 
 class UpdateState {
-  const UpdateState({this.status = const UpdateStatus(), this.notice});
+  const UpdateState({this.status = const UpdateStatus(), this.offer});
 
   /// What the core said last.
   final UpdateStatus status;
 
-  /// The release the home card names; null when there is nothing to
-  /// say. Taken from the core as the wallets came on screen: the card
-  /// speaks of a release known before the session, never of one found
-  /// during it, so nothing moves under a finger.
-  final Offer? notice;
+  /// The version the window is to open on; null when there is nothing to
+  /// say, and once it is open. Taken from what is known as the wallets
+  /// come on screen, never from an answer that comes while they are
+  /// there, so nothing comes up under a finger.
+  final Offer? offer;
 
   /// The automatic check is on.
   bool get automatic => status.automatic;
@@ -124,8 +135,7 @@ class UpdateController extends Notifier<UpdateState> {
   /// not answer leaves everything as it was.
   Future<void> load() async {
     try {
-      final status = await _bridge.updateStatus(appVersion);
-      state = UpdateState(status: status, notice: state.notice);
+      _follow(await _bridge.updateStatus(appVersion));
     } catch (_) {
       // Nothing read, nothing changed.
     }
@@ -135,7 +145,7 @@ class UpdateController extends Notifier<UpdateState> {
   /// back from the background. A release already known is announced
   /// now; one the core finds now is announced the next time.
   ///
-  /// Nothing while disguised: the notice names Gerfaut.
+  /// Nothing while disguised: the window names Gerfaut.
   Future<void> sessionStarted() async {
     final disguise = ref.read(disguiseProvider);
     if (!disguise.loaded || disguise.disguised) {
@@ -145,32 +155,99 @@ class UpdateController extends Notifier<UpdateState> {
     if (kDebugMode && _debugLatest.isNotEmpty) {
       state = UpdateState(
         status: state.status,
-        notice: (version: _debugLatest, isCandidate: false),
+        offer: (version: _debugLatest, isCandidate: false, notes: const []),
       );
       return;
     }
     try {
       final known = await _bridge.updateStatus(appVersion);
-      state = UpdateState(status: known, notice: _announced(known));
-      _follow(await _bridge.updateSession(appVersion));
+      state = UpdateState(status: known, offer: _announced(known));
+      await _settleNotify();
+      final status = await _bridge.updateSession(appVersion);
+      _follow(status);
+      await _schedule(status);
     } catch (_) {
       // A core that did not answer: nothing more to say.
     }
   }
 
-  /// Takes what the core says now. A notice already up follows the
+  /// The wallets are in front again, from another page or a window over
+  /// them: what is known by now may be said.
+  void visit() {
+    final status = state.status;
+    if (state.offer == null && status.announce != null) {
+      state = UpdateState(status: status, offer: _announced(status));
+    }
+  }
+
+  /// The window is open on the offer, and keeps what it shows.
+  void shown() => state = UpdateState(status: state.status);
+
+  /// Takes what the core says now. A window about to open follows the
   /// facts; none comes up mid-session.
   void _follow(UpdateStatus status) {
     state = UpdateState(
       status: status,
-      notice: state.notice == null ? null : _announced(status),
+      offer: state.offer == null ? null : _announced(status),
     );
   }
 
   Offer? _announced(UpdateStatus status) => switch (status.announce) {
     null => null,
-    final version => (version: version, isCandidate: status.isCandidate),
+    final version => (
+      version: version,
+      isCandidate: status.isCandidate,
+      notes: status.notes,
+    ),
   };
+
+  /// The notification starts on for who already gets those of Gerfaut,
+  /// and off for everyone else: nobody is asked for leave to notify
+  /// about a version. The core keeps the first answer and ignores the
+  /// others, so a permission granted later changes nothing.
+  Future<void> _settleNotify() async {
+    try {
+      final gets =
+          ref.read(noticesOnProvider) &&
+          await ref.read(notificationServiceProvider).deliverable();
+      await _bridge.settleUpdateNotify(gets);
+    } catch (_) {
+      // Unanswered: asked again at the next session.
+    }
+  }
+
+  /// Brings the background task in line with [status]: it runs only
+  /// while there is something for it to say.
+  Future<void> _schedule(UpdateStatus status) async {
+    try {
+      await ref.read(updateSchedulerProvider)(
+        status.automatic && status.notify,
+      );
+    } catch (_) {
+      // The next session brings it in line.
+    }
+  }
+
+  /// Turns the notification of a new version on or off. Turning it on
+  /// asks the system first. False when it reaches nobody: refused, and the
+  /// setting stays off, or on a channel the user silenced alone.
+  Future<bool> setNotify(bool on) async {
+    final service = ref.read(notificationServiceProvider);
+    if (on && !await service.requestPermission()) return false;
+    if (!on) _clearShade();
+    state = UpdateState(
+      status: state.status.withSettings(notify: on),
+      offer: state.offer,
+    );
+    try {
+      await _bridge.setUpdateNotify(on);
+    } catch (_) {
+      // Not kept: what the core says next puts the switch back.
+    }
+    await load();
+    await _schedule(state.status);
+    return !on || await service.updateDeliverable();
+  }
 
   /// The button in About: asks now, due or not, and gives back what the
   /// core says. A check that fails throws its [BridgeException], once
@@ -179,6 +256,7 @@ class UpdateController extends Notifier<UpdateState> {
     try {
       final status = await _bridge.checkUpdate(appVersion);
       _follow(status);
+      _clearShade();
       return status;
     } on BridgeException {
       await load();
@@ -187,20 +265,23 @@ class UpdateController extends Notifier<UpdateState> {
   }
 
   void setAutomatic(bool on) {
+    if (!on) _clearShade();
     state = UpdateState(
       status: state.status.withSettings(automatic: on),
-      notice: state.notice,
+      offer: state.offer,
     );
-    _bridge.setUpdateAutomatic(on).catchError((_) {}).whenComplete(load);
+    _bridge.setUpdateAutomatic(on).catchError((_) {}).whenComplete(() async {
+      await load();
+      await _schedule(state.status);
+    });
   }
 
   /// Offers release candidates too, or releases only. The site is asked
-  /// nothing: the core answers from its last check, and a notice on a
-  /// candidate nobody wants any more goes with the setting.
+  /// nothing: the core answers from its last check.
   Future<void> setCandidates(bool on) async {
     state = UpdateState(
       status: state.status.withSettings(candidates: on),
-      notice: state.notice,
+      offer: state.offer,
     );
     try {
       await _bridge.setUpdateCandidates(on);
@@ -214,12 +295,18 @@ class UpdateController extends Notifier<UpdateState> {
     }
   }
 
-  /// Closes the notice for the release it names, for good.
-  void dismiss() {
-    final notice = state.notice;
-    if (notice == null) return;
-    state = UpdateState(status: state.status);
-    _bridge.dismissUpdate(notice.version).catchError((_) {}).whenComplete(load);
+  /// The notification still in the shade, if there is one, has nothing left
+  /// to say: the version was seen, or is not to be said.
+  void _clearShade() => ref
+      .read(notificationServiceProvider)
+      .cancelUpdate()
+      .catchError((Object _) {});
+
+  /// The window on [offer] was closed, for good.
+  void dismiss(Offer offer) {
+    state = UpdateState(status: state.status.closed());
+    _bridge.dismissUpdate(offer.version).catchError((_) {}).whenComplete(load);
+    _clearShade();
   }
 }
 

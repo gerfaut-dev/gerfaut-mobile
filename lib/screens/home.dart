@@ -33,7 +33,7 @@ import '../widgets/share_bar.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/strip.dart';
 import '../widgets/sync_button.dart';
-import '../widgets/update_notice.dart';
+import '../widgets/update_window.dart';
 import '../widgets/sync_indicator.dart';
 import '../widgets/tor_pill.dart';
 import '../widgets/wallet_icon.dart';
@@ -274,7 +274,7 @@ class HomeScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const UpdateNotice(),
+              const UpdateWindow(),
               const MaskUnsavedNotice(),
               const BroadcastFailureNotice(),
               Expanded(

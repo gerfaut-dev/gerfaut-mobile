@@ -84,10 +84,32 @@ class FakeNotifications implements NotificationService {
     postedFor.add(walletId);
   }
 
+  /// The notifications of a new version still up, and whether their own
+  /// channel lets them through.
+  final List<({String title, String body, String open})> updates = [];
+  bool updateDeliverableNow = true;
+
+  @override
+  Future<bool> updateDeliverable() async =>
+      deliverableNow && updateDeliverableNow;
+
+  @override
+  Future<void> showUpdate(
+    String title,
+    String body, {
+    required String open,
+  }) async => updates
+    ..clear()
+    ..add((title: title, body: body, open: open));
+
+  @override
+  Future<void> cancelUpdate() async => updates.clear();
+
   @override
   Future<void> cancelAll() async {
     posted.clear();
     postedFor.clear();
+    updates.clear();
   }
 
   @override
