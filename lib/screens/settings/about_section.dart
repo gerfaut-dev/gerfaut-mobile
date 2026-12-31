@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -38,6 +40,19 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
   /// A check pressed here was answered: what the core says of it shows.
   bool _checked = false;
   bool _updateFailed = false;
+
+  /// Android refused leave to notify the last time the switch asked.
+  bool _notifyRefused = false;
+
+  Future<void> _setNotify(bool on) async {
+    var allowed = true;
+    try {
+      allowed = await ref.read(updateProvider.notifier).setNotify(on);
+    } catch (_) {
+      // The platform did not answer: the switch stays as it was.
+    }
+    if (mounted) setState(() => _notifyRefused = !allowed);
+  }
 
   @override
   void initState() {
@@ -157,7 +172,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
     );
   }
 
-  /// The release check: the two switches, then on the foot the button
+  /// The release check: its switches, then on the foot the button
   /// and what it found. Only where Gerfaut asks the site for its
   /// releases.
   Widget _updates(GerfautTokens tokens, UpdateStatus status) {
@@ -239,16 +254,38 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
       children: [
         SettingSwitch(
           title: 'Check automatically',
-          // Worded as on the desktop; the disguise is the phone's alone.
+          // Worded as on the desktop but for when it runs; the disguise
+          // is the phone's alone.
           hint:
               'Asks gerfaut-wallet.com for the latest version at most once '
-              'a day while Gerfaut is unlocked, and downloads nothing. '
+              'a day, and downloads nothing. '
               'With a server reached through Tor it goes through Tor or not '
               'at all, and '
               'never while the app is disguised.',
           value: status.automatic,
           onChanged: (on) => ref.read(updateProvider.notifier).setAutomatic(on),
         ),
+        const SizedBox(height: GerfautSpacing.md),
+        SettingSwitch(
+          title: 'Notify me about new versions',
+          hint:
+              'Once for each version, even while Gerfaut is closed: the '
+              'daily check then runs in the background too.',
+          value: status.automatic && status.notify,
+          onChanged: status.automatic
+              ? (on) => unawaited(_setNotify(on))
+              : null,
+        ),
+        if (_notifyRefused) ...[
+          const SizedBox(height: GerfautSpacing.sm),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              'Notifications are off for Gerfaut in the system settings.',
+              style: tokens.bodySmall.copyWith(color: tokens.pending),
+            ),
+          ),
+        ],
         const SizedBox(height: GerfautSpacing.md),
         SettingSwitch(
           title: 'Include release candidates',

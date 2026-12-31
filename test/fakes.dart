@@ -128,6 +128,9 @@ Finder findPriceSource() => find.textContaining(
 class FakeUrlLauncher extends UrlLauncherPlatform {
   final List<String> launched = [];
 
+  /// Whether an app on the phone opens what is launched.
+  bool opens = true;
+
   @override
   LinkDelegate? get linkDelegate => null;
 
@@ -143,7 +146,7 @@ class FakeUrlLauncher extends UrlLauncherPlatform {
   @override
   Future<bool> launchUrl(String url, LaunchOptions options) async {
     launched.add(url);
-    return true;
+    return opens;
   }
 }
 
@@ -1977,6 +1980,7 @@ class FakeBridge implements GerfautBridge {
     updates.sessions++;
     if (updates.automatic && updates.due && updates.ask()) {
       updates.due = false;
+      await updates.answer?.future;
     }
     return updates.status;
   }
@@ -1995,6 +1999,21 @@ class FakeBridge implements GerfautBridge {
   @override
   Future<void> dismissUpdate(String version) async {
     updates.dismissed = version;
+  }
+
+  @override
+  Future<void> setUpdateNotify(bool notify) async {
+    updates.notify = notify;
+  }
+
+  @override
+  Future<void> settleUpdateNotify(bool notify) async {
+    updates.notify ??= notify;
+  }
+
+  @override
+  Future<void> updateNotified(String version) async {
+    updates.notified = version;
   }
 
   @override
@@ -2431,6 +2450,10 @@ class FakeUpdates {
   /// for nothing newer.
   String? finds;
 
+  /// Holds the answer of the site back until it completes, as the
+  /// network does: without it, a session answers before the first frame.
+  Completer<void>? answer;
+
   /// Checks get no answer.
   bool offline = false;
 
@@ -2454,6 +2477,15 @@ class FakeUpdates {
   /// The release the notice was closed on.
   String? dismissed;
 
+  /// What is new in the version offered, signed.
+  List<String> notes = const [];
+
+  /// The notification of a new version, null until it is settled.
+  bool? notify;
+
+  /// The version said last in a notification.
+  String? notified;
+
   bool torUnavailable = false;
 
   /// How many sessions the app opened.
@@ -2465,12 +2497,17 @@ class FakeUpdates {
   UpdateStatus get status {
     final isCandidate = candidates && candidate != null;
     final offered = isCandidate ? candidate : available;
+    final announced = automatic && offered != dismissed ? offered : null;
+    final says = notify == true && announced != notified;
     return UpdateStatus(
       automatic: automatic,
       candidates: candidates,
-      announce: offered != dismissed ? offered : null,
+      announce: announced,
       available: offered,
       isCandidate: isCandidate,
+      notes: offered == null ? const [] : notes,
+      notify: notify == true,
+      notice: says ? announced : null,
       torUnavailable: torUnavailable,
     );
   }

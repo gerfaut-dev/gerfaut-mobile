@@ -16,6 +16,7 @@ import 'models.dart';
 import 'state.dart';
 import 'prefs.dart';
 import 'timelocks.dart';
+import 'updates.dart' show candidateLine;
 
 /// Posts notifications on this device. Widget tests substitute a
 /// recording fake so no test ever reaches the platform.
@@ -30,6 +31,18 @@ abstract class NotificationService {
   /// [walletId] marks the wallet it is about, so [cancelForWallet] can
   /// find it again; a line that names no wallet carries none.
   Future<void> show(int id, String title, String body, {String? walletId});
+
+  /// Says that a newer version is out, in the place of the last one
+  /// said: [body] while the notification is folded, [open] once it is
+  /// unfolded. A tap opens Gerfaut and nothing more.
+  Future<void> showUpdate(String title, String body, {required String open});
+
+  /// Whether [showUpdate] reaches the user right now: its channel is one
+  /// they can silence alone.
+  Future<bool> updateDeliverable();
+
+  /// Takes the notification of a new version off the screen.
+  Future<void> cancelUpdate();
 
   /// Whether what is posted reaches the user right now: the app's
   /// notifications allowed, and the one channel it posts on not silenced.
@@ -52,7 +65,12 @@ abstract class NotificationService {
 /// An amount as the core writes it in a notice, in either unit.
 final RegExp _amountTold = RegExp(r'\d (BTC|sats)\b');
 
-/// The one channel Gerfaut posts on, transactions and timelocks alike;
+/// The channel of new versions, apart from [transactionsChannelId]: who
+/// silences one keeps the other.
+const String updatesChannelId = 'updates';
+const String _updatesChannelName = 'New versions';
+
+/// The one channel wallets are told on, transactions and timelocks alike;
 /// the user tunes or silences it from the system settings. One, so that
 /// a single line in the settings says when nothing gets through, and
 /// Live waits for a single answer. Its id is from before the timelocks:
@@ -161,6 +179,13 @@ class LocalNotificationService
         importance: Importance.defaultImportance,
       ),
     );
+    await _android?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        updatesChannelId,
+        _updatesChannelName,
+        importance: Importance.defaultImportance,
+      ),
+    );
     _ready = true;
   }
 
@@ -177,14 +202,20 @@ class LocalNotificationService
   }
 
   @override
-  Future<bool> deliverable() async {
+  Future<bool> deliverable() => _heard(transactionsChannelId);
+
+  @override
+  Future<bool> updateDeliverable() => _heard(updatesChannelId);
+
+  /// The app may notify, and the channel [id] is not silenced.
+  Future<bool> _heard(String id) async {
     await init();
     final android = _android;
     if (android == null) return true;
     if (await android.areNotificationsEnabled() == false) return false;
     final channels = await android.getNotificationChannels() ?? const [];
     for (final channel in channels) {
-      if (channel.id == transactionsChannelId) {
+      if (channel.id == id) {
         return channel.importance != Importance.none;
       }
     }
@@ -222,6 +253,38 @@ class LocalNotificationService
       ),
     );
   }
+
+  /// No payload: the tap opens the app as its icon does, its lock first
+  /// when it has one, and what is new is said there.
+  @override
+  Future<void> showUpdate(
+    String title,
+    String body, {
+    required String open,
+  }) async {
+    await init();
+    await _plugin.show(
+      id: _updateId,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          updatesChannelId,
+          _updatesChannelName,
+          importance: Importance.defaultImportance,
+          styleInformation: BigTextStyleInformation(open),
+          // As for the wallets: a lock screen that hides what is
+          // sensitive shows the app's name alone.
+          visibility: NotificationVisibility.private,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<void> cancelUpdate() => _plugin.cancel(id: _updateId);
+
+  static final int _updateId = noticeId('update');
 
   /// Every notification of the app, whichever isolate posted it. Not
   /// the one of a foreground service still running: Android keeps it
@@ -357,6 +420,35 @@ Future<void> postTimelocks(
       // left were handed out already: stopping here would lose them.
     }
   }
+}
+
+/// Says that a newer version is out, once, when the core has one to say
+/// ([UpdateStatus.notice]) and Android lets it through. Silenced, it is
+/// left with the core, for the day it is not. Nothing while disguised:
+/// the title names Gerfaut.
+///
+/// Written down before it is posted: an Android that posts nothing costs
+/// a notification, and the window opens all the same.
+Future<void> announceUpdate(
+  GerfautBridge bridge,
+  NotificationService service,
+  UpdateStatus status, {
+  required Future<bool> Function() isDisguised,
+}) async {
+  final version = status.notice;
+  if (version == null || !await service.updateDeliverable()) return;
+  if (await isDisguised()) return;
+  await bridge.updateNotified(version);
+  final candidate = status.isCandidate ? candidateLine : null;
+  final lines = [?candidate, for (final line in status.notes) '• $line'];
+  final body = candidate ?? 'Open Gerfaut to see what is new.';
+  await service.showUpdate(
+    'Gerfaut $version is available',
+    body,
+    open: status.notes.isEmpty ? body : lines.join('\n'),
+  );
+  // Put on while it was on its way.
+  if (await isDisguised()) await service.cancelAll();
 }
 
 /// The title of a notice said without the core: the app's name.
@@ -863,6 +955,15 @@ final backgroundCheckProvider =
     NotifierProvider<BackgroundCheckNotifier, BackgroundCheck>(
       BackgroundCheckNotifier.new,
     );
+
+/// Registers the background task of the update notification, or cancels
+/// it.
+typedef UpdateScheduler = Future<void> Function(bool wanted);
+
+/// The real app schedules with the system; tests record the calls.
+final updateSchedulerProvider = Provider<UpdateScheduler>(
+  (ref) => registerUpdateCheck,
+);
 
 /// Registers the periodic task at a cadence, or cancels it at zero.
 typedef BackgroundScheduler = Future<void> Function(int seconds);

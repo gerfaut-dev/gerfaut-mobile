@@ -1140,10 +1140,30 @@ pub async fn check_update(current_version: String) -> String {
     reply(manager.check_update(UPDATE_FEED, &current_version).await)
 }
 
-/// Closes the notice on the release it announced.
+/// Closes the window on the version it announced.
 pub async fn dismiss_update(version: String) -> String {
     let manager = try_json!(manager());
     reply_ok(manager.dismiss_update(&version).await)
+}
+
+/// Turns the system notification of a new version on or off.
+pub async fn set_update_notify(notify: bool) -> String {
+    let manager = try_json!(manager());
+    reply_ok(manager.set_update_notify(notify).await)
+}
+
+/// What the app takes for the user's choice about that notification,
+/// until they make one: kept the first time, ignored after.
+pub async fn settle_update_notify(notify: bool) -> String {
+    let manager = try_json!(manager());
+    manager.settle_update_notify(notify).await;
+    reply_ok(Ok(()))
+}
+
+/// The notification of `version` is on its way: it is not said again.
+pub async fn update_notified(version: String) -> String {
+    let manager = try_json!(manager());
+    reply_ok(manager.update_notified(&version).await)
 }
 
 /// Turns the daily check on or off.

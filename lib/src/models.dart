@@ -3249,6 +3249,9 @@ class UpdateStatus {
     this.announce,
     this.available,
     this.isCandidate = false,
+    this.notes = const [],
+    this.notify = false,
+    this.notice,
     this.torUnavailable = false,
   });
 
@@ -3259,20 +3262,40 @@ class UpdateStatus {
       announce: json['announce'] as String?,
       available: json['available'] as String?,
       isCandidate: json['is_candidate'] as bool,
+      notes: (json['notes'] as List<dynamic>).cast<String>(),
+      notify: json['notify'] as bool,
+      notice: json['notice'] as String?,
       torUnavailable: json['tor_unavailable'] as bool,
     );
   }
 
   /// The same, with a setting as the user just left it.
-  UpdateStatus withSettings({bool? automatic, bool? candidates}) =>
-      UpdateStatus(
-        automatic: automatic ?? this.automatic,
-        candidates: candidates ?? this.candidates,
-        announce: announce,
-        available: available,
-        isCandidate: isCandidate,
-        torUnavailable: torUnavailable,
-      );
+  UpdateStatus withSettings({
+    bool? automatic,
+    bool? candidates,
+    bool? notify,
+  }) => UpdateStatus(
+    automatic: automatic ?? this.automatic,
+    candidates: candidates ?? this.candidates,
+    announce: announce,
+    available: available,
+    isCandidate: isCandidate,
+    notes: notes,
+    notify: notify ?? this.notify,
+    notice: notice,
+    torUnavailable: torUnavailable,
+  );
+
+  /// The same, once the window on the version offered was closed.
+  UpdateStatus closed() => UpdateStatus(
+    automatic: automatic,
+    candidates: candidates,
+    available: available,
+    isCandidate: isCandidate,
+    notes: notes,
+    notify: notify,
+    torUnavailable: torUnavailable,
+  );
 
   /// The daily check is on.
   final bool automatic;
@@ -3280,8 +3303,7 @@ class UpdateStatus {
   /// Release candidates are offered too.
   final bool candidates;
 
-  /// The release the home card announces; null when it has nothing to
-  /// say.
+  /// The version the window announces; null when it has nothing to say.
   final String? announce;
 
   /// The newer release known, closed or not: what About offers.
@@ -3289,6 +3311,16 @@ class UpdateStatus {
 
   /// The version offered is a release candidate.
   final bool isCandidate;
+
+  /// What is new in [available], a short line each: plain text, whose
+  /// signature the core checked. Empty when there is none to trust.
+  final List<String> notes;
+
+  /// The system notification of a new version is on.
+  final bool notify;
+
+  /// The version to say in a system notification now, once.
+  final String? notice;
 
   /// The last check that was to go out did not: Tor is needed and could
   /// not be had.

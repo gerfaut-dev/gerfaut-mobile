@@ -276,7 +276,7 @@ class _Hydrated extends ConsumerWidget {
   }
 }
 
-/// Tells the update notice that the wallets just came on screen. Only
+/// Tells the update window that the wallets just came on screen. Only
 /// once the preferences are in and the vault is unlocked: a release is
 /// never announced, nor asked about, from behind the lock.
 void _startUpdateSession(WidgetRef ref) {
