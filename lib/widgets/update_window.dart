@@ -97,23 +97,25 @@ class _OfferedState extends ConsumerState<_Offered> {
 
   void _close() => Navigator.of(context).pop(true);
 
-  Future<void> _download() async {
-    final address = downloadAddress(
-      isCandidate: widget.offer.isCandidate,
-      abi: ref.read(abiProvider),
-    );
+  /// Has the browser open [address]; false when nothing did, and the
+  /// window then says it.
+  Future<bool> _browse(Uri address) async {
     var opened = false;
     try {
       opened = await launchUrl(address, mode: LaunchMode.externalApplication);
     } catch (_) {
       // Nothing on the phone opens a web address: said below.
     }
-    if (!mounted) return;
-    if (opened) {
-      _close();
-    } else {
-      setState(() => _refused = address);
-    }
+    if (mounted) setState(() => _refused = opened ? null : address);
+    return opened;
+  }
+
+  Future<void> _download() async {
+    final address = downloadAddress(
+      isCandidate: widget.offer.isCandidate,
+      abi: ref.read(abiProvider),
+    );
+    if (await _browse(address) && mounted) _close();
   }
 
   @override
@@ -195,12 +197,42 @@ class _OfferedState extends ConsumerState<_Offered> {
                       ),
                     ),
                 ],
+                // Download hands over the file without its page, which says
+                // how to check it. Reading that is no answer: the window
+                // stays.
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Semantics(
+                    link: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(GerfautRadius.sm),
+                      onTap: () => unawaited(_browse(verifyPage)),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: GerfautTouch.target,
+                        ),
+                        child: Align(
+                          widthFactor: 1,
+                          heightFactor: 1,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            'Verify your download',
+                            style: muted.copyWith(
+                              decoration: TextDecoration.underline,
+                              decorationColor: tokens.textMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 if (refused != null) ...[
                   const SizedBox(height: GerfautSpacing.sm),
                   Semantics(
                     liveRegion: true,
                     child: Text(
-                      'No browser opened. The file is at this address:',
+                      'No browser opened. This is the address:',
                       style: tokens.bodySmall,
                     ),
                   ),

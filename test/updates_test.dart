@@ -387,6 +387,31 @@ void main() {
       expect(bridge.updates.dismissed, '0.2.0');
     });
 
+    for (final notes in [_notes, const <String>[]]) {
+      testWidgets('says how to check the file, and stays unanswered, with '
+          '${notes.length} lines', (tester) async {
+        final launcher = FakeUrlLauncher();
+        UrlLauncherPlatform.instance = launcher;
+        final bridge = _bridge(known: '0.2.0')..updates.notes = notes;
+        await _launch(tester, bridge);
+
+        await tester.tap(find.text('Verify your download'));
+        await tester.pumpAndSettle();
+        expect(launcher.launched, [
+          'https://gerfaut-wallet.com/download#verify',
+        ]);
+        // Read, then back from the browser: the window is still there.
+        await _awayAndBack(tester);
+        expect(find.text(_line), findsOneWidget);
+        expect(bridge.updates.dismissed, isNull);
+
+        await tester.tap(find.text('Later'));
+        await tester.pumpAndSettle();
+        expect(find.text(_line), findsNothing);
+        expect(bridge.updates.dismissed, '0.2.0');
+      });
+    }
+
     testWidgets('stays, with the address, when nothing opened it', (
       tester,
     ) async {
@@ -419,8 +444,19 @@ void main() {
       expect(bridge.updates.dismissed, '0.2.0-rc.1');
     });
 
-    testWidgets('both buttons are full targets', (tester) async {
+    testWidgets('both buttons and the link are full targets', (tester) async {
       await _launch(tester, _bridge(known: '0.2.0'));
+      expect(
+        tester
+            .getSize(
+              find.ancestor(
+                of: find.text('Verify your download'),
+                matching: find.byType(InkWell),
+              ),
+            )
+            .height,
+        greaterThanOrEqualTo(GerfautTouch.target),
+      );
       for (final label in ['Later', 'Download']) {
         final size = tester.getSize(
           find.ancestor(of: find.text(label), matching: find.byType(TapTarget)),

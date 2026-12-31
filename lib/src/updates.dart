@@ -69,6 +69,10 @@ const String _debugLatest = String.fromEnvironment('GERFAUT_DEBUG_LATEST');
 /// in it, a line each.
 typedef Offer = ({String version, bool isCandidate, List<String> notes});
 
+/// How to check a file once it is downloaded: that section of the
+/// download page. An installed app keeps this address.
+final Uri verifyPage = Uri.parse('https://gerfaut-wallet.com/download#verify');
+
 /// The page [isCandidate] says a version is downloaded from.
 Uri downloadPage({required bool isCandidate}) =>
     Uri.parse(isCandidate ? candidatePageUrl : releasePageUrl);
