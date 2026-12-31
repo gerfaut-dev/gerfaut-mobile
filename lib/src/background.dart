@@ -148,6 +148,8 @@ Future<void> _lookForUpdate(
 ) async {
   final known = await bridge.updateStatus(appVersion);
   if (!known.automatic || !known.notify || await isDisguised()) return;
+  // Silenced in the system settings, it would ask the site for nothing.
+  if (!await service.updateDeliverable()) return;
   await announceUpdate(
     bridge,
     service,

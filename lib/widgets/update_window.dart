@@ -60,17 +60,14 @@ class _UpdateWindowState extends ConsumerState<UpdateWindow> {
     if (!disguise.loaded || disguise.disguised) return;
     if (ref.read(lockProvider).locked) return;
     final updates = ref.read(updateProvider.notifier);
-    final container = ProviderScope.containerOf(context, listen: false);
     _open = true;
     updates.shown();
-    await showGerfautDialog<void>(
+    final closed = await showGerfautDialog<bool>(
       context: context,
       builder: (_) => _Offered(offer: offer),
     );
     _open = false;
-    // Closed by the person, whichever way; taken down by the lock, it was
-    // not answered.
-    if (!container.read(lockProvider).locked) updates.dismiss(offer);
+    if (closed ?? false) updates.dismiss(offer);
   }
 
   @override
@@ -81,6 +78,10 @@ class _UpdateWindowState extends ConsumerState<UpdateWindow> {
   }
 }
 
+/// The window itself. It gives back true when the person closed it,
+/// whichever way, and nothing when the app took it down: for the lock, or
+/// to open the wallet of a notification. It was not answered then, and
+/// comes back at the next visit.
 class _Offered extends ConsumerStatefulWidget {
   const _Offered({required this.offer});
 
@@ -93,6 +94,8 @@ class _Offered extends ConsumerStatefulWidget {
 class _OfferedState extends ConsumerState<_Offered> {
   /// The address nothing opened, for the person to type or copy.
   Uri? _refused;
+
+  void _close() => Navigator.of(context).pop(true);
 
   Future<void> _download() async {
     final address = downloadAddress(
@@ -107,7 +110,7 @@ class _OfferedState extends ConsumerState<_Offered> {
     }
     if (!mounted) return;
     if (opened) {
-      Navigator.of(context).pop();
+      _close();
     } else {
       setState(() => _refused = address);
     }
@@ -126,7 +129,7 @@ class _OfferedState extends ConsumerState<_Offered> {
     final later = SecondaryButton(
       label: 'Later',
       expand: large,
-      onPressed: () => Navigator.of(context).pop(),
+      onPressed: _close,
     );
     final download = PrimaryButton(
       label: 'Download',
@@ -135,83 +138,91 @@ class _OfferedState extends ConsumerState<_Offered> {
       onPressed: () => unawaited(_download()),
     );
     final refused = _refused;
-    return AlertDialog(
-      backgroundColor: tokens.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(GerfautRadius.lg),
-      ),
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: tight ? GerfautSpacing.md : 40,
-        vertical: GerfautSpacing.lg,
-      ),
-      titlePadding: EdgeInsets.fromLTRB(
-        inside,
-        GerfautSpacing.lg,
-        inside,
-        GerfautSpacing.sm,
-      ),
-      contentPadding: EdgeInsets.symmetric(horizontal: inside),
-      actionsPadding: EdgeInsets.all(inside),
-      title: Text('Gerfaut ${offer.version} is available', style: tokens.h2),
-      // The words scroll, the buttons stay.
-      content: SizedBox(
-        width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (offer.isCandidate) ...[
-                _CandidateLine(tokens: tokens),
-                const SizedBox(height: GerfautSpacing.sm),
-              ],
-              if (offer.notes.isEmpty)
-                Text('You are running $appVersion.', style: muted)
-              else ...[
-                Text('New in this version', style: muted),
-                const SizedBox(height: GerfautSpacing.xs),
-                for (final line in offer.notes)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: GerfautSpacing.xs,
+    return PopScope(
+      canPop: false,
+      // The back gesture and a touch beside the window ask first, which is
+      // what tells them from the app taking it down.
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _close();
+      },
+      child: AlertDialog(
+        backgroundColor: tokens.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(GerfautRadius.lg),
+        ),
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: tight ? GerfautSpacing.md : 40,
+          vertical: GerfautSpacing.lg,
+        ),
+        titlePadding: EdgeInsets.fromLTRB(
+          inside,
+          GerfautSpacing.lg,
+          inside,
+          GerfautSpacing.sm,
+        ),
+        contentPadding: EdgeInsets.symmetric(horizontal: inside),
+        actionsPadding: EdgeInsets.all(inside),
+        title: Text('Gerfaut ${offer.version} is available', style: tokens.h2),
+        // The words scroll, the buttons stay.
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (offer.isCandidate) ...[
+                  _CandidateLine(tokens: tokens),
+                  const SizedBox(height: GerfautSpacing.sm),
+                ],
+                if (offer.notes.isEmpty)
+                  Text('You are running $appVersion.', style: muted)
+                else ...[
+                  Text('New in this version', style: muted),
+                  const SizedBox(height: GerfautSpacing.xs),
+                  for (final line in offer.notes)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: GerfautSpacing.xs,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ExcludeSemantics(child: Text('•  ', style: muted)),
+                          // Plain text, whatever it says.
+                          Expanded(child: Text(line, style: tokens.bodySmall)),
+                        ],
+                      ),
                     ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ExcludeSemantics(child: Text('•  ', style: muted)),
-                        // Plain text, whatever it says.
-                        Expanded(child: Text(line, style: tokens.bodySmall)),
-                      ],
+                ],
+                if (refused != null) ...[
+                  const SizedBox(height: GerfautSpacing.sm),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'No browser opened. The file is at this address:',
+                      style: tokens.bodySmall,
                     ),
                   ),
+                  SelectableText('$refused', style: tokens.bodySmall),
+                ],
               ],
-              if (refused != null) ...[
-                const SizedBox(height: GerfautSpacing.sm),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    'No browser opened. The file is at this address:',
-                    style: tokens.bodySmall,
-                  ),
-                ),
-                SelectableText('$refused', style: tokens.bodySmall),
-              ],
-            ],
+            ),
           ),
         ),
+        actions: large
+            ? [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    later,
+                    const SizedBox(height: GerfautSpacing.sm),
+                    download,
+                  ],
+                ),
+              ]
+            : [later, download],
       ),
-      actions: large
-          ? [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  later,
-                  const SizedBox(height: GerfautSpacing.sm),
-                  download,
-                ],
-              ),
-            ]
-          : [later, download],
     );
   }
 }

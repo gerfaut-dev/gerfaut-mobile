@@ -9,6 +9,7 @@ import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/broadcast.dart';
 import 'package:gerfaut/screens/calculator.dart';
 import 'package:gerfaut/screens/lock_screen.dart';
+import 'package:gerfaut/screens/wallet_home.dart';
 import 'package:gerfaut/src/background.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/lock.dart';
@@ -91,6 +92,21 @@ Future<void> _launch(
       child: const GerfautApp(),
     ),
   );
+  await tester.pumpAndSettle();
+}
+
+/// From the home screen to Settings › About.
+Future<void> _toAbout(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('More'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Settings'));
+  await tester.pumpAndSettle();
+  await tester.scrollUntilVisible(
+    find.text('About'),
+    200,
+    scrollable: find.byType(Scrollable).last,
+  );
+  await tester.tap(find.text('About'));
   await tester.pumpAndSettle();
 }
 
@@ -298,6 +314,44 @@ void main() {
       expect(find.text(_line), findsOneWidget);
     });
 
+    testWidgets('taken down for the wallet of a notification, it is not '
+        'answered, and is there back home', (tester) async {
+      final bridge = _bridge(known: '0.2.0');
+      await _launch(tester, bridge);
+      expect(find.text(_line), findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(GerfautApp)),
+      );
+      container
+          .read(tappedWalletProvider.notifier)
+          .put(bridge.wallets.single.id);
+      await tester.pumpAndSettle();
+      expect(find.byType(WalletHomeScreen), findsOneWidget);
+      expect(find.text(_line), findsNothing);
+      expect(bridge.updates.dismissed, isNull);
+
+      Navigator.of(tester.element(find.byType(WalletHomeScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text(_line), findsOneWidget);
+    });
+
+    testWidgets('waiting for the home screen, it goes with the check turned '
+        'off', (tester) async {
+      final bridge = _bridge();
+      await _launch(tester, bridge);
+      await _toAbout(tester);
+      bridge.updates.available = '0.2.0';
+      await _awayAndBack(tester);
+      await tester.tap(_switchOf('Check automatically'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.byType(GerfautSwitch).first))
+          .popUntil((route) => route.isFirst);
+      await tester.pumpAndSettle();
+      expect(find.byType(UpdateWindow), findsOneWidget);
+      expect(find.text(_line), findsNothing);
+    });
+
     testWidgets('never while disguised, locked or open', (tester) async {
       final bridge = _bridge(known: '0.2.0', due: true)
         ..lock = const AppLock(kind: LockKind.pin, biometric: false)
@@ -482,9 +536,11 @@ void main() {
     });
 
     test('a silenced channel leaves it to be said later', () async {
-      final bridge = _bridge(known: '0.2.0')..updates.notify = true;
+      final bridge = _bridge(known: '0.2.0', due: true)..updates.notify = true;
       expect((await run(bridge, silenced: true)).updates, isEmpty);
       expect(bridge.updates.notified, isNull);
+      // Nobody would hear of it: the site is not asked either.
+      expect(bridge.updates.sessions, 0);
       expect((await run(bridge)).updates, hasLength(1));
     });
   });
@@ -561,17 +617,7 @@ void main() {
       final bridge = _bridge()..updates.notify = false;
       final shade = FakeNotifications(granted: false);
       await _launch(tester, bridge, notifications: shade);
-      await tester.tap(find.byTooltip('More'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Settings'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('About'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.tap(find.text('About'));
-      await tester.pumpAndSettle();
+      await _toAbout(tester);
       expect(tester.widget<GerfautSwitch>(_switchOf(title)).value, isFalse);
 
       // Refused, it stays off and says why.
@@ -591,13 +637,25 @@ void main() {
         findsNothing,
       );
 
-      // Without the check there is nothing to say: greyed, and no task.
+      // Allowed, but its own channel silenced: on, and said to be unheard.
+      await tester.tap(_switchOf(title));
+      await tester.pumpAndSettle();
+      shade.updateDeliverableNow = false;
+      await tester.tap(_switchOf(title));
+      await tester.pumpAndSettle();
+      expect(bridge.updates.notify, isTrue);
+      expect(find.textContaining('off for Gerfaut in the system'), findsOne);
+
+      // Without the check there is nothing to say: greyed, no task, and
+      // nothing left in the shade.
+      shade.updates.add((title: _line, body: '', open: ''));
       await tester.tap(_switchOf('Check automatically'));
       await tester.pumpAndSettle();
       final off = tester.widget<GerfautSwitch>(_switchOf(title));
       expect(off.value, isFalse);
       expect(off.onChanged, isNull);
       expect(_scheduled, isFalse);
+      expect(shade.updates, isEmpty);
     });
 
     testWidgets('reads the setting from the core', (tester) async {

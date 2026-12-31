@@ -131,8 +131,7 @@ class UpdateController extends Notifier<UpdateState> {
   /// not answer leaves everything as it was.
   Future<void> load() async {
     try {
-      final status = await _bridge.updateStatus(appVersion);
-      state = UpdateState(status: status, offer: state.offer);
+      _follow(await _bridge.updateStatus(appVersion));
     } catch (_) {
       // Nothing read, nothing changed.
     }
@@ -226,13 +225,12 @@ class UpdateController extends Notifier<UpdateState> {
   }
 
   /// Turns the notification of a new version on or off. Turning it on
-  /// asks the system first; false when it refuses, and the setting stays
-  /// off.
+  /// asks the system first. False when it reaches nobody: refused, and the
+  /// setting stays off, or on a channel the user silenced alone.
   Future<bool> setNotify(bool on) async {
-    if (on) {
-      final service = ref.read(notificationServiceProvider);
-      if (!await service.requestPermission()) return false;
-    }
+    final service = ref.read(notificationServiceProvider);
+    if (on && !await service.requestPermission()) return false;
+    if (!on) _clearShade();
     state = UpdateState(
       status: state.status.withSettings(notify: on),
       offer: state.offer,
@@ -244,7 +242,7 @@ class UpdateController extends Notifier<UpdateState> {
     }
     await load();
     await _schedule(state.status);
-    return true;
+    return !on || await service.updateDeliverable();
   }
 
   /// The button in About: asks now, due or not, and gives back what the
@@ -254,6 +252,7 @@ class UpdateController extends Notifier<UpdateState> {
     try {
       final status = await _bridge.checkUpdate(appVersion);
       _follow(status);
+      _clearShade();
       return status;
     } on BridgeException {
       await load();
@@ -262,6 +261,7 @@ class UpdateController extends Notifier<UpdateState> {
   }
 
   void setAutomatic(bool on) {
+    if (!on) _clearShade();
     state = UpdateState(
       status: state.status.withSettings(automatic: on),
       offer: state.offer,
@@ -291,15 +291,18 @@ class UpdateController extends Notifier<UpdateState> {
     }
   }
 
-  /// The window on [offer] was closed, for good: its notification, if
-  /// one is still in the shade, has nothing left to say.
+  /// The notification still in the shade, if there is one, has nothing left
+  /// to say: the version was seen, or is not to be said.
+  void _clearShade() => ref
+      .read(notificationServiceProvider)
+      .cancelUpdate()
+      .catchError((Object _) {});
+
+  /// The window on [offer] was closed, for good.
   void dismiss(Offer offer) {
     state = UpdateState(status: state.status.closed());
     _bridge.dismissUpdate(offer.version).catchError((_) {}).whenComplete(load);
-    ref
-        .read(notificationServiceProvider)
-        .cancelUpdate()
-        .catchError((Object _) {});
+    _clearShade();
   }
 }
 
