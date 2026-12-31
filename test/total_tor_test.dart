@@ -10,7 +10,7 @@ import 'package:gerfaut/screens/settings.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/widgets/amounts.dart';
-import 'package:gerfaut/widgets/graduation.dart';
+import 'package:gerfaut/widgets/share_bar.dart';
 
 import 'fakes.dart';
 import 'parity_test.dart' show app;
@@ -98,9 +98,7 @@ void main() {
       );
     });
 
-    testWidgets('is spread on a ruler, in the order of the rows', (
-      tester,
-    ) async {
+    testWidgets('is spread on a bar, in the order of the rows', (tester) async {
       final bridge = _home([
         makeMeta(id: 'w1', name: 'A', totalSats: 5000, lastSync: _stamp),
         makeMeta(id: 'w2', name: 'B', totalSats: 7000, lastSync: _stamp),
@@ -108,100 +106,41 @@ void main() {
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
 
-      final ruler = _inTotal(find.byType(ShareRuler));
+      final bar = _inTotal(find.byType(ShareBar));
       expect(
-        [
-          for (final share in tester.widget<ShareRuler>(ruler).shares)
-            share.sats,
-        ],
+        [for (final share in tester.widget<ShareBar>(bar).shares) share.sats],
         [5000, 7000],
       );
       // Hidden with the figure, and nothing under it moves.
-      final before = tester.getRect(ruler);
-      ProviderScope.containerOf(tester.element(ruler))
+      final before = tester.getRect(bar);
+      ProviderScope.containerOf(tester.element(bar))
           .read(maskedProvider.notifier)
           .toggle();
       await tester.pumpAndSettle();
-      expect(tester.widget<ShareRuler>(ruler).shares, isEmpty);
+      expect(tester.widget<ShareBar>(bar).shares, isEmpty);
       expect(
-        find.descendant(of: ruler, matching: find.byType(Text)),
+        find.descendant(of: bar, matching: find.byType(Text)),
         findsNothing,
       );
-      expect(tester.getRect(ruler), before);
+      expect(tester.getRect(bar), before);
     });
 
-    testWidgets('each part of the ruler stands over the name of its row', (
+    testWidgets('has no bar with one wallet, a blank one with nothing known', (
       tester,
     ) async {
-      final bridge = _home([
-        // Too thin a part for a name: the row says it.
-        makeMeta(id: 'w1', name: 'Dust', totalSats: 1, lastSync: _stamp),
-        makeMeta(id: 'w2', name: 'Empty', lastSync: _stamp),
-        makeMeta(id: 'w3', name: 'Savings', totalSats: 5000, lastSync: _stamp),
-        makeMeta(id: 'w4', name: 'Vault', totalSats: 7000, lastSync: _stamp),
-      ]);
-      await tester.pumpWidget(app(bridge));
+      final one = _home([makeMeta(totalSats: 5000, lastSync: _stamp)]);
+      await tester.pumpWidget(app(one));
       await tester.pumpAndSettle();
+      expect(find.byType(ShareBar), findsNothing);
 
-      final ruler = find.byType(ShareRuler);
-      final names = find.descendant(of: ruler, matching: find.byType(Text));
-      expect(
-        [for (final name in tester.widgetList<Text>(names)) name.data],
-        ['Savings', 'Vault'],
-      );
-      final Rect(:left, :width) = tester.getRect(ruler);
-      expect(
-        [for (var i = 0; i < 2; i++) tester.getRect(names.at(i)).left],
-        [
-          closeTo(left + width * 1 / 12001, 0.1),
-          closeTo(left + width * 5001 / 12001, 0.1),
-        ],
-      );
+      await tester.pumpWidget(const SizedBox());
+      final none = _home([makeMeta(id: 'w1'), makeMeta(id: 'w2', name: 'B')]);
+      await tester.pumpWidget(app(none));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ShareBar>(find.byType(ShareBar)).shares, isEmpty);
     });
 
-    testWidgets('names the wallet that holds nearly everything', (
-      tester,
-    ) async {
-      final bridge = _home([
-        makeMeta(id: 'w1', name: 'Savings', lastSync: _stamp),
-        makeMeta(id: 'w2', name: 'Vault', totalSats: 10000, lastSync: _stamp),
-        makeMeta(
-          id: 'w3',
-          name: 'Donations',
-          totalSats: 67596886,
-          lastSync: _stamp,
-        ),
-      ]);
-      await tester.pumpWidget(app(bridge));
-      await tester.pumpAndSettle();
-
-      final names = find.descendant(
-        of: find.byType(ShareRuler),
-        matching: find.byType(Text),
-      );
-      expect(tester.widget<Text>(names).data, 'Donations');
-    });
-
-    testWidgets(
-      'has no ruler with one wallet, a blank one with nothing known',
-      (tester) async {
-        final one = _home([makeMeta(totalSats: 5000, lastSync: _stamp)]);
-        await tester.pumpWidget(app(one));
-        await tester.pumpAndSettle();
-        expect(find.byType(ShareRuler), findsNothing);
-
-        await tester.pumpWidget(const SizedBox());
-        final none = _home([makeMeta(id: 'w1'), makeMeta(id: 'w2', name: 'B')]);
-        await tester.pumpWidget(app(none));
-        await tester.pumpAndSettle();
-        expect(
-          tester.widget<ShareRuler>(find.byType(ShareRuler)).shares,
-          isEmpty,
-        );
-      },
-    );
-
-    testWidgets('has a blank ruler when two wallets share a coin', (
+    testWidgets('has a blank bar when two wallets share a coin', (
       tester,
     ) async {
       // The total counts the coin once: parts that add up to more than it
@@ -219,10 +158,7 @@ void main() {
             );
       await tester.pumpWidget(app(bridge));
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<ShareRuler>(find.byType(ShareRuler)).shares,
-        isEmpty,
-      );
+      expect(tester.widget<ShareBar>(find.byType(ShareBar)).shares, isEmpty);
     });
 
     testWidgets('says how many wallets it does not count yet', (tester) async {

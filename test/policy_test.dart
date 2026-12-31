@@ -17,6 +17,9 @@ import 'package:gerfaut/widgets/load_failure.dart';
 import 'package:gerfaut/widgets/status_pill.dart';
 
 import 'core_fixtures.dart';
+
+import 'package:gerfaut/widgets/wait_bar.dart';
+
 import 'fakes.dart';
 import 'policy_fixtures.dart';
 
@@ -486,9 +489,11 @@ void main() {
       final far = describeBranchState(recovery(lianaPolicyJson()));
       expect(far.tone, StateTone.far);
       expect(far.label, '0 of 1 coin unlocked');
-      expect(far.nextCoin, '20 440 blocks ≈ 142 days');
-      expect(far.date, isNotNull);
-      expect(far.progress, closeTo((52560 - 20440) / 52560, 0.001));
+      final wait = far.countdown! as NextCoinCountdown;
+      expect(wait.left, '≈ 142 days left');
+      expect(wait.blocks, '20 440 blocks');
+      expect(wait.date, isNotNull);
+      expect(wait.progress, closeTo((52560 - 20440) / 52560, 0.001));
 
       final soon = describeBranchState(
         recovery(lianaPolicyJson(remainingBlocks: 1432, tone: 'pending')),
@@ -503,14 +508,16 @@ void main() {
         isA<BranchStatus>()
             .having((s) => s.tone, 'tone', StateTone.open)
             .having((s) => s.label, 'label', '1 of 1 coin unlocked')
-            .having((s) => s.nextCoin, 'next coin', isNull),
+            .having((s) => s.countdown, 'countdown', isA<CountdownOver>()),
       );
       expect(
         describeBranchState(recovery(lianaPolicyJson(locked: 0, waiting: 1))),
         isA<BranchStatus>()
             .having((s) => s.tone, 'tone', StateTone.idle)
             .having((s) => s.label, 'label', '0 of 1 coin unlocked')
-            .having((s) => s.waiting, 'waiting', '1 waiting for a block'),
+            .having((s) => s.waiting, 'waiting', '1 waiting for a block')
+            // Not over: that coin has not started.
+            .having((s) => s.countdown, 'countdown', isNull),
       );
     });
 
@@ -530,16 +537,44 @@ void main() {
       // The pill keeps to the count; the wait and the coins a block
       // away are said under it.
       expect(status.label, '3 of 6 coins unlocked');
-      expect(status.nextCoin, contains('≈ 12 days'));
+      final wait = status.countdown! as NextCoinCountdown;
+      expect(wait.left, '≈ 12 days left');
       expect(status.waiting, '2 waiting for a block');
-      expect(status.progress, closeTo((52560 - 1728) / 52560, 0.001));
+      expect(wait.progress, closeTo((52560 - 1728) / 52560, 0.001));
 
       final open = describeBranchState(
         recovery(lianaPolicyJson(unlocked: 2, locked: 0, tone: 'confirmed')),
       );
       expect(open.tone, StateTone.open);
       expect(open.label, '2 of 2 coins unlocked');
-      expect(open.progress, isNull);
+      expect(open.countdown, isA<CountdownOver>());
+    });
+
+    test('sweeping is offered once the wait is near and starts over', () {
+      bool refresh(String tone, {bool restartable = true}) {
+        final status = describeBranchState(
+          recovery(
+            lianaPolicyJson(
+              remainingBlocks: 288,
+              tone: tone,
+              restartable: restartable,
+            ),
+          ),
+        );
+        return (status.countdown! as NextCoinCountdown).refresh;
+      }
+
+      expect(refresh('neutral'), isFalse);
+      expect(refresh('pending'), isTrue);
+      expect(refresh('imminent'), isTrue);
+      expect(refresh('imminent', restartable: false), isFalse);
+    });
+
+    test('a wait is never written as whole, nor one begun as nothing', () {
+      expect(
+        [0.0, 1 / 52560, 0.009, 0.01, 0.666, 0.994, 0.9999, 1.0].map(waitShare),
+        ['0%', '<1%', '<1%', '1%', '67%', '99%', '99%', '99%'],
+      );
     });
 
     test('an absolute lock takes the tone the core gives it', () {
@@ -548,7 +583,11 @@ void main() {
       );
       expect(soon.tone, StateTone.soon);
       expect(soon.label, 'In 1 432 blocks ≈ 10 days');
-      expect(soon.progress, isNull, reason: 'no coin to count from');
+      expect(
+        soon.countdown,
+        isA<FixedCountdown>(),
+        reason: 'no coin to count from',
+      );
 
       final far = describeBranchState(
         _snapshot(heightLockedPolicyJson(remaining: 20000, tone: 'neutral'))
@@ -565,8 +604,7 @@ void main() {
       );
       expect(unknown.tone, StateTone.far);
       expect(unknown.label, 'Locked');
-      expect(unknown.date, isNull);
-      expect(unknown.progress, isNull);
+      expect(unknown.countdown, isNull);
     });
 
     test('a coin whose count is unknown is known after the first sync', () {
@@ -582,12 +620,45 @@ void main() {
       final snapshot = _snapshot(json);
       final status = describeBranchState(snapshot.branches[1]);
       expect(status.label, '0 of 1 coin unlocked');
-      // The "Next coin" line says it: the pill keeps to the count.
-      expect(status.nextCoin, 'known after the first sync');
+      // The countdown says it: the pill keeps to the count.
+      expect(status.countdown, isA<UnknownCountdown>());
       expect(status.tone, StateTone.far);
-      expect(status.date, isNull);
-      expect(status.progress, isNull);
       expect(policyDigest(snapshot), 'Recovery locked');
+    });
+
+    test('no share of a wait a fixed block or date decides', () {
+      // Key B, a year after the coin arrived and not before a block. The
+      // coin has done its year, and the block is what it waits for: that
+      // wait has no start, so no share of it is behind.
+      final json = lianaPolicyJson(remainingBlocks: 2880);
+      final branch = (json['branches'] as List)[1] as Map<String, dynamic>;
+      // The core gives no wait to a coin a fixed height holds.
+      branch['wait'] = null;
+      const height = {'kind': 'height', 'height': fixtureTip + 2880};
+      final condition = branch['condition'] as Map<String, dynamic>;
+      condition['k'] = 3;
+      condition['n'] = 3;
+      (condition['items'] as List).add({'kind': 'after', 'lock': height});
+      final locks = branch['timelocks'] as List;
+      (locks.single as Map<String, dynamic>)['state'] = {
+        'kind': 'per_coin',
+        'unlocked': 1,
+        'waiting': 0,
+        'locked': 0,
+        'next': null,
+      };
+      locks.add({
+        'lock': {'kind': 'absolute', 'lock': height},
+        'required': true,
+        'state': {
+          'kind': 'locked',
+          'until': (branch['state'] as Map<String, dynamic>)['next'],
+        },
+      });
+      final status = describeBranchState(_snapshot(json).branches[1]);
+      final wait = status.countdown! as NextCoinCountdown;
+      expect(wait.progress, isNull);
+      expect(wait.refresh, isFalse);
     });
 
     test('states without a countdown have their own words', () {
@@ -652,16 +723,17 @@ void main() {
       expect(find.text('RECOVERY'), findsOneWidget);
       expect(find.text('Spendable now'), findsOneWidget);
       expect(find.text('0 of 1 coin unlocked'), findsOneWidget);
-      expect(find.text('NEXT COIN'), findsOneWidget);
-      expect(find.text('20 440 blocks ≈ 142 days'), findsOneWidget);
+      expect(find.text('NEXT COIN TO UNLOCK'), findsOneWidget);
+      expect(find.text('≈ 142 days left'), findsOneWidget);
+      expect(find.text('20 440 blocks'), findsOneWidget);
       expect(
         find.text('52 560 blocks after the coin arrives ≈ 1 year'),
         findsOneWidget,
       );
       expect(find.text('Key B and a wait of 52 560 blocks'), findsOneWidget);
       // The countdown carries its estimated day and its progress bar.
-      expect(find.textContaining('Around '), findsOneWidget);
-      expect(find.byType(LockProgress), findsOneWidget);
+      expect(find.textContaining('Unlocks around '), findsOneWidget);
+      expect(find.byType(WaitBar), findsOneWidget);
       // Key pills carry the fingerprint; the footer repeats it in full.
       expect(find.textContaining('e5f60718'), findsNWidgets(2));
       expect(find.text('KEYS'), findsOneWidget);
@@ -693,6 +765,19 @@ void main() {
       );
     });
 
+    testWidgets('never says a wait is over while a block is left', (
+      tester,
+    ) async {
+      await _pumpPolicy(
+        tester,
+        _bridgeWith(lianaPolicyJson(remainingBlocks: 1, tone: 'pending')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('99% of the wait'), findsOneWidget);
+      expect(find.textContaining('100%'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('100%')), findsNothing);
+    });
+
     testWidgets('draws a lock in the tone the core gives it', (tester) async {
       await _pumpPolicy(
         tester,
@@ -701,6 +786,16 @@ void main() {
       await tester.pumpAndSettle();
       final soon = tester.widget<Text>(find.text('0 of 1 coin unlocked'));
       expect(soon.style?.color, GerfautTokens.light.pending);
+      expect(find.text('Soon'), findsOneWidget);
+
+      await _pumpPolicy(
+        tester,
+        _bridgeWith(lianaPolicyJson(remainingBlocks: 288, tone: 'imminent')),
+      );
+      await tester.pumpAndSettle();
+      final last = tester.widget<Text>(find.text('0 of 1 coin unlocked'));
+      expect(last.style?.color, GerfautTokens.light.imminent);
+      expect(find.text('Very soon'), findsOneWidget);
 
       await _pumpPolicy(
         tester,
@@ -725,7 +820,7 @@ void main() {
       expect(find.text('block 900\u00A0000'), findsOneWidget);
       // No estimate, no day, no "block 0" anywhere on the page.
       expect(find.textContaining('≈'), findsNothing);
-      expect(find.textContaining('Around '), findsNothing);
+      expect(find.textContaining('around '), findsNothing);
       expect(find.textContaining('block 0'), findsNothing);
     });
 
@@ -748,7 +843,7 @@ void main() {
       expect(find.text('3 of 6 coins unlocked'), findsOneWidget);
       expect(find.text('2 waiting for a block'), findsOneWidget);
       expect(find.textContaining('≈ 12 days'), findsOneWidget);
-      expect(find.byType(LockProgress), findsOneWidget);
+      expect(find.byType(WaitBar), findsOneWidget);
     });
 
     testWidgets('a state that wraps keeps the corners of a one-line pill', (

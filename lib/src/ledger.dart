@@ -114,24 +114,6 @@ class HistorySpread {
       ((seconds - start) / (end - start)).clamp(0.0, 1.0);
 }
 
-/// Where a share of a whole starts and ends, from 0 to 1.
-typedef ShareSpan = ({double start, double end});
-
-/// [shares] end to end, in their order. A share of nothing takes no room
-/// and is left out; nothing at all when there is nothing to share.
-List<ShareSpan> spansOf(List<int> shares) {
-  final whole = shares.fold(0, (sum, share) => sum + share);
-  if (whole <= 0) return const [];
-  final spans = <ShareSpan>[];
-  var before = 0;
-  for (final share in shares) {
-    if (share <= 0) continue;
-    spans.add((start: before / whole, end: (before + share) / whole));
-    before += share;
-  }
-  return spans;
-}
-
 /// A graduation of the calendar, at its share of the way: a day, a month,
 /// a year begins there. The longer ones carry a name.
 class CalendarNotch {

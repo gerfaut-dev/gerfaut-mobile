@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../src/format.dart';
 import '../src/live.dart';
 import '../src/models.dart';
 import '../src/state.dart';
@@ -17,7 +18,6 @@ import '../widgets/empty_state.dart';
 import '../widgets/first_launch.dart';
 import '../widgets/fitted_text.dart';
 import '../widgets/focus_ring.dart';
-import '../widgets/graduation.dart';
 import '../widgets/icon_chip.dart';
 import '../widgets/list_row.dart';
 import '../widgets/load_failure.dart';
@@ -29,6 +29,7 @@ import '../widgets/notice.dart';
 import '../widgets/overflow_menu.dart';
 import '../widgets/reorder.dart';
 import '../widgets/section_card.dart';
+import '../widgets/share_bar.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/strip.dart';
 import '../widgets/sync_button.dart';
@@ -335,6 +336,15 @@ class _WalletList extends ConsumerStatefulWidget {
   ConsumerState<_WalletList> createState() => _WalletListState();
 }
 
+/// The total of the active network. The last figure stays while the next
+/// is read; another network's, kept through the read of this one's after
+/// a switch, is no answer.
+TotalBalance? _totalOf(WidgetRef ref) {
+  final total = ref.watch(totalBalanceProvider).value;
+  final network = ref.watch(settingsProvider).value?.activeNetwork;
+  return total?.network == network ? total : null;
+}
+
 class _WalletListState extends ConsumerState<_WalletList> {
   /// The order the cards were dropped in, by id, until the vault has
   /// caught up. A list that changed underneath takes the vault's back.
@@ -448,6 +458,52 @@ class _WalletListState extends ConsumerState<_WalletList> {
 
   void _dismiss() => setState(() => _refused = null);
 
+  /// The wallet chosen on the bar under the total, by id. The figure
+  /// above the bar and the row below it follow.
+  String? _chosen;
+
+  void _choose(String? id) => setState(() => _chosen = id);
+
+  /// The parts of the bar as they last made the total.
+  List<WalletShare>? _shares = const [];
+
+  /// What each wallet of [rows] holds of [total]: null for no bar at
+  /// all, empty for a blank one.
+  ///
+  /// Blank while the figure is a dash or a mask: how a sum is spread is
+  /// hidden with the sum, and so is whether there is anything to spread.
+  /// Blank too when the parts do not make the figure, two wallets sharing
+  /// a coin that the total counts once.
+  List<WalletShare>? _spread(List<WalletMeta> rows, TotalBalance? total) {
+    if (rows.length < 2) {
+      _shares = const [];
+      return null;
+    }
+    if (total == null || !total.known) return _shares = const [];
+    if (ref.watch(maskedProvider)) return const [];
+    final sum = rows.fold(0, (sum, w) => sum + w.cachedBalance.total);
+    if (sum != total.totalSats) {
+      // The wallets are read before their total: until it lands, the bar
+      // stays with the figure it goes with, instead of blinking.
+      if (ref.watch(totalBalanceProvider).isLoading) return _shares;
+      return _shares = const [];
+    }
+    final held = [
+      for (final wallet in rows)
+        if (wallet.cachedBalance.total > 0)
+          (
+            id: wallet.id,
+            name: wallet.name,
+            icon: wallet.icon,
+            sats: wallet.cachedBalance.total,
+          ),
+    ];
+    // A single part says nothing. It keeps its place while a wallet is
+    // still to be read, so the rows do not move when that one lands.
+    if (held.length < 2) return _shares = total.unsynced > 0 ? const [] : null;
+    return _shares = held;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
@@ -466,6 +522,12 @@ class _WalletListState extends ConsumerState<_WalletList> {
         if (!raised.contains(wallet)) wallet,
     ];
     final rows = raised.length + movable.length;
+    final total = _totalOf(ref);
+    final shares = _spread([...raised, ...movable], total);
+    // A wallet that left the bar, emptied, removed, hidden or on another
+    // network, is let go of for good.
+    final chosen = shares?.where((share) => share.id == _chosen).firstOrNull;
+    if (chosen == null) _chosen = null;
     // Everything scrolls together: on a short window, a line held above
     // the list would take the room of the rows.
     return RefreshIndicator(
@@ -509,10 +571,17 @@ class _WalletListState extends ConsumerState<_WalletList> {
                     refreshing: widget.refreshing,
                   ),
                 ),
-                _AllWallets(wallets: [...raised, ...movable]),
+                _AllWallets(
+                  total: total,
+                  shares: shares,
+                  chosen: chosen,
+                  onChoose: _choose,
+                ),
                 SizedBox(
-                  // Under the icons of the ruler, or under the figure.
-                  height: rows > 1 ? GerfautSpacing.md : GerfautSpacing.lg,
+                  // Under the labels of the bar, or under the figure.
+                  height: shares != null
+                      ? GerfautSpacing.md
+                      : GerfautSpacing.lg,
                 ),
                 // The note opens its place above the rows rather than
                 // pushing them down in one jump.
@@ -622,6 +691,7 @@ class _WalletListState extends ConsumerState<_WalletList> {
       wallet: wallet,
       first: index == 0,
       last: index == count - 1,
+      chosen: wallet.id == _chosen,
       error: syncs.failureOf(wallet.id),
       alert: alert != null && alert.badge ? alert : null,
       unknown: syncs.isFirstSync(wallet, refreshing: widget.refreshing),
@@ -643,11 +713,24 @@ class _WalletListState extends ConsumerState<_WalletList> {
 /// under the line that dates the figures: the figure the app is opened
 /// for, so the one large figure of the screen. Only above a list: no
 /// wallet, no total.
+///
+/// Under it, how it is spread. While a part is chosen there, its wallet
+/// takes the place of the total, in the very room the total had: nothing
+/// under it moves.
 class _AllWallets extends ConsumerWidget {
-  const _AllWallets({required this.wallets});
+  const _AllWallets({
+    required this.total,
+    required this.shares,
+    required this.chosen,
+    required this.onChoose,
+  });
 
-  /// The rows under it, in their order.
-  final List<WalletMeta> wallets;
+  final TotalBalance? total;
+
+  /// What the bar shows: null for no bar, empty for a blank one.
+  final List<WalletShare>? shares;
+  final WalletShare? chosen;
+  final ValueChanged<String?> onChoose;
 
   /// What the button beside the figure takes above and under it, and
   /// where the button stops so that its icon, not its target, ends on
@@ -658,14 +741,15 @@ class _AllWallets extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    // The last figure stays while the next is read; a failed read says
-    // nothing rather than a wrong sum.
-    final read = ref.watch(totalBalanceProvider);
-    // Another network's figure, kept through the read of this one's
-    // after a switch, is no answer either.
     final network = ref.watch(settingsProvider).value?.activeNetwork;
-    final total = read.value?.network == network ? read.value : null;
-    if (read.hasError && total == null) return const SizedBox.shrink();
+    final total = this.total;
+    // A failed read says nothing rather than a wrong sum.
+    if (ref.watch(totalBalanceProvider).hasError && total == null) {
+      return const SizedBox.shrink();
+    }
+    final chosen = this.chosen;
+    final shares = this.shares;
+    final unit = ref.watch(unitProvider);
     return Padding(
       key: const ValueKey('all-wallets'),
       padding: const EdgeInsets.fromLTRB(
@@ -678,53 +762,170 @@ class _AllWallets extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Said with the figure, which it names.
-          ExcludeSemantics(child: FieldLabel('All wallets', tokens: tokens)),
+          ExcludeSemantics(
+            child: chosen == null
+                ? FieldLabel('All wallets', tokens: tokens)
+                : _name(context, tokens, chosen, total!),
+          ),
           const SizedBox(height: GerfautSpacing.sm - _figureInset),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: _figureInset),
-                  child: MergeSemantics(
-                    child: Semantics(
-                      label: 'All wallets',
-                      child: _figure(tokens, total, network),
+              Expanded(child: _figures(tokens, network)),
+              // Touching it does not let go of the wallet by itself:
+              // hiding the amounts does.
+              const TapRegion(groupId: ShareBar.region, child: MaskButton()),
+            ],
+          ),
+          if (shares != null)
+            Padding(
+              padding: const EdgeInsets.only(
+                top: GerfautSpacing.gutter - ShareBar.reach,
+                right: GerfautSpacing.md - _outdent,
+              ),
+              child: ShareBar(
+                shares: shares,
+                total: total?.totalSats ?? 0,
+                selected: chosen?.id,
+                onSelect: onChoose,
+                format: (sats) => formatAmount(sats, unit),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The chosen wallet, on the line of the label it replaces: its icon,
+  /// its name, and what it holds of them all. The words that say of what
+  /// give way before the name does.
+  Widget _name(
+    BuildContext context,
+    GerfautTokens tokens,
+    WalletShare chosen,
+    TotalBalance total,
+  ) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final glyph = WordGlyph.sizeAt(context, 14);
+    final height = lineHeight(tokens.label, scaler);
+    final style = tokens.bodySmall.copyWith(
+      height: 1.2,
+      fontWeight: FontWeight.w500,
+      fontVariations: const [FontVariation('wght', 500)],
+    );
+    final strong = style.copyWith(
+      fontWeight: FontWeight.w600,
+      fontVariations: const [FontVariation('wght', 600)],
+    );
+    const gap = 6.0;
+    final percent = percentOf(chosen.sats, total.totalSats);
+    final whole = '$percent of all wallets';
+    return Padding(
+      padding: const EdgeInsets.only(right: GerfautSpacing.md - _outdent),
+      child: SizedBox(
+        height: height,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide =
+                glyph +
+                2 * gap +
+                textWidth(chosen.name, strong, scaler) +
+                textWidth(whole, strong, scaler);
+            return Row(
+              children: [
+                WalletGlyph(chosen.icon, size: glyph, color: tokens.text),
+                const SizedBox(width: gap),
+                Flexible(
+                  child: Text(
+                    chosen.name,
+                    style: style,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: gap),
+                Text(
+                  wide <= box.maxWidth ? whole : percent,
+                  style: strong,
+                  maxLines: 1,
+                  softWrap: false,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// The total, or the chosen wallet's figure in its room, with the way
+  /// back to all of them beside it.
+  Widget _figures(GerfautTokens tokens, Network? network) {
+    final chosen = this.chosen;
+    final total = this.total;
+    return ConstrainedBox(
+      // The height of the button beside it, which the way back shares.
+      constraints: const BoxConstraints(minHeight: GerfautTouch.target),
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: _figureInset),
+            // Out of sight, the total still holds its room.
+            child: Visibility(
+              visible: chosen == null,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: MergeSemantics(
+                child: Semantics(
+                  label: 'All wallets',
+                  child: _figure(tokens, total, network),
+                ),
+              ),
+            ),
+          ),
+          if (chosen != null && total != null) ...[
+            Positioned.fill(
+              top: _figureInset,
+              right: GerfautTouch.target,
+              child: MergeSemantics(
+                child: Semantics(
+                  label:
+                      '${chosen.name}, '
+                      '${spokenPercentOf(chosen.sats, total.totalSats)} '
+                      'of all wallets',
+                  // A shorter amount may shrink less than the total did,
+                  // and stand taller: it keeps to the room all the same.
+                  child: LayoutBuilder(
+                    builder: (context, box) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.topLeft,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: box.maxWidth),
+                        child: BalanceAmount(
+                          sats: chosen.sats,
+                          network: total.network,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-              const MaskButton(),
-            ],
-          ),
-          // Blank while the figure is a dash or a mask: how a sum is
-          // spread is hidden with the sum. Blank too when the parts do
-          // not make the figure, two wallets sharing a coin that the
-          // total counts once. It stands from two wallets on, whatever
-          // they hold, so being there says nothing.
-          if (wallets.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(
-                top: GerfautSpacing.gutter,
-                right: GerfautSpacing.md - _outdent,
-              ),
-              child: ShareRuler(
-                shares:
-                    total != null &&
-                        total.known &&
-                        !ref.watch(maskedProvider) &&
-                        wallets.fold(
-                              0,
-                              (sum, w) => sum + w.cachedBalance.total,
-                            ) ==
-                            total.totalSats
-                    ? [
-                        for (final wallet in wallets)
-                          (sats: wallet.cachedBalance.total, name: wallet.name),
-                      ]
-                    : const [],
+            ),
+            Positioned(
+              top: 0,
+              right: 0,
+              child: TapRegion(
+                groupId: ShareBar.region,
+                child: IconButton(
+                  tooltip: 'Back to all wallets',
+                  onPressed: () => onChoose(null),
+                  style: IconButton.styleFrom(foregroundColor: tokens.text),
+                  icon: const Icon(LucideIcons.x, size: 20),
+                ),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -785,6 +986,7 @@ class WalletRow extends StatelessWidget {
     required this.onTap,
     this.first = false,
     this.last = false,
+    this.chosen = false,
     this.error,
     this.alert,
     this.coverage,
@@ -798,6 +1000,10 @@ class WalletRow extends StatelessWidget {
   /// finger tints follows the frame's corners.
   final bool first;
   final bool last;
+
+  /// Its part is the one chosen on the bar under the total: the row
+  /// lights up.
+  final bool chosen;
 
   /// The wallet's first sync is under way: its zero is no answer, and a
   /// dash stands in its place, saying "Syncing…" to a screen reader.
@@ -845,42 +1051,55 @@ class WalletRow extends StatelessWidget {
           children: [
             if (!first && !lifted)
               Divider(height: 1, thickness: 1, color: tokens.rule),
-            Material(
-              type: MaterialType.transparency,
-              borderRadius: corners,
-              clipBehavior: Clip.antiAlias,
-              child: Semantics(
-                button: true,
-                child: FocusRing(
-                  radius: 0,
-                  gap: 0,
-                  child: InkWell(
-                    focusColor: Colors.transparent,
-                    onTap: onTap,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _facts(context, tokens),
-                        // A band opens its place when there is something
-                        // to say and closes it after, instead of resizing
-                        // the row in one jump. A row built with one is
-                        // drawn with it.
-                        OpeningPlace(
-                          child: coverage == null
-                              ? null
-                              : _band(LiveCoveragePill(coverage: coverage!)),
-                        ),
-                        OpeningPlace(
-                          child: alert == null
-                              ? null
-                              : _band(_timelock(tokens, alert!)),
-                        ),
-                        OpeningPlace(
-                          child: error == null
-                              ? null
-                              : _band(_syncFailed(tokens, error!), vertical: 0),
-                        ),
-                      ],
+            AnimatedContainer(
+              duration: GerfautMotion.reduced(context)
+                  ? Duration.zero
+                  : GerfautMotion.fast,
+              curve: GerfautMotion.ease,
+              decoration: BoxDecoration(
+                color: tokens.surfaceSunken.withValues(alpha: chosen ? 1 : 0),
+                borderRadius: corners,
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: corners,
+                clipBehavior: Clip.antiAlias,
+                child: Semantics(
+                  button: true,
+                  child: FocusRing(
+                    radius: 0,
+                    gap: 0,
+                    child: InkWell(
+                      focusColor: Colors.transparent,
+                      onTap: onTap,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _facts(context, tokens),
+                          // A band opens its place when there is something
+                          // to say and closes it after, instead of resizing
+                          // the row in one jump. A row built with one is
+                          // drawn with it.
+                          OpeningPlace(
+                            child: coverage == null
+                                ? null
+                                : _band(LiveCoveragePill(coverage: coverage!)),
+                          ),
+                          OpeningPlace(
+                            child: alert == null
+                                ? null
+                                : _band(_timelock(tokens, alert!)),
+                          ),
+                          OpeningPlace(
+                            child: error == null
+                                ? null
+                                : _band(
+                                    _syncFailed(tokens, error!),
+                                    vertical: 0,
+                                  ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -906,8 +1125,8 @@ class WalletRow extends StatelessWidget {
         // Its ink stays neutral, the accent is for what can be acted on.
         IconChip.glyph(
           glyph: WalletGlyph(wallet.icon),
-          ink: tokens.textMuted,
-          fill: tokens.surfaceSunken,
+          ink: chosen ? tokens.text : tokens.textMuted,
+          fill: chosen ? tokens.surface : tokens.surfaceSunken,
         ),
         const SizedBox(width: GerfautSpacing.gutter),
         Expanded(
@@ -961,20 +1180,17 @@ class WalletRow extends StatelessWidget {
     ),
   );
 
-  /// Amber, open or not: the Policy page states where a path stands, the
-  /// list asks for a look.
+  /// In the ink of the Policy page's bar, so a color says one step only
+  /// throughout the app.
   Widget _timelock(GerfautTokens tokens, TimelockAlert alert) {
-    final style = tokens.label.copyWith(color: tokens.pending);
+    final ink = timelockInk(alert.tone, tokens);
+    final style = tokens.label.copyWith(color: ink);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         FirstLine(
           style: style,
-          child: WordGlyph(
-            timelockGlyph(alert),
-            size: 14,
-            color: tokens.pending,
-          ),
+          child: WordGlyph(timelockGlyph(alert), size: 14, color: ink),
         ),
         const SizedBox(width: GerfautSpacing.xs),
         Expanded(child: Text(timelockSentence(alert), style: style)),

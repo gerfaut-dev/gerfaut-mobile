@@ -498,6 +498,11 @@ TimelockAlert makeTimelockAlert(
   bool stale = false,
 }) {
   return TimelockAlert(
+    tone: standing is TimelockOpen
+        ? BranchTone.confirmed
+        : days < 7
+        ? BranchTone.imminent
+        : BranchTone.pending,
     walletId: walletId,
     path: path,
     role: BranchRole.recovery,
@@ -1885,6 +1890,7 @@ class FakeBridge implements GerfautBridge {
             path: alert.path,
             role: alert.role,
             standing: alert.standing,
+            tone: alert.tone,
             coins: alert.coins,
             of: alert.of,
             badge: alert.badge && asked.badge,

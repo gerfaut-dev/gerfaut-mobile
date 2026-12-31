@@ -8,6 +8,7 @@ import 'package:gerfaut/src/policy_text.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/status_pill.dart';
+import 'package:gerfaut/widgets/wait_bar.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'core_policies.dart';
@@ -54,15 +55,15 @@ Future<List<String>> _readPage(WidgetTester tester, String json) async {
       case StatusPill(:final tone, :final icon, :final label):
         lines.add('[${tone.name} ${_glyph(icon)}] $label');
         return;
-      case LockProgress(:final progress):
-        lines.add('[bar ${(progress * 100).round()}%]');
+      case WaitBar(:final progress):
+        lines.add('[bar ${progress == null ? '100%' : waitShare(progress)}]');
         return;
       case Text(:final data, :final textSpan):
         final text = data ?? textSpan!.toPlainText();
         lines.add(
           text.replaceFirst(
-            RegExp(r'^Around \w{3} \d{1,2}, \d{4}$'),
-            'Around [date]',
+            RegExp(r'^Unlocks around \w{3} \d{1,2}, \d{4}$'),
+            'Unlocks around [date]',
           ),
         );
         return;
@@ -101,13 +102,16 @@ void main() {
         'Key D',
         'ee7ab90c',
         '4\u00A0320 blocks after the coin arrives ≈ 30 days',
-        '[pending clock] 1 of 3 coins unlocked',
+        '[imminent clock] 1 of 3 coins unlocked',
         '1 waiting for a block',
-        'NEXT COIN',
-        '319 blocks ≈ 2 days 5 hours',
+        'NEXT COIN TO UNLOCK',
+        'Very soon',
+        '≈ 2 days 5 hours left',
+        '319 blocks',
         '[bar 93%]',
-        '93% of the wait',
-        'Around [date]',
+        '93% of the wait is over',
+        'Unlocks around [date]',
+        'Refresh the timelock: sweep your coins to an address of this wallet to restart the wait.',
         'EMERGENCY',
         'Key D and a wait of 26\u00A0280 blocks',
         'Key D',
@@ -115,11 +119,12 @@ void main() {
         '26\u00A0280 blocks after the coin arrives ≈ 183 days',
         '[neutral clock] 1 of 3 coins unlocked',
         '1 waiting for a block',
-        'NEXT COIN',
-        '22\u00A0279 blocks ≈ 155 days',
+        'NEXT COIN TO UNLOCK',
+        '≈ 155 days left',
+        '22\u00A0279 blocks',
         '[bar 15%]',
-        '15% of the wait',
-        'Around [date]',
+        '15% of the wait is over',
+        'Unlocks around [date]',
         'RECOVERY 3',
         'Key C and a wait of 52\u00A0560 blocks',
         'Key C',
@@ -127,11 +132,12 @@ void main() {
         '52\u00A0560 blocks after the coin arrives ≈ 1 year',
         '[neutral clock] 1 of 3 coins unlocked',
         '1 waiting for a block',
-        'NEXT COIN',
-        '48\u00A0559 blocks ≈ 337 days',
+        'NEXT COIN TO UNLOCK',
+        '≈ 337 days left',
+        '48\u00A0559 blocks',
         '[bar 8%]',
-        '8% of the wait',
-        'Around [date]',
+        '8% of the wait is over',
+        'Unlocks around [date]',
         'KEYS',
         'Key A  ·  3442193e',
         'xpub661M…GMcet8',
@@ -162,11 +168,12 @@ void main() {
         '5c1bd648',
         '52\u00A0560 blocks after the coin arrives ≈ 1 year',
         '[neutral clock] 1 of 2 coins unlocked',
-        'NEXT COIN',
-        '42\u00A0559 blocks ≈ 296 days',
+        'NEXT COIN TO UNLOCK',
+        '≈ 296 days left',
+        '42\u00A0559 blocks',
         '[bar 19%]',
-        '19% of the wait',
-        'Around [date]',
+        '19% of the wait is over',
+        'Unlocks around [date]',
         'KEYS',
         'Key A  ·  3442193e',
         'xpub661M…GMcet8',
@@ -195,6 +202,9 @@ void main() {
         '5c1bd648',
         '52\u00A0560 blocks after the coin arrives ≈ 1 year',
         '[confirmed check] 2 of 2 coins unlocked',
+        'Unlocked',
+        '[bar 100%]',
+        'Recovery can now spend every coin',
         'KEYS',
         'Key A  ·  3442193e',
         'xpub661M…GMcet8',
@@ -221,14 +231,15 @@ void main() {
         'bef5a2f9',
         'block 801\u00A0432 ≈ in 10 days',
         '[pending clock] In 1\u00A0432 blocks ≈ 10 days',
-        'Around [date]',
+        'Unlocks around [date]',
+        'Soon',
         'EMERGENCY',
         'Key B and Mar 17, 2030 reached',
         'Key B',
         '5c1bd648',
         'after Mar 17, 2030 ≈ in 5 years',
         '[neutral clock] In 5 years',
-        'Around [date]',
+        'Unlocks around [date]',
         "Time locks compare against this device's clock; the chain can lag by up to two hours.",
         'KEYS',
         'Key A  ·  3442193e',

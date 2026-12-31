@@ -8,6 +8,12 @@ import '../src/state.dart';
 import '../theme/tokens.dart';
 import 'status_pill.dart';
 
+/// What a failed Tor holds back. The core says failed only while the
+/// server has to be reached through Tor, and then refuses each of these
+/// rather than send it directly.
+const String nothingWithoutTor =
+    'No sync, broadcast, price or update check goes out without Tor.';
+
 /// What the connections do now, in a sentence: the Tor card shows it,
 /// and the pill says it after its label to a screen reader, from the
 /// same answer of the core, so the two never tell different stories.
@@ -18,7 +24,7 @@ String torActivityDetail(TorActivity activity) {
     TorConnecting() => 'Connections to your server wait for Tor.',
     TorOn(via: TorVia.embedded) => 'Connections go through the built-in Tor.',
     TorOn() => 'Connections go through the Tor app on this phone.',
-    TorFailed(:final error) => sentence(error),
+    TorFailed(:final error) => '${sentence(error)} $nothingWithoutTor',
   };
 }
 

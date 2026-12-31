@@ -274,6 +274,7 @@ final Map<String, _Entry> _contract = {
   'BroadcastReport': _reads(BroadcastReport.fromJson),
   'CoinStanding': _reads(CoinStanding.fromJson),
   'CoinState': _reads(CoinState.fromJson),
+  'CoinWait': _reads(CoinWait.fromJson),
   'BroadcastStanding': _enum(
     BroadcastStanding.values,
     (v) => v.id,

@@ -2851,6 +2851,7 @@ class TimelockAlert {
     required this.path,
     required this.role,
     required this.standing,
+    required this.tone,
     required this.coins,
     required this.of,
     required this.badge,
@@ -2868,6 +2869,7 @@ class TimelockAlert {
       standing: TimelockStanding.fromJson(
         json['standing'] as Map<String, dynamic>,
       ),
+      tone: BranchTone.fromId(json['tone'] as String),
       coins: json['coins'] as int,
       of: json['of'] as int,
       badge: json['badge'] as bool,
@@ -2886,6 +2888,9 @@ class TimelockAlert {
   final String path;
   final BranchRole role;
   final TimelockStanding standing;
+
+  /// The tone the Policy page shows that coin in.
+  final BranchTone tone;
 
   /// How many of the wallet's coins the standing speaks for, out of
   /// [of].
@@ -4851,10 +4856,12 @@ class NeedsPreimage extends BranchState {
 
 /// The tone the core shows a branch's state in: confirmed when it is
 /// open, pending when it opens within the threshold of the timelock
-/// alerts, neutral otherwise.
+/// alerts, imminent in the last stretch before it opens, neutral
+/// otherwise.
 enum BranchTone {
   confirmed('confirmed'),
   pending('pending'),
+  imminent('imminent'),
   neutral('neutral');
 
   const BranchTone(this.id);
@@ -4863,6 +4870,23 @@ enum BranchTone {
 
   static BranchTone fromId(String id) =>
       BranchTone.values.firstWhere((t) => t.id == id);
+}
+
+/// A wait counted from a coin's own confirmation.
+class CoinWait {
+  const CoinWait({required this.totalSeconds, required this.restartable});
+
+  factory CoinWait.fromJson(Map<String, dynamic> json) => CoinWait(
+    totalSeconds: json['total_seconds'] as int,
+    restartable: json['restartable'] as bool,
+  );
+
+  /// The whole of it, in seconds, blocks at ten minutes each.
+  final int totalSeconds;
+
+  /// Whether moving the coin starts it over, and can be done now:
+  /// another path of the wallet can spend that coin.
+  final bool restartable;
 }
 
 /// One way to spend: a top-level alternative of the policy.
@@ -4877,6 +4901,7 @@ class PolicyBranch {
     required this.state,
     required this.spendableNow,
     required this.tone,
+    this.wait,
     this.coins = const [],
   });
 
@@ -4895,6 +4920,9 @@ class PolicyBranch {
       state: BranchState.fromJson(json['state'] as Map<String, dynamic>),
       spendableNow: json['spendable_now'] as bool,
       tone: BranchTone.fromId(json['tone'] as String),
+      wait: json['wait'] == null
+          ? null
+          : CoinWait.fromJson(json['wait'] as Map<String, dynamic>),
       // Absent from a snapshot written before coins were read one by
       // one: no coin then has a standing of its own.
       coins: (json['coins'] as List? ?? const [])
@@ -4922,6 +4950,11 @@ class PolicyBranch {
 
   /// The colour [state] is shown in, the core's call.
   final BranchTone tone;
+
+  /// The wait of the coin that opens first, when it is one counted from
+  /// the coin: what is left is a share of it. Null when a fixed height
+  /// or date is what that coin waits for, or when nothing is locked.
+  final CoinWait? wait;
 
   /// Where each coin of the wallet stands on this branch, the reading
   /// [state] sums up. Empty when the branch has no timelock, needs a

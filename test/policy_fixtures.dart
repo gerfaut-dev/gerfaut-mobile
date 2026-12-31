@@ -32,14 +32,16 @@ Map<String, dynamic> _remaining(int blocks) => {
 /// A Liana-style wallet: Key A spends any time, Key B once a coin has
 /// waited a year. One coin, [remainingBlocks] short of its unlock. The
 /// recovery path is in the [tone] the core gives it: neutral for the
-/// default coin, pending for one under thirty days, confirmed once
-/// every coin is open.
+/// default coin, pending for one under thirty days, imminent for one
+/// under a week, confirmed once every coin is open. The wait starts over
+/// when the coin moves, unless not [restartable].
 Map<String, dynamic> lianaPolicyJson({
   int remainingBlocks = 20440,
   int unlocked = 0,
   int waiting = 0,
   int locked = 1,
   String tone = 'neutral',
+  bool restartable = true,
 }) {
   final next = locked > 0 ? _remaining(remainingBlocks) : null;
   final perCoin = {
@@ -103,6 +105,9 @@ Map<String, dynamic> lianaPolicyJson({
         'state': perCoin,
         'spendable_now': false,
         'tone': tone,
+        'wait': next == null
+            ? null
+            : {'total_seconds': yearInBlocks * 600, 'restartable': restartable},
       },
     ],
     'tip_height': fixtureTip,

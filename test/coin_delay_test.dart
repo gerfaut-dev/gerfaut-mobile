@@ -43,7 +43,7 @@ void main() {
     final delay = coinDelay(_core(recoveryPathsPolicy), _partway)!;
 
     expect(delay.text, 'Recovery in about 2 days 5 hours');
-    expect(delay.tone, BranchTone.pending);
+    expect(delay.tone, BranchTone.imminent);
     expect(delay.open, isFalse);
   });
 
