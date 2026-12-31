@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi' show Abi;
 
 import 'package:flutter/material.dart' hide LockState;
 import 'package:flutter/services.dart';
@@ -13,7 +14,7 @@ import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/lock.dart';
 import 'package:gerfaut/src/models.dart' hide LockState;
 import 'package:gerfaut/src/state.dart';
-import 'package:gerfaut/src/updates.dart' show appVersion;
+import 'package:gerfaut/src/updates.dart' show abiProvider, appVersion;
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/toast.dart';
@@ -53,6 +54,7 @@ Future<void> openAbout(
   FakeBridge bridge, {
   Size size = const Size(800, 2400),
   double textScale = 1,
+  Abi abi = Abi.androidArm64,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -65,6 +67,7 @@ Future<void> openAbout(
       overrides: [
         bridgeProvider.overrideWithValue(bridge),
         disguiseServiceProvider.overrideWithValue(FakeDisguise()),
+        abiProvider.overrideWithValue(abi),
       ],
       child: MaterialApp(
         theme: themeFrom(GerfautTokens.light, Brightness.light),

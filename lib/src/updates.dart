@@ -16,8 +16,10 @@
 // never while it is locked or disguised, and shows what comes back.
 // The About card can still ask on demand, and that one starts Tor.
 //
-// The pages a version opens are constants of this file: nothing the
+// The addresses a version opens are constants of this file: nothing the
 // network says can choose where the browser goes.
+
+import 'dart:ffi' show Abi;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,14 +35,12 @@ import 'state.dart';
 /// release never announces itself to the people already running it.
 const String appVersion = '0.2.0-rc.3';
 
-/// Where "View release" and "Get" go: the Android card of the download
-/// page of the site. The one place to change when the app is listed on a
-/// store.
+/// Where "View release" goes, and "Get" on a processor no file is for:
+/// the Android card of the download page of the site.
 const String releasePageUrl = 'https://gerfaut-wallet.com/download#android';
 
-/// Where the same buttons go for a release candidate, since the download
-/// page only has releases: the site sends it on to the candidate being
-/// tested. An installed app keeps this address.
+/// Where they go for a release candidate: the site leads to the files of
+/// the one being tested. An installed app keeps this address.
 const String candidatePageUrl = 'https://gerfaut-wallet.com/candidate/android';
 
 /// What is said beside a version that is a release candidate.
@@ -66,6 +66,37 @@ typedef Offer = ({String version, bool isCandidate});
 /// The page [isCandidate] says a version is downloaded from.
 Uri downloadPage({required bool isCandidate}) =>
     Uri.parse(isCandidate ? candidatePageUrl : releasePageUrl);
+
+/// The processor this app was built for: an update of the same kind
+/// always installs over it.
+final abiProvider = Provider<Abi>((_) => Abi.current());
+
+/// Where "Get" has the browser download a version: the file for [abi],
+/// or the page on a processor no file is for. The site leads each
+/// address to the file of the version it offers, so an installed app
+/// keeps them. The one place to change when the app is listed on a store.
+Uri downloadAddress({required bool isCandidate, required Abi abi}) =>
+    switch ((abi, isCandidate)) {
+      (Abi.androidArm64, false) => Uri.parse(
+        'https://gerfaut-wallet.com/get/android/arm64-v8a',
+      ),
+      (Abi.androidArm64, true) => Uri.parse(
+        'https://gerfaut-wallet.com/get/candidate/android/arm64-v8a',
+      ),
+      (Abi.androidArm, false) => Uri.parse(
+        'https://gerfaut-wallet.com/get/android/armeabi-v7a',
+      ),
+      (Abi.androidArm, true) => Uri.parse(
+        'https://gerfaut-wallet.com/get/candidate/android/armeabi-v7a',
+      ),
+      (Abi.androidX64, false) => Uri.parse(
+        'https://gerfaut-wallet.com/get/android/x86_64',
+      ),
+      (Abi.androidX64, true) => Uri.parse(
+        'https://gerfaut-wallet.com/get/candidate/android/x86_64',
+      ),
+      _ => downloadPage(isCandidate: isCandidate),
+    };
 
 class UpdateState {
   const UpdateState({this.status = const UpdateStatus(), this.notice});
