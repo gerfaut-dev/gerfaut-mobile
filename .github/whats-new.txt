@@ -1,0 +1,7 @@
+gerfaut-notes 1
+app android
+version 0.2.0-rc.4
+A window says what is new in each version
+A notification for new versions, even while Gerfaut is closed
+The update button downloads the right APK for your phone
+Policy says that a block opens a timelock set to a date

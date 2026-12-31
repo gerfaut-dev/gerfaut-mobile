@@ -1879,7 +1879,7 @@ dependencies = [
 
 [[package]]
 name = "gerfaut-core"
-version = "0.2.0-rc.3"
+version = "0.2.0-rc.4"
 dependencies = [
  "argon2",
  "arti-client",
@@ -3730,7 +3730,7 @@ dependencies = [
 
 [[package]]
 name = "rust_lib_gerfaut"
-version = "0.2.0-rc.3"
+version = "0.2.0-rc.4"
 dependencies = [
  "flutter_rust_bridge",
  "gerfaut-core",
