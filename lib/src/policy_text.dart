@@ -5,7 +5,7 @@
 // without a widget. The order of the branches and the tone of their
 // state are the core's: nothing here sorts or colours.
 
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'format.dart';
 import 'models.dart';
@@ -691,6 +691,9 @@ enum StateTone {
   /// pending.
   soon,
 
+  /// The last stretch before it opens: the core's imminent.
+  verySoon,
+
   /// Locked, further off than that, or for a time nobody knows yet.
   far,
 
@@ -707,6 +710,7 @@ enum StateTone {
 StateTone _lookOf(PolicyBranch branch) => switch (branch.tone) {
   BranchTone.confirmed => StateTone.open,
   BranchTone.pending => StateTone.soon,
+  BranchTone.imminent => StateTone.verySoon,
   BranchTone.neutral => switch (branch.state) {
     NoCoinsBranch() || PerCoinBranch(next: null) => StateTone.idle,
     NeedsPreimage() => StateTone.secret,
@@ -714,16 +718,68 @@ StateTone _lookOf(PolicyBranch branch) => switch (branch.tone) {
   },
 };
 
-/// Where a branch stands, worded for its pill.
-class BranchStatus {
-  const BranchStatus(
-    this.tone,
-    this.label, {
-    this.date,
-    this.progress,
-    this.nextCoin,
-    this.waiting,
+/// The step of a wait that is near, in a word; null for one further off
+/// and for a path that is open.
+String? stepWord(StateTone tone) => switch (tone) {
+  StateTone.soon => 'Soon',
+  StateTone.verySoon => 'Very soon',
+  _ => null,
+};
+
+/// What stands under a branch's pill, on the way to its opening.
+sealed class Countdown {
+  const Countdown();
+}
+
+/// The coin that opens first, and how long it still waits.
+class NextCoinCountdown extends Countdown {
+  const NextCoinCountdown({
+    required this.left,
+    required this.blocks,
+    required this.date,
+    required this.progress,
+    required this.refresh,
   });
+
+  /// "≈ 12 days left".
+  final String left;
+
+  /// "1 728 blocks"; null for a wait counted in time alone.
+  final String? blocks;
+
+  /// The estimated day it opens.
+  final String? date;
+
+  /// The share of the wait behind it, 0 to 1. Null when a fixed height
+  /// or date decides: that wait has no start to measure from.
+  final double? progress;
+
+  /// Whether to say how to start the wait over: once it is near, and
+  /// only where moving the coin does it.
+  final bool refresh;
+}
+
+/// A fixed height or date, the same for every coin.
+class FixedCountdown extends Countdown {
+  const FixedCountdown({required this.date});
+
+  /// The estimated day it comes.
+  final String date;
+}
+
+/// A coin waits, for a time nobody knows before the first sync.
+class UnknownCountdown extends Countdown {
+  const UnknownCountdown();
+}
+
+/// Every coin has done its wait.
+class CountdownOver extends Countdown {
+  const CountdownOver();
+}
+
+/// Where a branch stands: its pill, and what is said under it.
+class BranchStatus {
+  const BranchStatus(this.tone, this.label, {this.waiting, this.countdown});
 
   final StateTone tone;
 
@@ -731,20 +787,12 @@ class BranchStatus {
   /// unlocked", "No coins yet".
   final String label;
 
-  /// What the coin that opens first has left, under a relative lock:
-  /// "1 432 blocks ≈ 10 days", or that it is not known yet.
-  final String? nextCoin;
-
   /// The coins whose lock has run out and that the next block opens:
   /// "2 waiting for a block". Null when there is none.
   final String? waiting;
 
-  /// The estimated day the countdown ends, when there is one.
-  final String? date;
-
-  /// How far along the nearest coin's wait is, 0 to 1, for a relative
-  /// lock with a coin to count from.
-  final double? progress;
+  /// What is left before it opens; null when nothing counts down.
+  final Countdown? countdown;
 }
 
 /// The state of a branch as its pill says it.
@@ -764,7 +812,10 @@ BranchStatus describeBranchState(PolicyBranch branch) {
       return BranchStatus(
         tone,
         'In ${remainingWords(until)}',
-        date: _dateOf(until),
+        countdown: switch (_dateOf(until)) {
+          null => null,
+          final date => FixedCountdown(date: date),
+        },
       );
     case PerCoinBranch(
       :final unlocked,
@@ -774,32 +825,68 @@ BranchStatus describeBranchState(PolicyBranch branch) {
     ):
       // Counted the same way whatever the number of coins, one
       // included, as the desktop app counts them. The pill keeps to the
-      // count: how long the next coin waits is the "Next coin" line's
-      // to say, and the coins a block away have a line of their own.
-      // Before the first sync there is no tip to count the next coin
-      // from: that it waits is known, for how long is not yet, and the
-      // line says when it will be.
-      final counted = next != null && _known(next);
+      // count: how long the next coin waits is the countdown's to say,
+      // and the coins a block away have a line of their own.
       return BranchStatus(
         tone,
         '${groupThousands('$unlocked')} of ${groupThousands('$total')} '
         '${total == 1 ? 'coin' : 'coins'} unlocked',
-        date: next == null ? null : _dateOf(next),
-        progress: next == null ? null : _progress(branch, next),
-        nextCoin: next == null
-            ? null
-            : counted
-            ? remainingWords(next)
-            : nextCoinUnknownWords,
         waiting: waiting > 0
             ? '${groupThousands('$waiting')} waiting for a block'
             : null,
+        countdown: next == null
+            ? (tone == StateTone.open ? const CountdownOver() : null)
+            : _nextCoin(branch, next),
       );
   }
 }
 
-/// What the "Next coin" line says of a coin that has no count yet.
-const String nextCoinUnknownWords = 'known after the first sync';
+/// The countdown of the coin that opens first.
+Countdown _nextCoin(PolicyBranch branch, Remaining next) {
+  // Before the first sync there is no tip to count the coin from: that
+  // it waits is known, for how long is not yet. No figure, no bar.
+  if (!_known(next)) return const UnknownCountdown();
+  final wait = branch.wait;
+  final seconds = next.remainingSeconds;
+  final blocks = next.remainingBlocks;
+  return NextCoinCountdown(
+    left: _leftWords(next),
+    // Without a time, the blocks are already the figure.
+    blocks: blocks == null || seconds == null ? null : formatBlocks(blocks),
+    date: _dateOf(next),
+    progress: wait == null || seconds == null
+        ? null
+        : ((wait.totalSeconds - seconds) / wait.totalSeconds).clamp(0.0, 1.0),
+    refresh:
+        wait != null &&
+        wait.restartable &&
+        (branch.tone == BranchTone.pending ||
+            branch.tone == BranchTone.imminent),
+  );
+}
+
+/// What is left, on its own: "≈ 70 days left", "Under a minute left".
+/// In blocks when the time is not known.
+String _leftWords(Remaining remaining) {
+  final seconds = remaining.remainingSeconds;
+  if (seconds == null) {
+    final blocks = remaining.remainingBlocks;
+    return blocks == null
+        ? 'Unknown time left'
+        : '${formatBlocks(blocks)} left';
+  }
+  final words = formatDuration(seconds, hedge: false);
+  return words.startsWith('under')
+      ? '${words.replaceFirst('u', 'U')} left'
+      : '≈ $words left';
+}
+
+/// The share of a wait that is not over, as it is written: "67%", "<1%"
+/// once a block has counted. It stops at 99: the hundredth is the
+/// opening itself.
+String waitShare(double progress) => progress > 0 && progress < 0.01
+    ? '<1%'
+    : '${min(99, (progress * 100).round())}%';
 
 /// Whether any figure of a countdown is known.
 bool _known(Remaining remaining) =>
@@ -825,13 +912,4 @@ String remainingWords(Remaining remaining) {
 String? _dateOf(Remaining remaining) {
   final at = remaining.unlocksAtUnix;
   return at == null ? null : formatDate(at);
-}
-
-/// (total − remaining) / total of the nearest coin against the wait of
-/// [_lockDuration]; null without one.
-double? _progress(PolicyBranch branch, Remaining next) {
-  final total = _lockDuration(branch);
-  final left = secondsLeft(next);
-  if (total == null || total <= 0 || left == null) return null;
-  return ((total - left) / total).clamp(0.0, 1.0);
 }

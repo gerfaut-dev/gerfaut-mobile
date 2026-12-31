@@ -6,6 +6,7 @@ import '../src/format.dart';
 import '../src/models.dart';
 import '../src/policy_text.dart';
 import '../src/state.dart';
+import '../src/timelocks.dart';
 import '../theme/tokens.dart';
 import '../widgets/address_chip.dart';
 import '../widgets/amounts.dart';
@@ -459,11 +460,7 @@ class _CoinDelayLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    final color = switch (delay.tone) {
-      BranchTone.confirmed => tokens.confirmed,
-      BranchTone.pending => tokens.pending,
-      BranchTone.neutral => tokens.textMuted,
-    };
+    final color = timelockInk(delay.tone, tokens);
     final ink = style.copyWith(color: color);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

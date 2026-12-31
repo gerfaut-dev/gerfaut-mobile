@@ -15,7 +15,6 @@ import '../widgets/address_chip.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/facts.dart';
-import '../widgets/graduation.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/motion.dart';
 import '../widgets/notice.dart';
@@ -23,6 +22,7 @@ import '../widgets/section_card.dart';
 import '../widgets/strip.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/toast.dart';
+import '../widgets/wait_bar.dart';
 import '../widgets/page_edges.dart';
 import '../widgets/readable_width.dart';
 import '../widgets/word_glyph.dart';
@@ -360,10 +360,8 @@ class _BranchCard extends StatelessWidget {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final keys = _keysOf(branch.condition);
     final status = describeBranchState(branch);
-    final date = status.date;
-    final progress = status.progress;
-    final nextCoin = status.nextCoin;
     final waiting = status.waiting;
+    final countdown = status.countdown;
 
     return Container(
       decoration: SectionCard.frame(tokens),
@@ -439,60 +437,12 @@ class _BranchCard extends StatelessWidget {
                     style: tokens.label.copyWith(color: tokens.textMuted),
                   ),
                 ],
-                if (nextCoin != null) ...[
-                  const SizedBox(height: GerfautSpacing.sm),
-                  // What the pill leaves out: how long the coin that opens
-                  // first still waits, in blocks and in time.
-                  Wrap(
-                    spacing: GerfautSpacing.sm,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      FieldLabel('Next coin', tokens: tokens),
-                      Text(
-                        nextCoin,
-                        style: tokens.bodySmall.copyWith(color: tokens.text),
-                      ),
-                    ],
-                  ),
-                ],
-                if (progress != null) ...[
-                  const SizedBox(height: GerfautSpacing.sm),
-                  LockProgress(progress: progress),
-                ],
-                // The ruler ends on the day the path opens, so the date
-                // stands at its end and how far the wait has come at its
-                // start.
-                if (progress != null || date != null) ...[
-                  SizedBox(
-                    height: progress != null
-                        ? GerfautSpacing.xs
-                        : GerfautSpacing.sm,
-                  ),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      spacing: GerfautSpacing.sm,
-                      children: [
-                        if (progress != null)
-                          // The ruler says it to a screen reader.
-                          ExcludeSemantics(
-                            child: Text(
-                              '${(progress * 100).round()}% of the wait',
-                              style: tokens.label.copyWith(
-                                color: tokens.textMuted,
-                              ),
-                            ),
-                          ),
-                        if (date != null)
-                          Text(
-                            'Around $date',
-                            style: tokens.label.copyWith(
-                              color: tokens.textMuted,
-                            ),
-                          ),
-                      ],
-                    ),
+                if (countdown != null) ...[
+                  const SizedBox(height: GerfautSpacing.sm + GerfautSpacing.xs),
+                  _CountdownBlock(
+                    countdown: countdown,
+                    tone: status.tone,
+                    path: branch.label,
                   ),
                 ],
               ],
@@ -594,9 +544,9 @@ class _KeyPill extends StatelessWidget {
   }
 }
 
-/// The state pill of a branch, its tone mapped to the system's three:
-/// the confirmed green with a check when open, the pending amber with a
-/// clock when it opens soon, neutral otherwise.
+/// The state pill of a branch: the confirmed green with a check when
+/// open, amber then orange with a clock when it opens soon, neutral
+/// otherwise.
 class _StatePill extends StatelessWidget {
   const _StatePill({required this.status});
 
@@ -607,6 +557,7 @@ class _StatePill extends StatelessWidget {
     final (PillTone tone, IconData icon) = switch (status.tone) {
       StateTone.open => (PillTone.confirmed, LucideIcons.check),
       StateTone.soon => (PillTone.pending, LucideIcons.clock),
+      StateTone.verySoon => (PillTone.imminent, LucideIcons.clock),
       StateTone.far => (PillTone.neutral, LucideIcons.clock),
       StateTone.idle => (PillTone.neutral, LucideIcons.circleDashed),
       StateTone.secret => (PillTone.neutral, LucideIcons.keyRound),
@@ -620,20 +571,177 @@ class _StatePill extends StatelessWidget {
   }
 }
 
-/// How far along the nearest coin's wait is, on a graduated ruler.
-/// Neutrals only; the colour of the state is the pill's to give.
-class LockProgress extends StatelessWidget {
-  const LockProgress({super.key, required this.progress});
+/// What stands between the path and its opening: the coin that opens
+/// first, in a time and in blocks, how much of its wait is over, and the
+/// day that makes. The bar says how near by its colour, the word beside
+/// the title says it without.
+class _CountdownBlock extends StatelessWidget {
+  const _CountdownBlock({
+    required this.countdown,
+    required this.tone,
+    required this.path,
+  });
 
-  /// 0 to 1.
-  final double progress;
+  final Countdown countdown;
+  final StateTone tone;
+
+  /// The path as its card names it.
+  final String path;
 
   @override
   Widget build(BuildContext context) {
-    final percent = (progress * 100).round();
-    return Semantics(
-      label: '$percent% of the wait is behind',
-      child: WaitRuler(progress: progress),
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final figure = tokens
+        .figureOf(size: 18, weight: FontWeight.w600)
+        .copyWith(height: 1.35, letterSpacing: -0.18);
+    final quiet = tokens.label.copyWith(color: tokens.textMuted);
+    final title = FieldLabel('Next coin to unlock', tokens: tokens);
+    Widget opensAround(String date) => Text(
+      'Unlocks around $date',
+      style: tokens.label.copyWith(color: tokens.text),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: switch (countdown) {
+        CountdownOver() => [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FirstLine(
+                style: figure,
+                child: WordGlyph(
+                  LucideIcons.lockOpen,
+                  size: 18,
+                  color: tokens.confirmed,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(child: Text('Unlocked', style: figure)),
+            ],
+          ),
+          const SizedBox(height: GerfautSpacing.sm),
+          const WaitBar.over(),
+          const SizedBox(height: 6),
+          Text('$path can now spend every coin', style: quiet),
+        ],
+        UnknownCountdown() => [
+          title,
+          const SizedBox(height: 2),
+          Text(
+            'Known after the first sync',
+            style: tokens.bodySmall.copyWith(color: tokens.text),
+          ),
+        ],
+        // The pill says how long: only the day is left to say.
+        FixedCountdown(:final date) => [
+          _Ends(children: [opensAround(date), ?_StepWord.of(tone)]),
+        ],
+        NextCoinCountdown(
+          :final left,
+          :final blocks,
+          :final date,
+          :final progress,
+          :final refresh,
+        ) =>
+          [
+            _Ends(children: [title, ?_StepWord.of(tone)]),
+            const SizedBox(height: 2),
+            _Ends(
+              children: [
+                Text(left, style: figure),
+                if (blocks != null)
+                  Text(blocks, style: tokens.figureOf(color: tokens.textMuted)),
+              ],
+            ),
+            if (progress != null) ...[
+              const SizedBox(height: GerfautSpacing.sm),
+              WaitBar(progress: progress, tone: tone),
+            ],
+            SizedBox(height: progress == null ? 2 : 6),
+            _Ends(
+              children: [
+                if (progress != null)
+                  // The bar says it to a screen reader.
+                  ExcludeSemantics(
+                    child: Text(
+                      '${waitShare(progress)} of the wait is over',
+                      style: quiet,
+                    ),
+                  ),
+                if (date != null) opensAround(date),
+              ],
+            ),
+            if (refresh) ...[
+              const SizedBox(height: GerfautSpacing.sm),
+              Text(
+                'Refresh the timelock: sweep your coins to an address of '
+                'this wallet to restart the wait.',
+                style: tokens.label.copyWith(color: tokens.text),
+              ),
+            ],
+          ],
+      },
+    );
+  }
+}
+
+/// Two short texts at the two ends of a line, one under the other when
+/// the line is too short for both.
+class _Ends extends StatelessWidget {
+  const _Ends({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: GerfautSpacing.sm,
+        children: children,
+      ),
+    );
+  }
+}
+
+/// "Soon", "Very soon": the step of the wait, with a glyph of its own.
+class _StepWord extends StatelessWidget {
+  const _StepWord({required this.word, required this.urgent});
+
+  /// Null for a path further off, or open: it has no word.
+  static _StepWord? of(StateTone tone) => switch (stepWord(tone)) {
+    null => null,
+    final word => _StepWord(word: word, urgent: tone == StateTone.verySoon),
+  };
+
+  final String word;
+  final bool urgent;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final color = urgent ? tokens.imminent : tokens.pending;
+    final style = tokens.label.copyWith(
+      color: color,
+      fontWeight: FontWeight.w600,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FirstLine(
+          style: style,
+          child: WordGlyph(
+            urgent ? LucideIcons.clockAlert : LucideIcons.clock,
+            size: 14,
+            color: color,
+          ),
+        ),
+        const SizedBox(width: GerfautSpacing.xs),
+        Flexible(child: Text(word, style: style)),
+      ],
     );
   }
 }

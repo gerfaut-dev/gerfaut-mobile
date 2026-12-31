@@ -88,7 +88,7 @@ class StatusGlyph extends StatelessWidget {
 /// The colour of a pill: the two chain tones, plus a neutral for a
 /// state that is neither good nor pressing — a far-off timelock, a
 /// wallet with no coins to count yet.
-enum PillTone { confirmed, pending, neutral }
+enum PillTone { confirmed, pending, imminent, neutral }
 
 /// Confirmed / pending pill: the state glyph plus the label, never
 /// color alone. Tinted surface + dark text + 25% border in the light
@@ -141,11 +141,13 @@ class StatusPill extends StatelessWidget {
     final color = switch (tone) {
       PillTone.confirmed => tokens.confirmed,
       PillTone.pending => tokens.pending,
+      PillTone.imminent => tokens.imminent,
       PillTone.neutral => tokens.textMuted,
     };
     final surface = switch (tone) {
       PillTone.confirmed => tokens.confirmedSurface,
       PillTone.pending => tokens.pendingSurface,
+      PillTone.imminent => tokens.imminentSurface,
       PillTone.neutral => tokens.surfaceSunken,
     };
 

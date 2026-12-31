@@ -4,7 +4,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' show IconData;
+import 'package:flutter/widgets.dart' show Color, IconData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -13,6 +13,7 @@ import 'format.dart';
 import 'models.dart';
 import 'notifications.dart';
 import 'state.dart';
+import '../theme/tokens.dart';
 
 // --- what is said ------------------------------------------------------
 
@@ -31,10 +32,22 @@ String timelockSentence(TimelockAlert alert, {bool counted = false}) {
   return '$said for ${alert.coins} of ${alert.of} coins$asOf';
 }
 
-/// A clock while the path is on its way, an open lock once it is there.
+/// A clock while the path is on its way, one that warns in the last
+/// stretch, an open lock once it is there.
 IconData timelockGlyph(TimelockAlert alert) => switch (alert.standing) {
   TimelockOpen() => LucideIcons.lockOpen,
+  TimelockClosing() when alert.tone == BranchTone.imminent =>
+    LucideIcons.clockAlert,
   TimelockClosing() => LucideIcons.clock,
+};
+
+/// The ink of a timelock outside a pill: the steps of the Policy page's
+/// bar, amber, orange, then green once open.
+Color timelockInk(BranchTone tone, GerfautTokens tokens) => switch (tone) {
+  BranchTone.confirmed => tokens.confirmed,
+  BranchTone.pending => tokens.pending,
+  BranchTone.imminent => tokens.imminent,
+  BranchTone.neutral => tokens.textMuted,
 };
 
 /// What brings a muted alert back.

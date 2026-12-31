@@ -181,6 +181,10 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     required this.pending,
     required this.pendingSurface,
     required this.pendingChip,
+    required this.imminent,
+    required this.imminentSurface,
+    required this.pendingFill,
+    required this.imminentFill,
     required this.shadowOverlay,
     required this.display,
     required this.h1,
@@ -260,6 +264,18 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
   /// it takes the ink at 10 %, as on the desktop.
   final Color pendingChip;
 
+  /// The last stretch of a wait: between the amber and the red, which
+  /// stays kept for an alert.
+  final Color imminent;
+
+  /// Tinted surface behind [imminent] content.
+  final Color imminentSurface;
+
+  /// [pending] and [imminent] as the fill of a bar. The inks are made to
+  /// be read; over a large shape they look brown.
+  final Color pendingFill;
+  final Color imminentFill;
+
   /// The one shadow: surfaces that really float, a menu or a modal. A
   /// card never has one.
   final BoxShadow shadowOverlay;
@@ -282,6 +298,9 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
   /// The hairline inside a card, between its rows and over its foot:
   /// the border at 60 %, so the frame stays the stronger line.
   Color get rule => border.withValues(alpha: 0.6);
+
+  /// The outline of what is empty in a bar: 3:1 on the ground around it.
+  Color get gaugeEdge => Color.lerp(background, textMuted, 0.72)!;
 
   /// What a modal dims the page with.
   Color get scrim => shadowOverlay.color.withValues(alpha: 0.4);
@@ -347,6 +366,10 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     pending: const Color(0xFF745400),
     pendingSurface: const Color(0xFFFDF0CF),
     pendingChip: const Color(0xFFFDF0CF),
+    imminent: const Color(0xFFA05000),
+    imminentSurface: const Color(0xFFFCE9D6),
+    pendingFill: const Color(0xFFAE7E00),
+    imminentFill: const Color(0xFFB85400),
     shadowOverlay: const BoxShadow(
       color: Color(0x240D1317),
       offset: Offset(0, 8),
@@ -385,6 +408,10 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     pending: const Color(0xFFC1983A),
     pendingSurface: const Color(0xFF161E27),
     pendingChip: const Color(0xFFC1983A).withValues(alpha: 0.10),
+    imminent: const Color(0xFFFFA04D),
+    imminentSurface: const Color(0xFF161E27),
+    pendingFill: const Color(0xFFC1983A),
+    imminentFill: const Color(0xFFFFA04D),
     shadowOverlay: const BoxShadow(
       color: Color(0x80000000),
       offset: Offset(0, 8),
@@ -552,6 +579,10 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
     Color? pending,
     Color? pendingSurface,
     Color? pendingChip,
+    Color? imminent,
+    Color? imminentSurface,
+    Color? pendingFill,
+    Color? imminentFill,
     BoxShadow? shadowOverlay,
     TextStyle? display,
     TextStyle? h1,
@@ -583,6 +614,10 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
       pending: pending ?? this.pending,
       pendingSurface: pendingSurface ?? this.pendingSurface,
       pendingChip: pendingChip ?? this.pendingChip,
+      imminent: imminent ?? this.imminent,
+      imminentSurface: imminentSurface ?? this.imminentSurface,
+      pendingFill: pendingFill ?? this.pendingFill,
+      imminentFill: imminentFill ?? this.imminentFill,
       shadowOverlay: shadowOverlay ?? this.shadowOverlay,
       display: display ?? this.display,
       h1: h1 ?? this.h1,
@@ -623,6 +658,10 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
       pending: Color.lerp(pending, other.pending, t)!,
       pendingSurface: Color.lerp(pendingSurface, other.pendingSurface, t)!,
       pendingChip: Color.lerp(pendingChip, other.pendingChip, t)!,
+      imminent: Color.lerp(imminent, other.imminent, t)!,
+      imminentSurface: Color.lerp(imminentSurface, other.imminentSurface, t)!,
+      pendingFill: Color.lerp(pendingFill, other.pendingFill, t)!,
+      imminentFill: Color.lerp(imminentFill, other.imminentFill, t)!,
       shadowOverlay: BoxShadow.lerp(shadowOverlay, other.shadowOverlay, t)!,
       display: TextStyle.lerp(display, other.display, t)!,
       h1: TextStyle.lerp(h1, other.h1, t)!,

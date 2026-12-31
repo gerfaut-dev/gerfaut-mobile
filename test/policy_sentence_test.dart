@@ -290,8 +290,9 @@ void main() {
         ),
       );
       final status = describeBranchState(counted.branches[1]);
-      expect(status.nextCoin, '4\u00A0320 blocks ≈ 30 days');
-      expect(status.progress, isNull);
+      final wait = status.countdown! as NextCoinCountdown;
+      expect(wait.left, '≈ 30 days left');
+      expect(wait.progress, isNull);
       expect(policyDigest(counted), 'Recovery in about 30 days');
     });
 

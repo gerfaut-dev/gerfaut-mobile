@@ -138,7 +138,7 @@ class _TimelockAlertsCardState extends ConsumerState<TimelockAlertsCard> {
         // alert off.
         ThresholdField(
           label: 'Near means less than',
-          hint: 'Also what the Policy page and the UTXO list show in amber.',
+          hint: 'Also when the Policy page and the UTXO list start to warn.',
           value: alerts.threshold,
           onChanged: (next) => _offer(TimelockAlertsChange(threshold: next)),
         ),
