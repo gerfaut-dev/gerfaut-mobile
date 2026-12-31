@@ -738,8 +738,8 @@ void main() {
       expect(find.textContaining('e5f60718'), findsNWidgets(2));
       expect(find.text('KEYS'), findsOneWidget);
       expect(find.text('DESCRIPTOR'), findsOneWidget);
-      // A block lock reads the chain, not a clock: no clock caveat.
-      expect(find.textContaining("device's clock"), findsNothing);
+      // A lock in blocks is not set in time: no such caveat.
+      expect(find.textContaining('opens once a block passes it'), findsNothing);
     });
 
     testWidgets('lays the cards out in the order the core gives', (
@@ -1144,7 +1144,7 @@ void main() {
       );
     });
 
-    testWidgets('says the clock caveat once for time-based locks', (
+    testWidgets('says once that a block opens the time-based locks', (
       tester,
     ) async {
       // Turn the Liana block lock into a 512-second-unit time lock.
@@ -1159,8 +1159,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          "Time locks compare against this device's clock; "
-          'the chain can lag by up to two hours.',
+          'A lock set in time opens once a block passes it. '
+          'The network can take an hour or two more to accept a spend.',
         ),
         findsOneWidget,
       );
