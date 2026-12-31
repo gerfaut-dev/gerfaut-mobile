@@ -272,6 +272,8 @@ class LocalNotificationService
           updatesChannelId,
           _updatesChannelName,
           importance: Importance.defaultImportance,
+          // Two tasks woken together may both say it.
+          onlyAlertOnce: true,
           styleInformation: BigTextStyleInformation(open),
           // As for the wallets: a lock screen that hides what is
           // sensitive shows the app's name alone.
