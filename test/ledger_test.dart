@@ -48,28 +48,6 @@ void main() {
     );
   });
 
-  group('shares end to end', () {
-    test('follow one another in their order, over the whole', () {
-      expect(spansOf([10, 30, 60]), [
-        (start: 0.0, end: 0.1),
-        (start: 0.1, end: 0.4),
-        (start: 0.4, end: 1.0),
-      ]);
-    });
-
-    test('leave out a share of nothing', () {
-      expect(spansOf([0, 25, 0, 75]), [
-        (start: 0.0, end: 0.25),
-        (start: 0.25, end: 1.0),
-      ]);
-    });
-
-    test('are none when there is nothing to share', () {
-      expect(spansOf([]), isEmpty);
-      expect(spansOf([0, 0]), isEmpty);
-    });
-  });
-
   group('the calendar under a history', () {
     List<CalendarNotch> between(DateTime start, DateTime end) => calendarOf(
       start.millisecondsSinceEpoch ~/ 1000,

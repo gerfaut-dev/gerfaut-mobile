@@ -682,6 +682,23 @@ void main() {
       expect(_top(tester, 'Spending'), lessThan(_top(tester, 'Inheritance')));
     });
 
+    testWidgets('takes the ink of each step from the Policy page', (
+      tester,
+    ) async {
+      final bridge = _vault(alerts: _marked)
+        ..timelocksNear = [
+          makeTimelockAlert('w1'),
+          makeTimelockAlert('w2', days: 4),
+          makeTimelockAlert('w3', standing: const TimelockOpen()),
+        ];
+      await _open(tester, bridge, const HomeScreen());
+      Color? ink(IconData glyph) =>
+          tester.widget<Icon>(find.byIcon(glyph)).color;
+      expect(ink(LucideIcons.clock), GerfautTokens.light.pending);
+      expect(ink(LucideIcons.clockAlert), GerfautTokens.light.imminent);
+      expect(ink(LucideIcons.lockOpen), GerfautTokens.light.confirmed);
+    });
+
     testWidgets('says the time left on the card, or that the path is open', (
       tester,
     ) async {
