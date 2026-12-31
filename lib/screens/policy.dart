@@ -196,11 +196,11 @@ class _Loaded extends StatelessWidget {
         const SizedBox(height: GerfautSpacing.lg),
         ...cards,
         if (snapshot.hasTimeBasedLocks) ...[
-          // Said once, under the cards: every clock on this page is this
-          // device's, and the chain's median time trails it.
+          // Said once, under the cards: the last block read opens a lock
+          // here, and the median time the network judges by trails it.
           Text(
-            "Time locks compare against this device's clock; "
-            'the chain can lag by up to two hours.',
+            'A lock set in time opens once a block passes it. '
+            'The network can take an hour or two more to accept a spend.',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
           const SizedBox(height: GerfautSpacing.lg),

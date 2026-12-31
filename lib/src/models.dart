@@ -4454,8 +4454,9 @@ enum PolicyKind {
 
 /// What the time-based figures of a snapshot were measured against.
 enum TimeBasis {
-  /// The device clock. The chain's median time trails it by up to a
-  /// couple of hours.
+  /// The device clock, for the time left. Only the last block read opens
+  /// a lock, and the chain's median time trails that block by an hour or
+  /// so.
   wallClock('wall_clock');
 
   const TimeBasis(this.id);
@@ -5099,8 +5100,8 @@ class PolicySnapshot {
     return null;
   }
 
-  /// Whether any lock of any branch is judged by a clock: those read
-  /// against this device's time, which the chain can trail.
+  /// Whether any lock of any branch is set in time, a date or a wait in
+  /// seconds: the time of a block opens it, not a height.
   bool get hasTimeBasedLocks => branches.any(
     (branch) => branch.timelocks.any((lock) => lock.lock.isTimeBased),
   );

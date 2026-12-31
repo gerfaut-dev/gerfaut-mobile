@@ -240,7 +240,7 @@ void main() {
         'after Mar 17, 2030 ≈ in 5 years',
         '[neutral clock] In 5 years',
         'Unlocks around [date]',
-        "Time locks compare against this device's clock; the chain can lag by up to two hours.",
+        'A lock set in time opens once a block passes it. The network can take an hour or two more to accept a spend.',
         'KEYS',
         'Key A  ·  3442193e',
         'xpub661M…GMcet8',
