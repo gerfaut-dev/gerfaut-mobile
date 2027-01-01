@@ -38,7 +38,7 @@ import 'state.dart';
 /// releases with. The same as `version` in pubspec.yaml, which the
 /// build stamps on the APK: a test fails the moment the two part, so a
 /// release never announces itself to the people already running it.
-const String appVersion = '0.2.0-rc.4';
+const String appVersion = '0.2.0';
 
 /// Where a download goes on a processor no file is for:
 /// the Android card of the download page of the site.
