@@ -1,7 +1,8 @@
 gerfaut-notes 1
 app android
-version 0.2.0-rc.4
-A window says what is new in each version
-A notification for new versions, even while Gerfaut is closed
-The update button downloads the right APK for your phone
-Policy says that a block opens a timelock set to a date
+version 0.2.0
+Timelock alerts can tell you before a recovery path opens
+A new home screen, with the share of each wallet under the total
+An eye next to the total hides every amount in one tap
+Reused addresses are marked, and Receive can show only the unused ones
+Addresses in groups of four, easier to check on your signing device
