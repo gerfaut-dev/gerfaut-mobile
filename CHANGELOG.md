@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Added
 
 - When a new version is out, a window opens on the home screen with what is new in it, in one to five lines, and a "Download" button that gets the APK for your phone's processor. It opens once for each version, when you unlock Gerfaut or come back to it, never over another screen nor while the app is disguised. It takes the place of the card at the top of the home screen. The lines are signed with the key of the releases: if the signature is missing or wrong, the window gives the version number alone. "Verify your download", under them, opens the page that says how to check the file.
@@ -41,6 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When Tor is required and cannot be reached, Settings › Network says what follows from it: "No sync, broadcast, price or update check goes out without Tor."
 - A backup that includes the settings carries the timelock alerts too, and the restore preview lists them. A wallet that has alerts of its own, or none, keeps them through any backup, and the preview says so under its name.
 - The background check and Live also run for the timelock alerts, and stop once both kinds of notification are off. The Android notification channel is now called "Transactions and timelocks"; what you set on it stays.
+- "Check for transactions", in Settings › Notifications, is now called "Check in the background". The choices are the same, and yours stays as you set it.
 - A backup whose wallets are all watched already can still bring their receive addresses up to where the other device went, with "Update receive addresses". No wallet is added twice, and nothing else about them changes. When there is nothing to update, the screen says so instead of showing a button that cannot be pressed.
 - "Report a problem" in Settings › About now opens gerfaut-wallet.com/issues/android, which leads to the issues of this repository.
 - The built-in Tor is arti 0.49, which brings SQLite 3.54.
